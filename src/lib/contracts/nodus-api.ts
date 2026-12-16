@@ -4,6 +4,7 @@ import {
   isStudentStatus,
   isTimestamp,
   isUuid,
+  type PagedResponse,
   type StudentStatus,
 } from "./students";
 
@@ -124,4 +125,75 @@ export function isCreatedInvite(value: unknown): value is CreatedInvite {
   } catch {
     return false;
   }
+}
+
+export type InviteStatus = "PENDING" | "EXPIRED" | "USED" | "REVOKED";
+
+export interface InviteListItem {
+  id: string;
+  email: string;
+  role: NodusRole;
+  status: InviteStatus;
+  expiresAt: string;
+  createdAt: string;
+  usedAt: string | null;
+}
+
+export interface InviteListFilter {
+  page: number;
+  pageSize: number;
+  search?: string;
+  status?: InviteStatus;
+}
+
+export interface RevokedInvite {
+  id: string;
+  status: "REVOKED";
+}
+
+function isInviteStatus(value: unknown): value is InviteStatus {
+  return (
+    value === "PENDING" || value === "EXPIRED" || value === "USED" || value === "REVOKED"
+  );
+}
+
+function isNodusRole(value: unknown): value is NodusRole {
+  return value === "PERSONAL" || value === "ALUNO" || value === "ADMIN";
+}
+
+function isInviteListItem(value: unknown): value is InviteListItem {
+  return (
+    isRecord(value) &&
+    isUuid(value.id) &&
+    typeof value.email === "string" &&
+    value.email.length > 0 &&
+    isNodusRole(value.role) &&
+    isInviteStatus(value.status) &&
+    isTimestamp(value.expiresAt) &&
+    isTimestamp(value.createdAt) &&
+    (value.usedAt === null || isTimestamp(value.usedAt))
+  );
+}
+
+export function isPagedInvites(value: unknown): value is PagedResponse<InviteListItem> {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.items) &&
+    value.items.every(isInviteListItem) &&
+    typeof value.page === "number" &&
+    Number.isSafeInteger(value.page) &&
+    value.page >= 1 &&
+    value.page <= 2147483647 &&
+    typeof value.pageSize === "number" &&
+    Number.isInteger(value.pageSize) &&
+    value.pageSize >= 1 &&
+    value.pageSize <= 100 &&
+    typeof value.totalCount === "number" &&
+    Number.isSafeInteger(value.totalCount) &&
+    value.totalCount >= 0
+  );
+}
+
+export function isRevokedInvite(value: unknown): value is RevokedInvite {
+  return isRecord(value) && isUuid(value.id) && value.status === "REVOKED";
 }

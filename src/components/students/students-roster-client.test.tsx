@@ -34,6 +34,22 @@ const clients: QueryClient[] = [];
 function page(items = [student], totalCount = items.length, pageNumber = 1) {
   return Response.json({ items, totalCount, page: pageNumber, pageSize: 20 });
 }
+function invitePage(items: unknown[] = [], totalCount = items.length) {
+  return Response.json({ items, totalCount, page: 1, pageSize: 20 });
+}
+function isInvitesListRequest(input: RequestInfo | URL, init?: RequestInit) {
+  return (
+    String(input).startsWith("/api/backend/v1/invites?") &&
+    (init?.method ?? "GET") === "GET"
+  );
+}
+function isStudentsRequest(input: RequestInfo | URL) {
+  return String(input).startsWith("/api/backend/v1/students");
+}
+function studentFetch(roster: () => Response) {
+  return async (input: RequestInfo | URL, init?: RequestInit) =>
+    isInvitesListRequest(input, init) ? invitePage() : roster();
+}
 function problem(status: number, code = "ROSTER_UNAVAILABLE") {
   return Response.json(
     {
@@ -98,7 +114,7 @@ describe("students roster", () => {
     "sort",
   ])("pending search preserves the latest acknowledged %s filter", async (control) => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     const view = renderRoster("status=ACTIVE");
     let pending = "";
     navigation.replace.mockImplementationOnce((path: string) => {
@@ -123,7 +139,7 @@ describe("students roster", () => {
   });
   it("does not steal newly moved focus when an internal URL update commits later", async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     const view = renderRoster();
     let pending = "";
     navigation.replace.mockImplementationOnce((path: string) => {
@@ -142,7 +158,7 @@ describe("students roster", () => {
   });
   it("keeps newer typing and debounce when an older internal update commits", async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     const view = renderRoster();
     let pending = "";
     navigation.replace.mockImplementationOnce((path: string) => {
@@ -166,7 +182,7 @@ describe("students roster", () => {
     "status",
     "sort",
   ])("preserves focused %s after changing filters", async (control) => {
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     renderRoster();
     const label = control === "status" ? "Filtrar por status" : "Ordenar alunos";
     const select = screen.getByRole("combobox", { name: label });
@@ -178,7 +194,7 @@ describe("students roster", () => {
   });
   it("does not focus search after the user leaves the field", async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     renderRoster();
     const input = screen.getByRole("textbox");
     input.focus();
@@ -191,7 +207,7 @@ describe("students roster", () => {
   });
   it("preserves focused search selection after debounce and accepts continued typing", async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     renderRoster();
     const input = screen.getByRole("textbox") as HTMLInputElement;
     input.focus();
@@ -215,11 +231,18 @@ describe("students roster", () => {
   });
   it("ignores the obsolete response after URL navigation", async () => {
     const obsolete = deferred();
-    fetchMock
-      .mockReturnValueOnce(obsolete.promise)
-      .mockResolvedValueOnce(page([{ ...student, name: "Bruno Lima" }]));
+    let studentCalls = 0;
+    let signal: AbortSignal | null | undefined;
+    fetchMock.mockImplementation((input, init) => {
+      if (isInvitesListRequest(input, init)) return Promise.resolve(invitePage());
+      studentCalls += 1;
+      if (studentCalls === 1) {
+        signal = init?.signal;
+        return obsolete.promise;
+      }
+      return Promise.resolve(page([{ ...student, name: "Bruno Lima" }]));
+    });
     const view = renderRoster("search=ana");
-    const signal = fetchMock.mock.calls[0][1]?.signal;
     view.navigate("search=bruno");
     expect(await screen.findAllByText("Bruno Lima")).toHaveLength(2);
     await act(async () => {
@@ -235,7 +258,7 @@ describe("students roster", () => {
     expect(screen.queryByText(/0 vínculos/)).not.toBeInTheDocument();
   });
   it("renders semantic desktop columns and equivalent mobile fields with real detail links", async () => {
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     renderRoster();
     const table = await screen.findByRole("table", { name: "Alunos vinculados" });
     for (const name of ["Aluno", "E-mail", "Status", "Vínculo"])
@@ -247,10 +270,12 @@ describe("students roster", () => {
     const cards = screen.getByRole("list", { name: "Alunos vinculados" });
     for (const text of ["Ana Ribeiro", "ana@example.test", "Ativo", /08\/09\/2026/])
       expect(within(cards).getByText(text)).toBeInTheDocument();
-    expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(
+      fetchMock.mock.calls.find(([input]) => isStudentsRequest(input))?.[1]?.signal,
+    ).toBeInstanceOf(AbortSignal);
   });
   it.each([false, true])("distinguishes empty state (filtered=%s)", async (filtered) => {
-    fetchMock.mockResolvedValue(page([]));
+    fetchMock.mockImplementation(studentFetch(() => page([])));
     renderRoster(filtered ? "search=ana" : "");
     expect(
       await screen.findByText(
@@ -271,9 +296,35 @@ describe("students roster", () => {
       link: "https://app.example.test/cadastro?token=opaque-invite-token",
       expiresAt: "2026-10-20T12:00:00Z",
     };
-    fetchMock
-      .mockResolvedValueOnce(page([]))
-      .mockResolvedValueOnce(Response.json(invite, { status: 201 }));
+    let created = false;
+    fetchMock.mockImplementation((input, init) => {
+      const url = String(input);
+      if (isInvitesListRequest(input, init)) {
+        return Promise.resolve(
+          invitePage(
+            created
+              ? [
+                  {
+                    id,
+                    email: "aluno@nodus.test",
+                    role: "ALUNO",
+                    status: "PENDING",
+                    expiresAt: "2026-10-20T12:00:00Z",
+                    createdAt: "2026-10-01T12:00:00Z",
+                    usedAt: null,
+                  },
+                ]
+              : [],
+            created ? 1 : 0,
+          ),
+        );
+      }
+      if (url === "/api/backend/v1/invites" && init?.method === "POST") {
+        created = true;
+        return Promise.resolve(Response.json(invite, { status: 201 }));
+      }
+      return Promise.resolve(page([]));
+    });
     renderRoster();
     await screen.findByText("Nenhum aluno vinculado");
 
@@ -290,9 +341,13 @@ describe("students roster", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Convite criado para aluno@nodus.test.",
     );
-    const [path, request] = fetchMock.mock.calls[1];
-    expect(path).toBe("/api/backend/v1/invites");
-    expect(request?.method).toBe("POST");
+    expect(await screen.findByText("aluno@nodus.test")).toBeInTheDocument();
+    const postCall = fetchMock.mock.calls.find(
+      ([path, request]) =>
+        path === "/api/backend/v1/invites" && request?.method === "POST",
+    );
+    expect(postCall?.[0]).toBe("/api/backend/v1/invites");
+    const request = postCall?.[1];
     expect(JSON.parse(String(request?.body))).toMatchObject({
       email: "aluno@nodus.test",
       operationId: expect.stringMatching(
@@ -302,7 +357,13 @@ describe("students roster", () => {
   });
   it("locks the invite email while the request is pending", async () => {
     const pending = deferred();
-    fetchMock.mockResolvedValueOnce(page([])).mockReturnValueOnce(pending.promise);
+    fetchMock.mockImplementation((input, init) => {
+      if (isInvitesListRequest(input, init)) return Promise.resolve(invitePage());
+      if (String(input) === "/api/backend/v1/invites" && init?.method === "POST") {
+        return pending.promise;
+      }
+      return Promise.resolve(page([]));
+    });
     renderRoster();
     await screen.findByText("Nenhum aluno vinculado");
 
@@ -313,7 +374,14 @@ describe("students roster", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gerar convite" }));
 
     const email = screen.getByRole("textbox", { name: "E-mail do aluno" });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([path, request]) =>
+            path === "/api/backend/v1/invites" && request?.method === "POST",
+        ),
+      ).toBe(true),
+    );
     expect(email).toBeDisabled();
 
     await act(async () => {
@@ -333,7 +401,12 @@ describe("students roster", () => {
     );
   });
   it("retries safe errors with code and correlation", async () => {
-    fetchMock.mockResolvedValueOnce(problem(500)).mockResolvedValueOnce(page());
+    let rosterAttempts = 0;
+    fetchMock.mockImplementation((input, init) => {
+      if (isInvitesListRequest(input, init)) return Promise.resolve(invitePage());
+      rosterAttempts += 1;
+      return Promise.resolve(rosterAttempts === 1 ? problem(500) : page());
+    });
     renderRoster();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("ROSTER_UNAVAILABLE");
@@ -342,7 +415,11 @@ describe("students roster", () => {
     expect(await screen.findByRole("table")).toBeInTheDocument();
   });
   it("returns expired sessions only to fixed access route", async () => {
-    fetchMock.mockResolvedValue(problem(401));
+    fetchMock.mockImplementation((input, init) =>
+      isInvitesListRequest(input, init)
+        ? Promise.resolve(invitePage())
+        : Promise.resolve(problem(401)),
+    );
     renderRoster("search=private");
     await waitFor(() =>
       expect(navigation.replace).toHaveBeenCalledWith("/acesso?perfil=personal", {
@@ -351,13 +428,21 @@ describe("students roster", () => {
     );
   });
   it("explains 403 without showing roster data", async () => {
-    fetchMock.mockResolvedValue(problem(403));
+    fetchMock.mockImplementation((input, init) =>
+      isInvitesListRequest(input, init)
+        ? Promise.resolve(invitePage())
+        : Promise.resolve(problem(403)),
+    );
     renderRoster();
     expect(await screen.findByRole("alert")).toHaveTextContent("Acesso indisponível");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
   it("sends onboarding conflicts to the existing completion route", async () => {
-    fetchMock.mockResolvedValue(problem(409, "ONBOARDING_REQUIRED"));
+    fetchMock.mockImplementation((input, init) =>
+      isInvitesListRequest(input, init)
+        ? Promise.resolve(invitePage())
+        : Promise.resolve(problem(409, "ONBOARDING_REQUIRED")),
+    );
     renderRoster();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Complete seu perfil profissional");
@@ -373,16 +458,24 @@ describe("students roster", () => {
     ["ACCOUNT_BANNED", "Conta bloqueada"],
     ["PERSONAL_ROLE_REQUIRED", "Área exclusiva do personal"],
   ])("explains authorization code %s", async (code, title) => {
-    fetchMock.mockResolvedValue(problem(403, code));
+    fetchMock.mockImplementation((input, init) =>
+      isInvitesListRequest(input, init)
+        ? Promise.resolve(invitePage())
+        : Promise.resolve(problem(403, code)),
+    );
     renderRoster();
     expect(await screen.findByRole("alert")).toHaveTextContent(title);
     expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
   });
   it("retains previous rows during server pagination", async () => {
     const second = deferred();
-    fetchMock
-      .mockResolvedValueOnce(page([student], 21))
-      .mockReturnValueOnce(second.promise);
+    let studentCalls = 0;
+    fetchMock.mockImplementation((input, init) => {
+      if (isInvitesListRequest(input, init)) return Promise.resolve(invitePage());
+      studentCalls += 1;
+      if (studentCalls === 1) return Promise.resolve(page([student], 21));
+      return second.promise;
+    });
     renderRoster();
     await screen.findByRole("table");
     fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
@@ -396,7 +489,7 @@ describe("students roster", () => {
     expect(navigation.params.get("page")).toBe("2");
   });
   it("keeps an empty out-of-range page navigable", async () => {
-    fetchMock.mockResolvedValue(page([], 21, 9));
+    fetchMock.mockImplementation(studentFetch(() => page([], 21, 9)));
     renderRoster("page=9");
     expect(await screen.findByText("Nenhum aluno nesta página")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Página anterior" })).toBeEnabled();
@@ -405,17 +498,21 @@ describe("students roster", () => {
   });
   it("does not reset direct page-2 entry on mount", async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page([student], 21, 2));
+    fetchMock.mockImplementation(studentFetch(() => page([student], 21, 2)));
     renderRoster("page=2&search=ana");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(350);
     });
     expect(navigation.replace).not.toHaveBeenCalled();
-    expect(fetchMock.mock.calls[0][0]).toContain("page=2");
+    expect(
+      fetchMock.mock.calls.some(
+        ([input]) => isStudentsRequest(input) && String(input).includes("page=2"),
+      ),
+    ).toBe(true);
   });
   it("debounces only the latest draft at 300ms and resets page", async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     renderRoster("page=2");
     fireEvent.change(screen.getByRole("textbox", { name: "Buscar por nome ou e-mail" }), {
       target: { value: "an" },
@@ -442,7 +539,7 @@ describe("students roster", () => {
     "sort",
   ])("%s cancels pending debounce but includes current draft", async (control) => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     renderRoster("page=2");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Beatriz" } });
     fireEvent.change(
@@ -463,7 +560,7 @@ describe("students roster", () => {
   });
   it("back/forward restores draft and cancels obsolete timers", async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValue(page());
+    fetchMock.mockImplementation(studentFetch(() => page()));
     const view = renderRoster("search=ana");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "stale" } });
     view.navigate("search=bruno&page=2");
@@ -475,16 +572,48 @@ describe("students roster", () => {
     });
     expect(navigation.replace).not.toHaveBeenCalled();
   });
+  it("renders the invitations panel listing the personal invites", async () => {
+    const invite = {
+      id,
+      email: "convidado@example.test",
+      role: "ALUNO",
+      status: "PENDING",
+      expiresAt: "2026-12-20T12:00:00Z",
+      createdAt: "2026-12-10T12:00:00Z",
+      usedAt: null,
+    };
+    fetchMock.mockImplementation((input, init) =>
+      isInvitesListRequest(input, init)
+        ? Promise.resolve(invitePage([invite]))
+        : Promise.resolve(page()),
+    );
+    renderRoster();
+    expect(await screen.findByRole("heading", { name: "Convites" })).toBeInTheDocument();
+    expect(await screen.findByText("convidado@example.test")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Revogar convite de convidado@example.test",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).startsWith("/api/backend/v1/invites?page=1&pageSize=20"),
+      ),
+    ).toBe(true);
+  });
   it("unmount cancels debounce and aborts request without persisting personal data", async () => {
     vi.useFakeTimers();
     const storage = vi.spyOn(Storage.prototype, "setItem");
     const log = vi.spyOn(console, "log");
-    fetchMock.mockReturnValue(new Promise(() => {}));
+    let signal: AbortSignal | null | undefined;
+    fetchMock.mockImplementation((input, init) => {
+      if (isStudentsRequest(input)) signal = init?.signal;
+      return new Promise<Response>(() => {});
+    });
     const view = renderRoster();
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "ana@example.test" },
     });
-    const signal = fetchMock.mock.calls[0][1]?.signal;
     view.unmount();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
