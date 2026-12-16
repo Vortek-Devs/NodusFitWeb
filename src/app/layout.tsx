@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Anton, Geist_Mono, Manrope } from "next/font/google";
+import { Geist_Mono, Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { absoluteUrl, createJsonLd, serializeJsonLd, siteConfig } from "@/lib/seo";
 import "./globals.css";
@@ -10,10 +11,11 @@ const manrope = Manrope({
   weight: ["400", "500", "600", "700", "800"],
 });
 
-const anton = Anton({
+const anton = localFont({
+  src: "./fonts/anton-400.ttf",
   variable: "--font-anton",
-  subsets: ["latin"],
   weight: "400",
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({

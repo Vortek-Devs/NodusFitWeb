@@ -70,7 +70,7 @@ sobre accent = ~7:1; `#f6f4ed` com `#111`/`#575757` = 16:1 / 6.5:1.
 
 | Papel | Fonte | Regras |
 |---|---|---|
-| Display | **Anton** (`--font-anton`, `font-display`; fallback Impact, sans-serif) | títulos grandes em CAIXA ALTA, peso 400, `letter-spacing:-0.018em`, entrelinha 1.06–1.15; trechos de destaque em itálico sintético (marca em mockups, números de etapa) e última linha do H1 em accent com `skewX(-7deg)` |
+| Display | **Anton** (`--font-anton`, `font-display`; fallback Impact, sans-serif; self-hosted via `next/font/local` em `src/app/fonts/anton-400.ttf`, extraído da prévia V5 aprovada — OFL) | títulos grandes em CAIXA ALTA, peso 400, `letter-spacing:-0.018em`, entrelinha 1.06–1.15; trechos de destaque em itálico sintético (marca em mockups, números de etapa) e última linha do H1 em accent com `skewX(-7deg)` |
 | Corpo/UI | **Manrope** (`--font-manrope`, `font-sans`) | textos, botões, navegação, formulários; pesos 400–800 |
 | Dados/rótulos | **Geist Mono** (`--font-geist-mono`, `font-mono`) | números de métricas, timestamps, rótulos técnicos |
 
