@@ -10,6 +10,7 @@ import {
 import { useQueries, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
+import { OnboardingSteps } from "@/components/dashboard/onboarding-steps";
 import { StudentQueryError } from "@/components/students/student-query-state";
 import { StudentStatusBadge } from "@/components/students/student-status-badge";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,7 @@ export function HomeOverviewClient() {
 
   return (
     <div className="space-y-6">
+      <OnboardingSteps exerciseCount={exerciseCount} studentCount={students.totalCount} />
       <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div className="max-w-2xl">
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink-brand">

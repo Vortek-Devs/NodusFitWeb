@@ -45,6 +45,17 @@ function isExerciseRequest(input: RequestInfo | URL) {
   return new URL(String(input), "http://localhost").pathname.endsWith("/v1/exercises");
 }
 
+function isTrainingRequest(input: RequestInfo | URL) {
+  const { pathname } = new URL(String(input), "http://localhost");
+  return (
+    pathname.endsWith("/v1/workout-templates") || pathname.endsWith("/v1/training-plans")
+  );
+}
+
+function emptyTrainingPage() {
+  return Response.json({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+}
+
 function unavailable() {
   return Response.json(
     {
@@ -61,6 +72,7 @@ function unavailable() {
 function responseFor(input: RequestInfo | URL) {
   const url = new URL(String(input), "http://localhost");
   if (isExerciseRequest(input)) return exercisePage();
+  if (isTrainingRequest(input)) return emptyTrainingPage();
   const status = url.searchParams.get("status");
   if (status === "ACTIVE") return studentPage([marina], 4);
   if (status === "INACTIVE") return studentPage([caio], 2);
@@ -133,9 +145,13 @@ describe("HomeOverviewClient", () => {
     expect(screen.getByText("com vínculo ativo")).toHaveClass("text-ink-secondary");
     expect(
       new Set(
-        fetchMock.mock.calls.map(([input]) =>
-          new URL(String(input), "http://localhost").searchParams.get("status"),
-        ),
+        fetchMock.mock.calls
+          .filter(([input]) =>
+            new URL(String(input), "http://localhost").pathname.endsWith("/v1/students"),
+          )
+          .map(([input]) =>
+            new URL(String(input), "http://localhost").searchParams.get("status"),
+          ),
       ),
     ).toEqual(new Set([null, "ACTIVE", "INACTIVE"]));
     expect(
@@ -151,6 +167,9 @@ describe("HomeOverviewClient", () => {
 
     expect(await screen.findByText("Sua base ainda está vazia.")).toBeInTheDocument();
     expect(
+      await screen.findByRole("heading", { name: "Primeiros passos" }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole("link", { name: "Cadastrar ou convidar seu primeiro aluno" }),
     ).toHaveAttribute("href", "/alunos");
     expect(
@@ -165,7 +184,9 @@ describe("HomeOverviewClient", () => {
         ? catalogUnavailable
           ? unavailable()
           : exercisePage(18)
-        : responseFor(input),
+        : isTrainingRequest(input)
+          ? emptyTrainingPage()
+          : responseFor(input),
     );
     renderDashboard();
 
@@ -186,7 +207,9 @@ describe("HomeOverviewClient", () => {
   it("shows a recoverable roster error rather than stale or demo data", async () => {
     let rosterUnavailable = true;
     fetchMock.mockImplementation(async (input) =>
-      isExerciseRequest(input) || !rosterUnavailable ? responseFor(input) : unavailable(),
+      isExerciseRequest(input) || isTrainingRequest(input) || !rosterUnavailable
+        ? responseFor(input)
+        : unavailable(),
     );
     renderDashboard();
 
