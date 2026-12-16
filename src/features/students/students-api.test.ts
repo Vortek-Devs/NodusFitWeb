@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isCreatedInvite, isMeResponse } from "@/lib/contracts/nodus-api";
+import {
+  isCreatedInvite,
+  isMeResponse,
+  isPagedInvites,
+  isRevokedInvite,
+} from "@/lib/contracts/nodus-api";
 import { isPagedStudents, isStudentDetail } from "@/lib/contracts/students";
 import {
   DEFAULT_STUDENT_FILTERS,
@@ -8,7 +13,16 @@ import {
   studentFiltersToSearchParams,
   studentQueryKeys,
 } from "./student-query-keys";
-import { createStudentInvite, getStudent, listStudents } from "./students-api";
+import {
+  createStudentInvite,
+  DEFAULT_INVITE_FILTER,
+  getStudent,
+  inviteFiltersToSearchParams,
+  inviteQueryKeys,
+  listInvites,
+  listStudents,
+  revokeInvite,
+} from "./students-api";
 
 const id = "16a7ab81-68dd-47ee-9600-d7c860121093";
 const item = {
@@ -127,6 +141,93 @@ describe("student requests", () => {
     await expect(
       createStudentInvite({ email: "aluno@example.test", operationId: id }),
     ).rejects.toMatchObject({ code: "INVALID_API_RESPONSE" });
+  });
+
+  it("lists invites with filters and forwards cancellation", async () => {
+    const inviteItem = {
+      id,
+      email: "aluno@example.test",
+      role: "ALUNO",
+      status: "PENDING",
+      expiresAt: "2026-12-20T12:00:00Z",
+      createdAt: "2026-12-10T12:00:00Z",
+      usedAt: null,
+    };
+    const invitePage = { items: [inviteItem], page: 2, pageSize: 20, totalCount: 21 };
+    const fetcher = vi.fn().mockResolvedValue(Response.json(invitePage));
+    vi.stubGlobal("fetch", fetcher);
+    const signal = new AbortController().signal;
+
+    await expect(
+      listInvites(
+        { page: 2, pageSize: 20, status: "PENDING", search: "  aluno@  " },
+        signal,
+      ),
+    ).resolves.toEqual(invitePage);
+    expect(fetcher.mock.calls[0][0]).toBe(
+      "/api/backend/v1/invites?page=2&pageSize=20&status=PENDING&search=aluno%40",
+    );
+    expect(fetcher.mock.calls[0][1].signal).toBe(signal);
+    expect(inviteFiltersToSearchParams(DEFAULT_INVITE_FILTER).toString()).toBe(
+      "page=1&pageSize=20",
+    );
+    expect(inviteQueryKeys.list(DEFAULT_INVITE_FILTER)).toEqual([
+      "invites",
+      "list",
+      DEFAULT_INVITE_FILTER,
+    ]);
+  });
+
+  it("revokes invites through the BFF and rejects malformed identifiers", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ id, status: "REVOKED" }));
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(revokeInvite(id)).resolves.toEqual({ id, status: "REVOKED" });
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(fetcher.mock.calls[0][0]).toBe(`/api/backend/v1/invites/${id}/revoke`);
+    expect(fetcher.mock.calls[0][1]).toMatchObject({
+      method: "POST",
+      credentials: "include",
+    });
+
+    fetcher.mockReset();
+    await expect(revokeInvite("../me")).rejects.toThrow("INVITE_ID_INVALID");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed invite list and revoke responses", async () => {
+    const inviteItem = {
+      id,
+      email: "aluno@example.test",
+      role: "ALUNO",
+      status: "USED",
+      expiresAt: "2026-12-20T12:00:00Z",
+      createdAt: "2026-12-10T12:00:00Z",
+      usedAt: "2026-12-12T12:00:00Z",
+    };
+    const invitePage = { items: [inviteItem], page: 1, pageSize: 20, totalCount: 1 };
+    expect(isPagedInvites(invitePage)).toBe(true);
+    expect(
+      isPagedInvites({ ...invitePage, items: [{ ...inviteItem, status: "OPEN" }] }),
+    ).toBe(false);
+    expect(
+      isPagedInvites({
+        ...invitePage,
+        items: [{ ...inviteItem, usedAt: null }],
+        totalCount: 1,
+      }),
+    ).toBe(true);
+    expect(isPagedInvites({ ...invitePage, pageSize: 101 })).toBe(false);
+    expect(isRevokedInvite({ id, status: "REVOKED" })).toBe(true);
+    expect(isRevokedInvite({ id, status: "PENDING" })).toBe(false);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ id, status: "USED" })),
+    );
+    await expect(revokeInvite(id)).rejects.toMatchObject({
+      code: "INVALID_API_RESPONSE",
+    });
   });
 });
 

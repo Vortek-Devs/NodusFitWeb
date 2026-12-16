@@ -7,7 +7,7 @@ import {
   IconSearch,
   IconUsers,
 } from "@tabler/icons-react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type ColumnDef,
   columnFilteringFeature,
@@ -38,11 +38,16 @@ import {
   studentFiltersToSearchParams,
   studentQueryKeys,
 } from "@/features/students/student-query-keys";
-import { createStudentInvite, listStudents } from "@/features/students/students-api";
+import {
+  createStudentInvite,
+  inviteQueryKeys,
+  listStudents,
+} from "@/features/students/students-api";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import type { CreatedInvite } from "@/lib/contracts/nodus-api";
 import type { StudentListFilter, StudentListItem } from "@/lib/contracts/students";
 import { cn } from "@/lib/utils";
+import { StudentInvitesPanel } from "./student-invites-panel";
 import { StudentLoading, StudentQueryError } from "./student-query-state";
 import { StudentStatusBadge } from "./student-status-badge";
 
@@ -89,6 +94,7 @@ export function StudentsRosterClient() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const [inviteFormOpen, setInviteFormOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitePending, setInvitePending] = useState(false);
@@ -140,6 +146,7 @@ export function StudentsRosterClient() {
       });
       setInviteResult({ invite: result, email });
       inviteOperation.current = null;
+      void queryClient.invalidateQueries({ queryKey: inviteQueryKeys.all });
     } catch {
       setInviteError(
         "Não foi possível gerar o convite. Confira o e-mail e tente novamente.",
@@ -296,6 +303,7 @@ export function StudentsRosterClient() {
           ) : null}
         </section>
       ) : null}
+      <StudentInvitesPanel />
       <FilterEditor filters={filters} update={update} />
       {query.isPending ? (
         <StudentLoading />
