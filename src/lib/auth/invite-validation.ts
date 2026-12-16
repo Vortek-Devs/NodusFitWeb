@@ -23,8 +23,12 @@ export async function validateInviteToken(token?: string): Promise<InviteValidat
   if (!apiUrl) return { status: "invalid" };
 
   try {
+    const base = new URL(apiUrl);
+    if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
+      return { status: "invalid" };
+    }
     const response = await fetch(
-      `${apiUrl.replace(/\/$/, "")}/api/v1/invites/${encodeURIComponent(token)}`,
+      new URL(`/api/v1/invites/${encodeURIComponent(token)}`, base),
       { cache: "no-store" },
     );
     const body = (await response.json().catch(() => ({}))) as InviteResponse;

@@ -147,6 +147,35 @@ describe("invite-aware user creation", () => {
     ).resolves.toMatchObject({ data: { role: "ALUNO" } });
   });
 
+  it("drops the configured path prefix when validating a signup invite", async () => {
+    vi.stubEnv("NODUS_API_URL", "https://api.test/base");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ role: "ALUNO", email: user.email }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      runHook(new Headers({ "x-nodus-invite-token": "valid-token" })),
+    ).resolves.toMatchObject({ data: { role: "ALUNO" } });
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "https://api.test/api/v1/invites/valid-token",
+    );
+  });
+
+  it.each([
+    "ftp://api.test",
+    "https://user:secret@api.test",
+  ])("fails closed for unsafe invite configuration %s", async (base) => {
+    vi.stubEnv("NODUS_API_URL", base);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      runHook(new Headers({ "x-nodus-invite-token": "valid-token" })),
+    ).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     410, 500,
   ])("aborts user creation when invite validation returns %s", async (status) => {

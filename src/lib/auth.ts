@@ -55,8 +55,12 @@ async function validateStudentInviteForEmail(
   if (!apiUrl) return "invalid";
 
   try {
+    const base = new URL(apiUrl);
+    if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
+      return "invalid";
+    }
     const response = await fetch(
-      `${apiUrl.replace(/\/$/, "")}/api/v1/invites/${encodeURIComponent(inviteContext.token)}`,
+      new URL(`/api/v1/invites/${encodeURIComponent(inviteContext.token)}`, base),
       { cache: "no-store", signal: context?.request?.signal },
     );
     if (!response.ok) return "invalid";
