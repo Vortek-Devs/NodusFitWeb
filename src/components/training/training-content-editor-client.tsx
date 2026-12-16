@@ -65,7 +65,7 @@ interface TrainingContentEditorClientProps {
 }
 
 const inputClass =
-  "min-h-11 rounded-lg border border-border bg-page px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400";
+  "min-h-11 rounded-lg border border-border bg-page px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const DEFAULT_EXERCISE_PRESCRIPTION = {
   sets: 3,
   repsMin: 8,
@@ -519,7 +519,7 @@ function WorkoutTemplateEditor({
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-brand">
               Configuração · 01
             </p>
-            <h2 className="mt-1 font-[var(--font-syne)] text-xl font-extrabold text-ink-primary">
+            <h2 className="mt-1 font-display text-xl tracking-normal text-ink-primary">
               Identidade do treino
             </h2>
             <p className="mt-1 text-xs leading-5 text-ink-secondary">
@@ -569,14 +569,14 @@ function WorkoutTemplateEditor({
           <section className="relative overflow-hidden rounded-2xl border border-brand-400/25 bg-surface p-5 shadow-card">
             <span
               aria-hidden="true"
-              className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-brand-300 via-brand-500 to-brand-700"
+              className="absolute inset-y-0 left-0 w-1 bg-brand-400"
             />
             <div className="flex items-start justify-between gap-3 pl-2">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-brand">
                   Estrutura · modelo versionado
                 </p>
-                <h2 className="mt-2 font-[var(--font-syne)] text-2xl font-extrabold text-ink-primary">
+                <h2 className="mt-2 font-display text-2xl tracking-normal text-ink-primary">
                   {name.trim() || "Novo treino"}
                 </h2>
                 <p className="mt-1 max-w-xl text-sm leading-5 text-ink-secondary">
@@ -602,7 +602,7 @@ function WorkoutTemplateEditor({
                     <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-brand">
                       Sua sequência começa aqui
                     </p>
-                    <h3 className="mt-1 font-[var(--font-syne)] text-xl font-extrabold text-ink-primary">
+                    <h3 className="mt-1 font-display text-xl tracking-normal text-ink-primary">
                       Escolha o primeiro movimento
                     </h3>
                     <p className="mt-2 max-w-lg text-sm leading-6 text-ink-secondary">
@@ -689,7 +689,7 @@ function WorkoutTemplateEditor({
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className="font-[var(--font-syne)] text-lg font-bold text-ink-primary">
+                          <p className="font-display text-lg tracking-normal text-ink-primary">
                             {exercise.exerciseName}
                           </p>
                           <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-brand">
@@ -812,7 +812,7 @@ function WorkoutTemplateEditor({
                 <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-ink-brand">
                   Movimentos disponíveis
                 </p>
-                <h2 className="mt-1 font-[var(--font-syne)] text-xl font-extrabold text-ink-primary">
+                <h2 className="mt-1 font-display text-xl tracking-normal text-ink-primary">
                   Biblioteca
                 </h2>
               </div>
@@ -839,7 +839,7 @@ function WorkoutTemplateEditor({
               <legend className="sr-only">Filtrar biblioteca por grupo muscular</legend>
               <button
                 aria-pressed={!selectedMuscleGroupId}
-                className={`min-h-9 shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 ${
+                className={`min-h-9 shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
                   !selectedMuscleGroupId
                     ? "border-brand-400/40 bg-brand-400/10 text-ink-brand"
                     : "border-border bg-surface text-ink-secondary hover:border-brand-400/30 hover:text-ink-primary"
@@ -852,7 +852,7 @@ function WorkoutTemplateEditor({
               {muscleGroups.map((group) => (
                 <button
                   aria-pressed={selectedMuscleGroupId === group.id}
-                  className={`min-h-9 shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 ${
+                  className={`min-h-9 shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
                     selectedMuscleGroupId === group.id
                       ? "border-brand-400/40 bg-brand-400/10 text-ink-brand"
                       : "border-border bg-surface text-ink-secondary hover:border-brand-400/30 hover:text-ink-primary"
@@ -1197,7 +1197,7 @@ function TrainingPlanEditor({
 
       <div className="grid items-start gap-4 xl:grid-cols-[17rem_minmax(22rem,1fr)_20rem]">
         <aside className="space-y-4 rounded-xl border border-border bg-surface p-4">
-          <h2 className="font-[var(--font-syne)] text-lg font-bold text-ink-primary">
+          <h2 className="font-display text-lg tracking-normal text-ink-primary">
             Configurar
           </h2>
           <label
@@ -1233,7 +1233,7 @@ function TrainingPlanEditor({
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-brand">
               Semana de treino
             </p>
-            <h2 className="mt-1 font-[var(--font-syne)] text-xl font-extrabold text-ink-primary">
+            <h2 className="mt-1 font-display text-xl tracking-normal text-ink-primary">
               {name.trim() || "Novo plano semanal"}
             </h2>
           </section>
@@ -1387,7 +1387,7 @@ function TrainingPlanEditor({
 
         <aside className="overflow-hidden rounded-xl border border-border bg-surface">
           <header className="border-b border-border p-4">
-            <h2 className="font-[var(--font-syne)] text-lg font-bold text-ink-primary">
+            <h2 className="font-display text-lg tracking-normal text-ink-primary">
               Biblioteca
             </h2>
             <p className="mt-1 text-sm text-ink-secondary">
@@ -1491,7 +1491,7 @@ function EditorHeader({
         </Button>
         <div className="min-w-0">
           <p className="text-sm text-ink-secondary">{subtitle}</p>
-          <h1 className="truncate font-[var(--font-syne)] text-2xl font-extrabold text-ink-primary">
+          <h1 className="truncate font-display text-2xl tracking-normal text-ink-primary">
             {title}
           </h1>
         </div>
@@ -1546,9 +1546,7 @@ function NumberField({
 function Metric({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-lg border border-border bg-page p-3">
-      <p className="font-[var(--font-syne)] text-2xl font-extrabold text-ink-brand">
-        {value}
-      </p>
+      <p className="font-display text-2xl tracking-normal text-ink-brand">{value}</p>
       <p className="mt-1 text-[0.65rem] font-semibold uppercase tracking-wide text-ink-tertiary">
         {label}
       </p>
@@ -1575,7 +1573,7 @@ function TemplateExercisePreview({ exercise }: { exercise: ExerciseCatalogItem }
           <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-ink-brand">
             Prévia visual · não adicionada ao treino
           </p>
-          <h3 className="mt-1 font-[var(--font-syne)] text-lg font-extrabold text-ink-primary">
+          <h3 className="mt-1 font-display text-lg tracking-normal text-ink-primary">
             {exercise.name}
           </h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1602,7 +1600,7 @@ function TemplateExercisePreview({ exercise }: { exercise: ExerciseCatalogItem }
             className="rounded-xl border border-border-muted bg-page/65 px-3 py-3"
             key={item.label}
           >
-            <p className="font-[var(--font-syne)] text-xl font-extrabold tabular-nums text-ink-primary">
+            <p className="font-display text-xl tracking-normal tabular-nums text-ink-primary">
               {item.value}
             </p>
             <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-ink-tertiary">
@@ -1657,9 +1655,7 @@ function PublishedContent({
       <p className="text-sm font-semibold text-ink-brand">
         {status === "PUBLISHED" ? "Conteúdo publicado" : "Conteúdo arquivado"}
       </p>
-      <h1 className="font-[var(--font-syne)] text-3xl font-extrabold text-ink-primary">
-        {name}
-      </h1>
+      <h1 className="font-display text-3xl tracking-normal text-ink-primary">{name}</h1>
       <p className="text-sm text-ink-secondary">
         Versões publicadas são imutáveis. Crie um novo rascunho para fazer alterações sem
         modificar os planos existentes.
@@ -1774,7 +1770,7 @@ function WorkoutAssignmentForm({
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-brand">
           Carteira de alunos
         </p>
-        <h2 className="mt-1 font-[var(--font-syne)] text-xl font-extrabold text-ink-primary">
+        <h2 className="mt-1 font-display text-xl tracking-normal text-ink-primary">
           Atribuir este plano
         </h2>
         <p className="mt-1 text-sm text-ink-secondary">
@@ -1965,7 +1961,7 @@ function EditorNotice({ children }: { children: string }) {
   return (
     <p
       role="status"
-      className="rounded-lg border border-brand-400/30 bg-success-bg p-4 text-sm text-success-text"
+      className="rounded-lg border border-success-text/30 bg-success-bg p-4 text-sm text-success-text"
     >
       {children}
     </p>

@@ -45,6 +45,12 @@ interface StorageEstimateState {
 const databaseName = "nodusfit-offline-spike";
 const databaseVersion = 1;
 const pendingStoreName = "pending-series";
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+const primaryButton =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-brand-400 px-4 text-sm font-bold text-on-brand transition-colors hover:bg-brand-300 disabled:pointer-events-none disabled:opacity-50";
+const secondaryButton =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-elevated px-3 text-sm font-semibold text-ink-primary transition-colors hover:bg-hover disabled:pointer-events-none disabled:opacity-50";
 
 export function OfflineWorkoutSpike({ workout }: OfflineWorkoutSpikeProps) {
   const [isOnline, setIsOnline] = useState(true);
@@ -187,7 +193,7 @@ export function OfflineWorkoutSpike({ workout }: OfflineWorkoutSpikeProps) {
               <p className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink-brand">
                 Spike VOR-45
               </p>
-              <h1 className="mt-2 text-3xl font-bold tracking-normal text-ink-primary">
+              <h1 className="mt-2 font-display text-3xl tracking-normal text-ink-primary">
                 {workout.title}
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-secondary">
@@ -222,13 +228,13 @@ export function OfflineWorkoutSpike({ workout }: OfflineWorkoutSpikeProps) {
           <div className="rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold tracking-normal">Exercicios</h2>
+                <h2 className="font-display text-xl tracking-normal">Exercicios</h2>
                 <p className="mt-1 text-sm text-ink-secondary">
                   Atualizado em {workout.updatedAt}
                 </p>
               </div>
               <button
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-elevated px-3 text-sm font-semibold text-ink-primary"
+                className={`${secondaryButton} ${focus}`}
                 onClick={syncPendingSeries}
                 type="button"
               >
@@ -245,7 +251,7 @@ export function OfflineWorkoutSpike({ workout }: OfflineWorkoutSpikeProps) {
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <h3 className="text-lg font-bold tracking-normal text-ink-primary">
+                      <h3 className="font-display text-lg tracking-normal text-ink-primary">
                         {exercise.name}
                       </h3>
                       <p className="mt-1 text-sm text-ink-secondary">
@@ -253,7 +259,7 @@ export function OfflineWorkoutSpike({ workout }: OfflineWorkoutSpikeProps) {
                       </p>
                     </div>
                     <button
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-brand-400 px-4 text-sm font-bold text-on-brand"
+                      className={`${primaryButton} ${focus}`}
                       onClick={() => recordSeries(exercise)}
                       type="button"
                     >
@@ -320,7 +326,7 @@ export function OfflineWorkoutSpike({ workout }: OfflineWorkoutSpikeProps) {
 function MetricCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-tertiary">
+      <p className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink-tertiary">
         {label}
       </p>
       <p className="mt-2 text-xl font-bold tracking-normal text-ink-primary">{value}</p>

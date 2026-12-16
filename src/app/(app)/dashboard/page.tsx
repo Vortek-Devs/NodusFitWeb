@@ -15,7 +15,7 @@ export default function DashboardPage() {
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink-brand">
           Análises do espaço
         </p>
-        <h1 className="mt-2 font-[var(--font-syne)] text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <h1 className="mt-2 font-display text-3xl tracking-tight sm:text-4xl">
           Dashboard
         </h1>
         <p className="mt-2 text-sm text-ink-secondary">
@@ -32,7 +32,7 @@ export default function DashboardPage() {
           <IconChartBar aria-hidden="true" size={21} stroke={1.8} />
         </span>
         <h2
-          className="mt-4 font-[var(--font-syne)] text-xl font-extrabold"
+          className="mt-4 font-display text-xl tracking-normal"
           id="dashboard-empty-title"
         >
           Ainda não há dados analíticos

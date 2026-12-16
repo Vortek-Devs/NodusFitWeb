@@ -67,15 +67,15 @@ function renderVerificationEmail(url: string) {
     .replaceAll(">", "&gt;");
   return `<!doctype html>
 <html lang="pt-BR">
-  <body style="margin:0;background:#F0FBF8;color:#04342C;font-family:Arial,sans-serif">
+  <body style="margin:0;background:#000000;color:#FFFFFF;font-family:Arial,sans-serif">
     <main style="max-width:560px;margin:0 auto;padding:32px 20px">
-      <section style="background:#FFFFFF;border-radius:12px;padding:24px">
-        <h1 style="margin:0 0 12px;font-size:24px">Confirme seu e-mail</h1>
-        <p style="line-height:1.5">Use o botão para concluir seu acesso ao Nodus Fit.</p>
+      <section style="background:#101013;border:1px solid #2F2F33;border-radius:12px;padding:24px">
+        <h1 style="margin:0 0 12px;font-size:24px;color:#FFFFFF">Confirme seu e-mail</h1>
+        <p style="line-height:1.5;color:#D6D4D6">Use o botão para concluir seu acesso ao Nodus Fit.</p>
         <p style="margin:24px 0">
-          <a href="${safeUrl}" style="display:inline-block;border-radius:8px;background:#3DD9A4;color:#04342C;padding:12px 18px;line-height:20px;font-weight:700;text-decoration:none">Confirmar e-mail</a>
+          <a href="${safeUrl}" style="display:inline-block;border-radius:8px;background:#FF7416;color:#120C09;padding:12px 18px;line-height:20px;font-weight:700;text-decoration:none">Confirmar e-mail</a>
         </p>
-        <p style="font-size:13px;line-height:1.5;word-break:break-all">${safeUrl}</p>
+        <p style="font-size:13px;line-height:1.5;word-break:break-all;color:#D6D4D6">${safeUrl}</p>
       </section>
     </main>
   </body>

@@ -16,7 +16,9 @@ export default async function ProfilePage() {
     <div className="space-y-5">
       <header className="border-b border-border pb-5">
         <p className="text-sm font-semibold text-ink-brand">Conta</p>
-        <h1 className="mt-1 text-3xl font-bold text-ink-primary">Meu perfil</h1>
+        <h1 className="mt-1 font-display text-3xl tracking-normal text-ink-primary">
+          Meu perfil
+        </h1>
         <p className="mt-2 text-sm text-ink-secondary">
           Dados da conta usada para acessar o Nodus Fit.
         </p>

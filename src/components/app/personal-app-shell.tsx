@@ -35,7 +35,7 @@ interface IconProps {
 type IconLike = ComponentType<IconProps>;
 
 const focus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400";
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 const navigationGroups = [
   {
@@ -126,7 +126,7 @@ export function PersonalAppShell({
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col gap-7 overflow-y-auto border-r border-border bg-surface p-4 lg:flex">
         <Link
           className={cn(
-            "flex min-h-11 shrink-0 items-center gap-3 rounded-lg font-[var(--font-syne)] font-extrabold",
+            "flex min-h-11 shrink-0 items-center gap-3 rounded-lg font-display text-lg tracking-wide",
             focus,
           )}
           href="/inicio"
@@ -175,7 +175,7 @@ export function PersonalAppShell({
               <p className="hidden text-xs font-semibold uppercase tracking-[0.1em] text-ink-tertiary sm:block">
                 Nodus Fit
               </p>
-              <h2 className="truncate font-[var(--font-syne)] text-lg font-extrabold sm:text-xl">
+              <h2 className="truncate font-display text-lg tracking-normal sm:text-xl">
                 {pageTitle}
               </h2>
             </div>
@@ -233,7 +233,7 @@ export function PersonalAppShell({
                   </span>
                   <IconChevronDown aria-hidden="true" className="shrink-0" size={16} />
                 </summary>
-                <div className="absolute right-0 top-full z-30 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-2 shadow-lg">
+                <div className="absolute right-0 top-full z-30 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-elevated p-2 shadow-lg">
                   <div className="border-b border-border px-3 pb-2">
                     <p className="text-xs font-semibold text-ink-secondary">
                       Conta do personal

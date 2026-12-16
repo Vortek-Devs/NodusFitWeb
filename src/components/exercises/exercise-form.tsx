@@ -227,7 +227,7 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
         <p className="text-sm font-semibold text-ink-brand">
           {exercise ? "Meu exercício" : "Catálogo personalizado"}
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-ink-primary">
+        <h1 className="mt-1 font-display text-2xl tracking-normal text-ink-primary">
           {exercise ? "Editar exercício" : "Novo exercício"}
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-ink-secondary">
@@ -283,7 +283,7 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
                     modality: event.target.value as ExerciseModality,
                   }))
                 }
-                className="mt-2 min-h-11 w-full rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 aria-invalid:border-danger"
+                className="mt-2 min-h-11 w-full rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-invalid:border-danger"
               >
                 {Object.entries(modalityLabels).map(([value, label]) => (
                   <option key={value} value={value}>
@@ -318,7 +318,7 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
                     instructions: event.target.value,
                   }))
                 }
-                className="mt-2 min-h-32 w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary placeholder:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 aria-invalid:border-danger"
+                className="mt-2 min-h-32 w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary placeholder:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-invalid:border-danger"
               />
               <p
                 id="exercise-instructions-help"
@@ -582,7 +582,7 @@ function CheckLabel({
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="size-5 shrink-0 accent-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+        className="size-5 shrink-0 accent-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       />
       <span>{text}</span>
     </label>
@@ -601,7 +601,7 @@ function ReadOnlyExercise({ exercise }: { exercise: ExerciseCatalogDetail }) {
           {exercise.status === "ACTIVE" ? "Ativo" : "Arquivado"}
         </Badge>
       </div>
-      <h1 className="mt-3 break-words text-2xl font-bold text-ink-primary">
+      <h1 className="mt-3 break-words font-display text-2xl tracking-normal text-ink-primary">
         {exercise.name}
       </h1>
       <p className="mt-2 text-sm text-ink-secondary">

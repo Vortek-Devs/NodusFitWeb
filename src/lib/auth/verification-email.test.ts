@@ -41,7 +41,15 @@ describe("verification email delivery", () => {
     expect(body.html).toContain(url.replaceAll("&", "&amp;"));
     expect(body.html).not.toMatch(/<img|<script|person@example.com/i);
     expect(new Set(body.html.match(/#[\da-f]{6}/gi))).toEqual(
-      new Set(["#F0FBF8", "#04342C", "#FFFFFF", "#3DD9A4"]),
+      new Set([
+        "#000000",
+        "#101013",
+        "#2F2F33",
+        "#FFFFFF",
+        "#D6D4D6",
+        "#FF7416",
+        "#120C09",
+      ]),
     );
   });
 

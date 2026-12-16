@@ -47,7 +47,7 @@ export function TrainingPlansListClient() {
       <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-semibold text-ink-brand">Prescrição de treino</p>
-          <h1 className="mt-1 flex items-center gap-2 text-3xl font-bold text-ink-primary">
+          <h1 className="mt-1 flex items-center gap-2 font-display text-3xl tracking-normal text-ink-primary">
             <IconBarbell aria-hidden="true" size={28} />
             Treinos
           </h1>
@@ -130,7 +130,7 @@ function SummaryCard({
   return (
     <section className="rounded-xl border border-border bg-surface p-5">
       <p className="text-sm text-ink-secondary">{label}</p>
-      <p className="mt-2 font-[var(--font-syne)] text-3xl font-extrabold text-ink-primary">
+      <p className="mt-2 font-display text-3xl tracking-normal text-ink-primary">
         {value ?? "—"}
       </p>
       <p className="mt-1 text-xs text-ink-tertiary">{detail}</p>
@@ -171,7 +171,7 @@ function TrainingCollection({
     <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-5">
         <div>
-          <h2 className="font-[var(--font-syne)] text-xl font-extrabold text-ink-primary">
+          <h2 className="font-display text-xl tracking-normal text-ink-primary">
             {title}
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">{description}</p>
@@ -247,7 +247,7 @@ function TrainingCollection({
             {items.map((item) => (
               <li key={item.id}>
                 <Link
-                  className="block rounded-lg border border-border p-4 focus-visible:outline-2 focus-visible:outline-brand-400"
+                  className="block rounded-lg border border-border p-4 focus-visible:outline-2 focus-visible:outline-focus-ring"
                   href={`/treinos/${item.id}?tipo=${kind}`}
                 >
                   <span className="flex items-start justify-between gap-3">

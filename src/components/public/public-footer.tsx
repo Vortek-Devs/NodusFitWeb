@@ -7,9 +7,12 @@ const footerLinks = [
   { href: "/contato", label: "Contato" },
 ];
 
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
 export function PublicFooter() {
   return (
-    <footer className="border-border-muted border-t bg-[#0A0F0D] px-5 py-10 sm:px-8">
+    <footer className="border-t border-border bg-background px-5 py-10 sm:px-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-8 md:flex-row md:items-center md:justify-between">
         <div className="space-y-3">
           <PublicBrand />
@@ -20,11 +23,11 @@ export function PublicFooter() {
         </div>
         <nav
           aria-label="Links institucionais"
-          className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-bold text-ink-secondary"
+          className="flex flex-wrap gap-x-6 text-sm font-bold text-ink-secondary"
         >
           {footerLinks.map((link) => (
             <Link
-              className="transition hover:text-brand-400"
+              className={`inline-flex min-h-11 items-center rounded-lg transition hover:text-brand-400 ${focus}`}
               href={link.href}
               key={link.href}
             >

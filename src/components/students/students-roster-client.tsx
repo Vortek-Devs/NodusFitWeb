@@ -52,7 +52,7 @@ const features = tableFeatures({
   rowSortingFeature,
 });
 const focus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400";
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const EMPTY_STUDENTS: StudentListItem[] = [];
 const columns: ColumnDef<typeof features, StudentListItem>[] = [
   { accessorKey: "name", header: "Aluno" },
@@ -173,7 +173,7 @@ export function StudentsRosterClient() {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div>
           <p className="text-sm font-semibold text-ink-brand">Gestão do personal</p>
-          <h1 className="mt-1 flex items-center gap-2 text-3xl font-bold text-ink-primary">
+          <h1 className="mt-1 flex items-center gap-2 font-display text-3xl tracking-normal text-ink-primary">
             <IconUsers aria-hidden="true" size={28} />
             Alunos
           </h1>
@@ -401,7 +401,7 @@ export function StudentsRosterClient() {
                           className="min-w-0 rounded-lg border border-border bg-surface p-4"
                         >
                           <Link
-                            className="block min-h-11 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-400"
+                            className="block min-h-11 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
                             href={`/alunos/${student.id}`}
                           >
                             <span className="break-words font-semibold text-ink-primary">
@@ -502,7 +502,7 @@ function FilterEditor({
     latestSubmit.current = submit;
   });
   const selectClass =
-    "min-h-11 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400";
+    "min-h-11 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
   return (
     <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_180px_220px]">
       <FilterTimerBoundary key={editor.navigation} cancel={cancel} />

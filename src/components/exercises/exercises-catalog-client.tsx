@@ -66,7 +66,7 @@ const features = tableFeatures({
 });
 const EMPTY_EXERCISES: ExerciseCatalogItem[] = [];
 const selectClass =
-  "min-h-11 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400";
+  "min-h-11 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 export function ExercisesCatalogClient() {
   const params = useSearchParams();
@@ -114,7 +114,7 @@ export function ExercisesCatalogClient() {
       <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-semibold text-ink-brand">Biblioteca de treino</p>
-          <h1 className="mt-1 flex items-center gap-2 text-3xl font-bold text-ink-primary">
+          <h1 className="mt-1 flex items-center gap-2 font-display text-3xl tracking-normal text-ink-primary">
             <IconBarbell aria-hidden="true" size={28} />
             Exercícios
           </h1>

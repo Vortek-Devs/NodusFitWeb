@@ -60,7 +60,7 @@ export default function ContactPage() {
           assim que possível.
         </p>
         <a
-          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-400 px-5 text-sm font-extrabold !text-on-brand !no-underline shadow-brand transition hover:bg-brand-500 hover:!no-underline"
+          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-400 px-5 text-sm font-extrabold !text-on-brand !no-underline shadow-brand transition hover:bg-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring hover:!no-underline"
           href={`mailto:${contactEmail}`}
         >
           {contactEmail}
@@ -75,12 +75,14 @@ export default function ContactPage() {
               className="flex flex-col rounded-lg border border-border bg-surface p-5 shadow-card"
               key={option.title}
             >
-              <h3 className="text-lg font-extrabold text-brand-50">{option.title}</h3>
+              <h3 className="font-display text-lg tracking-normal text-ink-primary">
+                {option.title}
+              </h3>
               <p className="mt-3 flex-1 text-sm leading-6 text-ink-secondary">
                 {option.description}
               </p>
               <a
-                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-400 px-4 text-center text-sm font-extrabold !text-brand-300 !no-underline transition hover:bg-brand-400 hover:!text-on-brand hover:!no-underline"
+                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-400 px-4 text-center text-sm font-extrabold !text-brand-400 !no-underline transition hover:bg-brand-400 hover:!text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring hover:!no-underline"
                 href={option.href}
               >
                 {option.label}

@@ -98,7 +98,7 @@ export function HomeOverviewClient() {
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink-brand">
             Painel do personal
           </p>
-          <h1 className="mt-2 font-[var(--font-syne)] text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <h1 className="mt-2 font-display text-3xl tracking-tight sm:text-4xl">
             Sua base em foco
           </h1>
           <p className="mt-2 text-sm text-ink-secondary">
@@ -183,7 +183,7 @@ export function HomeOverviewClient() {
           ) : null}
           {exercisesQuery.isError && !exercisesQuery.data ? (
             <button
-              className="mt-3 min-h-11 text-xs font-semibold text-ink-brand underline decoration-brand-400/50 underline-offset-4 hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+              className="mt-3 min-h-11 text-xs font-semibold text-ink-brand underline decoration-brand-400/50 underline-offset-4 hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
               onClick={() => void exercisesQuery.refetch()}
               type="button"
             >
@@ -192,7 +192,7 @@ export function HomeOverviewClient() {
           ) : null}
           {exercisesQuery.data && exercisesQuery.data.items.length === 0 ? (
             <Link
-              className="mt-3 inline-flex min-h-11 items-center text-xs font-semibold text-ink-brand underline decoration-brand-400/50 underline-offset-4 hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+              className="mt-3 inline-flex min-h-11 items-center text-xs font-semibold text-ink-brand underline decoration-brand-400/50 underline-offset-4 hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
               href="/exercicios/novo"
             >
               Cadastrar primeiro exercício
@@ -208,7 +208,7 @@ export function HomeOverviewClient() {
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-tertiary">
                 Sua carteira
               </p>
-              <h2 className="mt-1 font-[var(--font-syne)] text-xl font-extrabold">
+              <h2 className="mt-1 font-display text-xl tracking-normal">
                 Alunos recentes
               </h2>
               <p className="mt-1 text-sm text-ink-secondary">
@@ -239,7 +239,7 @@ export function HomeOverviewClient() {
               {students.items.slice(0, 5).map((student) => (
                 <li key={student.id}>
                   <Link
-                    className="group grid min-h-20 min-w-0 gap-3 px-5 py-4 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-400 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6"
+                    className="group grid min-h-20 min-w-0 gap-3 px-5 py-4 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6"
                     href={`/alunos/${student.id}`}
                   >
                     <span className="flex min-w-0 items-center gap-3">
@@ -284,7 +284,7 @@ export function HomeOverviewClient() {
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-tertiary">
               Continue por aqui
             </p>
-            <h2 className="mt-1 font-[var(--font-syne)] text-xl font-extrabold">
+            <h2 className="mt-1 font-display text-xl tracking-normal">
               Ferramentas do Nodus
             </h2>
           </div>
@@ -335,7 +335,7 @@ function DashboardMetric({
         </dt>
       </div>
       <dd
-        className={`font-[var(--font-syne)] font-extrabold tabular-nums text-ink-primary ${featured ? "text-4xl sm:text-5xl" : "text-3xl"}`}
+        className={`font-display tabular-nums tracking-normal text-ink-primary ${featured ? "text-4xl sm:text-5xl" : "text-3xl"}`}
       >
         {value}
       </dd>
@@ -430,7 +430,7 @@ function QuickAction({
 }) {
   return (
     <Link
-      className="group flex min-h-24 items-start gap-4 rounded-xl border border-border-muted bg-page p-4 transition-[transform,border-color,background-color] hover:-translate-y-0.5 hover:border-brand-400/40 hover:bg-hover active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+      className="group flex min-h-24 items-start gap-4 rounded-xl border border-border-muted bg-page p-4 transition-[transform,border-color,background-color] hover:-translate-y-0.5 hover:border-brand-400/40 hover:bg-hover active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       href={href}
     >
       <span className="pt-0.5 font-mono text-xs font-semibold text-ink-brand">
