@@ -104,6 +104,7 @@ const questions = [
 export default function Home() {
   return (
     <div className="landing-v3 home-v4">
+      <div className="reading" aria-hidden="true" />
       <LandingV3Motion />
       <a className="home-skip" href="#conteudo">
         Pular para o conteúdo
@@ -174,6 +175,7 @@ function Hero() {
     <section className="hero home-hero dot-tex">
       <div className="hero-glow-static" aria-hidden="true" />
       <div className="hero-cursor-glow" aria-hidden="true" />
+      <div className="hero-slash" aria-hidden="true" />
       <div className="hero-in wrap home-hero-grid">
         <div className="home-hero-copy">
           <div data-r="up">

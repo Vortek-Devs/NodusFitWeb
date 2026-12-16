@@ -1,19 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Manrope, Syne } from "next/font/google";
+import { Anton, Geist_Mono, Manrope } from "next/font/google";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { absoluteUrl, createJsonLd, serializeJsonLd, siteConfig } from "@/lib/seo";
 import "./globals.css";
-
-const syne = Syne({
-  variable: "--font-syne",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
 
 const manrope = Manrope({
   variable: "--font-manrope",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
+});
+
+const anton = Anton({
+  variable: "--font-anton",
+  subsets: ["latin"],
+  weight: "400",
 });
 
 const geistMono = Geist_Mono({
@@ -74,7 +74,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0A0F0D",
+  themeColor: "#000000",
   colorScheme: "dark light",
 };
 
@@ -86,7 +86,7 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${syne.variable} ${manrope.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${manrope.variable} ${geistMono.variable} ${anton.variable} dark h-full antialiased`}
     >
       <body className="min-h-full">
         <script type="application/ld+json">{jsonLd}</script>

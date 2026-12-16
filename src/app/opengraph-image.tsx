@@ -15,8 +15,8 @@ export default function Image() {
     <div
       style={{
         alignItems: "center",
-        background: "linear-gradient(135deg, #0A0F0D 0%, #10231D 62%, #0A0F0D 100%)",
-        color: "#E8FBF5",
+        background: "linear-gradient(135deg, #000000 0%, #0a0a0b 62%, #000000 100%)",
+        color: "#ffffff",
         display: "flex",
         flexDirection: "column",
         fontFamily: "Arial, sans-serif",
@@ -37,9 +37,9 @@ export default function Image() {
         <div
           style={{
             alignItems: "center",
-            background: "#3DD9A4",
+            background: "#ff7416",
             borderRadius: "28px",
-            color: "#04342C",
+            color: "#120c09",
             display: "flex",
             fontSize: "34px",
             fontWeight: 900,
@@ -51,7 +51,7 @@ export default function Image() {
           NF
         </div>
         <div style={{ display: "flex", fontSize: "46px", fontWeight: 900 }}>
-          NODUS <span style={{ color: "#3DD9A4", marginLeft: "12px" }}>FIT</span>
+          NODUS <span style={{ color: "#ff7416", marginLeft: "12px" }}>FIT</span>
         </div>
       </div>
       <div
@@ -69,7 +69,7 @@ export default function Image() {
       </div>
       <div
         style={{
-          color: "#96CCBC",
+          color: "#d6d4d6",
           display: "flex",
           fontSize: "28px",
           lineHeight: 1.45,
