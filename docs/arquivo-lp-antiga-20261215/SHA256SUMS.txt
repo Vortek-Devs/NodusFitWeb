@@ -1,0 +1,5 @@
+3bf577090d4388f9bc0872e412ff66eb177ddaf58d4171a26678b92c54be0403  page.tsx  (copia exata de src/app/page.tsx em 162b28a5fdb35a71029ef0fcccbca405b9b06042)
+00ab1fdb8c6e3a3db71ca1346cfbe2a7dcdce5c0b8a8aa0757a4907978172524  landing-v3-motion.tsx  (copia exata de src/components/landing/landing-v3-motion.tsx em 162b28a5fdb35a71029ef0fcccbca405b9b06042)
+65ff75aac6ff271908b83602755948a6eafaa06ff0775b63755a5abfd4471f4f  landing-v3-bloco.css  (linhas 207-2877 + 4867-5645 de src/app/globals.css em 162b28a5fdb35a71029ef0fcccbca405b9b06042)
+78de19f55c8063927bc6bda797c33f94636268663f232e9347b5d2ec28aab854  globals-css-completo-original.css  (copia exata de src/app/globals.css em 162b28a5fdb35a71029ef0fcccbca405b9b06042)
+f831cf201eb8d4fcaa954aae9f5c7e87896dee25170ae83a0573a8ca3185ab2e  previa aprovada (referencia): floors/nodusfit--lpsulco-visual-20261215/preview/index.html, 2122298 bytes
