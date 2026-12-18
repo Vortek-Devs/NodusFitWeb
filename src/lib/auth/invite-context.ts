@@ -5,7 +5,7 @@ export type SignupInviteContext =
   | { status: "absent" }
   | { status: "invalid" }
   | { status: "present"; token: string };
-export type SignupInviteValidation = "absent" | "valid" | "invalid";
+export type SignupInviteValidation = "absent" | "valid" | "invalid" | "unavailable";
 
 export function buildOAuthSignupState(
   intent: "personal" | "student",

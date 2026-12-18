@@ -15,7 +15,7 @@ export type AuthResult =
       callbackURL: string;
       message: string;
     }
-  | { status: "error"; code?: string; field?: string; message: string };
+  | { status: "error"; code?: string; field?: string; email?: string; message: string };
 export type AuthErrorResult = Extract<AuthResult, { status: "error" }>;
 export type GoogleRedirectResult = { status: "redirecting"; message: string };
 export type AuthActionResult = AuthResult | GoogleRedirectResult;
@@ -24,6 +24,9 @@ export type InviteCompletionResult =
   | { status: "accepted"; redirectTo: "/aluno" }
   | { status: "cancelled" }
   | AuthErrorResult;
+
+export const GENERIC_AUTH_FAILURE_MESSAGE =
+  "Não foi possível autenticar. Confira os dados e tente novamente.";
 
 export function verificationRequired(
   email: string,
@@ -46,9 +49,11 @@ export function mapBetterAuthFailure(
 ): AuthResult {
   if (error.code === "EMAIL_NOT_VERIFIED")
     return verificationRequired(email, callbackURL);
+  const normalizedEmail = email.trim();
   return {
     status: "error",
     code: error.code,
-    message: "Não foi possível autenticar. Confira os dados e tente novamente.",
+    ...(normalizedEmail ? { email: normalizedEmail } : {}),
+    message: GENERIC_AUTH_FAILURE_MESSAGE,
   };
 }

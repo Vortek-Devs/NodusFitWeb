@@ -12,6 +12,7 @@ describe("invite context", () => {
     expect(roleForInvite("absent")).toBe("PERSONAL");
     expect(roleForInvite("valid")).toBe("ALUNO");
     expect(roleForInvite("invalid")).toBeNull();
+    expect(roleForInvite("unavailable")).toBeNull();
   });
 
   it("only grants student role when invite email matches signup email", () => {

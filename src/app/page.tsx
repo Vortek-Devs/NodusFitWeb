@@ -11,7 +11,7 @@ import { createPublicPageMetadata } from "@/lib/seo";
 const personalAccessHref = "/acesso?perfil=personal";
 
 export const metadata: Metadata = createPublicPageMetadata({
-  title: "Nodus Fit | Do seu catálogo à semana do aluno",
+  title: "Sulco FitApp | Do seu catálogo à semana do aluno",
   description:
     "Organize alunos, exercícios, modelos de treino e planos semanais em um só espaço para personal trainers.",
   path: "",
@@ -104,7 +104,7 @@ export default function Home() {
               width={427}
             />
           </span>
-          <span className="sulco-caption">Marca candidata · Beta aberto</span>
+          <span className="sulco-caption">Beta aberto</span>
         </Link>
         <nav aria-label="Navegação principal">
           <a href="#produto">Demonstração</a>
@@ -304,9 +304,7 @@ export default function Home() {
       </main>
 
       <footer className="sulco-footer">
-        <strong>
-          Sulco FitApp <small>· Marca candidata</small>
-        </strong>
+        <strong>Sulco FitApp</strong>
         <Link href="/contato">Contato</Link>
         <a href="#inicio">Voltar ao topo ↑</a>
       </footer>

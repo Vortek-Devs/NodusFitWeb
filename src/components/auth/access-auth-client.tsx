@@ -51,7 +51,72 @@ type AccessAuthClientProps = {
   emailVerifiedCallback?: boolean;
   verificationPending?: boolean;
   accountError?: string;
+  oauthError?: string;
+  oauthFlow?: "login" | "signup";
 };
+
+const ALLOWED_POST_AUTH_DESTINATIONS = new Set(["/inicio", "/onboarding", "/aluno"]);
+const ACCESS_CONFIRMATION_FAILURE =
+  "Não foi possível confirmar seu acesso. Tente novamente.";
+
+type OAuthNotice = { tone: "status" | "alert"; message: string };
+
+function getOAuthNotice({
+  oauthError,
+  oauthFlow,
+  role,
+  canRegisterStudent,
+}: {
+  oauthError?: string;
+  oauthFlow?: "login" | "signup";
+  role: AuthRole;
+  canRegisterStudent: boolean;
+}): OAuthNotice | null {
+  if (!oauthError) return null;
+  if (oauthError === "signup_disabled" && oauthFlow !== "signup") {
+    if (role === "aluno" && !canRegisterStudent)
+      return {
+        tone: "status",
+        message: "Use o link de convite do seu personal para criar sua conta de aluno.",
+      };
+    return {
+      tone: "status",
+      message: "Conclua a criação da sua conta para continuar com o Google.",
+    };
+  }
+  return {
+    tone: "alert",
+    message: "Não foi possível concluir o acesso com Google. Tente novamente.",
+  };
+}
+
+const AUTH_HEADING_ID = "auth-panel-heading";
+const CREDENTIAL_FAILURE_CODE = "INVALID_EMAIL_OR_PASSWORD";
+
+function isAllowedPostAuthDestination(path: string): boolean {
+  return ALLOWED_POST_AUTH_DESTINATIONS.has(path);
+}
+
+function isCredentialFailureResponse(response: AuthActionResult): boolean {
+  return response.status === "error" && response.code === CREDENTIAL_FAILURE_CODE;
+}
+
+function focusAuthHeading(): void {
+  if (typeof window === "undefined") return;
+  const focus = () => document.getElementById(AUTH_HEADING_ID)?.focus();
+  if (typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame(focus);
+    return;
+  }
+  setTimeout(focus, 0);
+}
+
+function retryInviteValidation(): void {
+  if (typeof window === "undefined") return;
+  if (typeof window.location?.reload === "function") {
+    window.location.reload();
+  }
+}
 
 type PanelTab = "login" | "register";
 type SubmitTarget =
@@ -112,11 +177,18 @@ export function AccessAuthClient({
   emailVerifiedCallback = false,
   verificationPending = false,
   accountError,
+  oauthError,
+  oauthFlow,
 }: AccessAuthClientProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const startsOnRegister = oauthFlow === "signup" || oauthError === "signup_disabled";
   const [activeRole, setActiveRole] = useState<AuthRole>(initialRole);
-  const [personalTab, setPersonalTab] = useState<PanelTab>("login");
-  const [studentTab, setStudentTab] = useState<PanelTab>("login");
+  const [personalTab, setPersonalTab] = useState<PanelTab>(
+    startsOnRegister ? "register" : "login",
+  );
+  const [studentTab, setStudentTab] = useState<PanelTab>(
+    startsOnRegister && invite.status === "valid" ? "register" : "login",
+  );
   const [personalStep, setPersonalStep] = useState(1);
   const [personalRegister, setPersonalRegister] =
     useState<PersonalRegisterForm>(emptyPersonalRegister);
@@ -126,6 +198,16 @@ export function AccessAuthClient({
   const [result, setResult] = useState<SubmitResult | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [googlePersonal, setGooglePersonal] = useState<AuthUser | null>(null);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [stepAnnouncement, setStepAnnouncement] = useState("");
+  const [oauthNotice, setOauthNotice] = useState<OAuthNotice | null>(() =>
+    getOAuthNotice({
+      oauthError,
+      oauthFlow,
+      role: initialRole,
+      canRegisterStudent: invite.status === "valid",
+    }),
+  );
   const session = authClient.useSession();
   const inviteAttempts = useRef<InviteAttempts>({ completions: new Map() });
 
@@ -182,6 +264,8 @@ export function AccessAuthClient({
   const canRegisterStudent = invite.status === "valid";
   const activeTab = activeRole === "personal" ? personalTab : studentTab;
   const tone = activeRole === "personal" ? "dark" : "light";
+  const tabPanelId = `auth-${activeRole}-tabpanel`;
+  const activeTabId = `auth-${activeRole}-tab-${activeTab}`;
 
   function switchRole(role: AuthRole) {
     requestVersion.current += 1;
@@ -190,6 +274,8 @@ export function AccessAuthClient({
     setActiveRole(role);
     setResult(null);
     setFieldErrors({});
+    setOauthNotice(null);
+    setStepAnnouncement("");
   }
 
   function setPersonalField<Key extends keyof PersonalRegisterForm>(
@@ -214,6 +300,8 @@ export function AccessAuthClient({
     setSubmitting(null);
     setDismissedVerification(true);
     setVerificationFeedback("");
+    setOauthNotice(null);
+    setStepAnnouncement("");
     if (activeRole === "aluno" && tab === "register" && !canRegisterStudent) {
       setResult({
         target: "student-register",
@@ -239,6 +327,55 @@ export function AccessAuthClient({
     setFieldErrors({});
   }
 
+  function createAccountFromLogin(target: SubmitTarget) {
+    const canCreatePersonal = target === "personal-login";
+    const canCreateStudent = target === "student-login" && canRegisterStudent;
+    if (!canCreatePersonal && !canCreateStudent) return;
+    const resultEmail =
+      result?.response.status === "error" ? result.response.email : undefined;
+    const email = (resultEmail ?? loginEmail).trim();
+    requestVersion.current += 1;
+    setSubmitting(null);
+    setResult(null);
+    setFieldErrors({});
+    setOauthNotice(null);
+
+    if (canCreatePersonal) {
+      setPersonalRegister((current) => ({
+        ...current,
+        email,
+        password: "",
+        confirmPassword: "",
+      }));
+      setPersonalStep(1);
+      setPersonalTab("register");
+      setStepAnnouncement(
+        "Etapa de cadastro aberta. Preencha os dados para criar sua conta.",
+      );
+    } else {
+      setStudentForm((current) => ({
+        ...current,
+        email,
+        password: "",
+        confirmPassword: "",
+      }));
+      setStudentTab("register");
+      setStepAnnouncement(
+        "Etapa de cadastro por convite aberta. Preencha os dados para criar sua conta.",
+      );
+    }
+    focusAuthHeading();
+  }
+
+  function retryFromResult() {
+    requestVersion.current += 1;
+    setSubmitting(null);
+    setResult(null);
+    setFieldErrors({});
+    setOauthNotice(null);
+    setStepAnnouncement("");
+  }
+
   function nextPersonalStep() {
     const errors = validatePersonalStep(personalStep, personalRegister);
 
@@ -252,11 +389,10 @@ export function AccessAuthClient({
   }
 
   async function submitPersonalLogin(formData: FormData) {
+    const email = String(formData.get("personal-login-email") ?? "").trim();
+    setLoginEmail(email);
     await submit("personal-login", () =>
-      personalEmailLogin(
-        String(formData.get("personal-login-email") ?? ""),
-        String(formData.get("personal-login-password") ?? ""),
-      ),
+      personalEmailLogin(email, String(formData.get("personal-login-password") ?? "")),
     );
   }
 
@@ -308,12 +444,10 @@ export function AccessAuthClient({
   }
 
   async function submitStudentLogin(formData: FormData) {
+    const email = String(formData.get("student-login-email") ?? "").trim();
+    setLoginEmail(email);
     await submit("student-login", () =>
-      studentLogin(
-        String(formData.get("student-login-email") ?? ""),
-        String(formData.get("student-login-password") ?? ""),
-        token,
-      ),
+      studentLogin(email, String(formData.get("student-login-password") ?? ""), token),
     );
   }
 
@@ -353,6 +487,8 @@ export function AccessAuthClient({
     const version = ++requestVersion.current;
     setSubmitting(target);
     setResult(null);
+    setOauthNotice(null);
+    setStepAnnouncement("");
 
     let response: AuthActionResult;
     try {
@@ -363,6 +499,16 @@ export function AccessAuthClient({
 
     if (version !== requestVersion.current) return;
     setSubmitting(null);
+    if (
+      response.status === "authenticated" &&
+      !isAllowedPostAuthDestination(response.redirectTo)
+    ) {
+      setResult({
+        target,
+        response: { status: "error", message: ACCESS_CONFIRMATION_FAILURE },
+      });
+      return;
+    }
     setResult({ target, response });
     afterSubmit?.(response);
 
@@ -379,12 +525,20 @@ export function AccessAuthClient({
 
   return (
     <main className="auth-vor70" ref={rootRef} data-role={activeRole}>
-      <section className="auth-split-shell" aria-label="Acesso Nodus Fit">
+      <section className="auth-split-shell" aria-label="Acesso Sulco FitApp">
         <VisualPanel role={activeRole} invite={invite} />
 
         <section className={`auth-form-panel ${tone}`}>
           <div className="auth-form-shell">
             <BrandMark tone={tone} />
+            <p
+              className="auth-sr-only"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              {stepAnnouncement}
+            </p>
 
             <RoleToggle activeRole={activeRole} onChange={switchRole} />
 
@@ -396,6 +550,7 @@ export function AccessAuthClient({
               active={activeTab}
               canRegisterStudent={canRegisterStudent}
               onChange={changeTab}
+              panelId={tabPanelId}
               role={activeRole}
               tone={tone}
             />
@@ -405,6 +560,14 @@ export function AccessAuthClient({
                 {accountError === "conta-indisponivel"
                   ? "Sua conta está indisponível. Entre em contato com o suporte."
                   : "Você não tem permissão para acessar esta área."}
+              </p>
+            ) : null}
+            {oauthNotice && !result ? (
+              <p
+                role={oauthNotice.tone === "alert" ? "alert" : "status"}
+                className={`auth-result ${oauthNotice.tone === "alert" ? "error" : "success"}`}
+              >
+                {oauthNotice.message}
               </p>
             ) : null}
             {!session.isPending &&
@@ -421,78 +584,87 @@ export function AccessAuthClient({
                 attempts={inviteAttempts}
               />
             ) : null}
-            {verification?.status === "verification-required" ? (
-              <section
-                aria-labelledby="verification-title"
-                className="rounded-lg border border-border bg-surface p-4"
-              >
-                <h2
-                  id="verification-title"
-                  className="text-xl font-bold text-ink-primary"
+            <div aria-labelledby={activeTabId} id={tabPanelId} role="tabpanel">
+              {verification?.status === "verification-required" ? (
+                <section
+                  aria-labelledby="verification-title"
+                  className="rounded-lg border border-border bg-surface p-4"
                 >
-                  Confirme seu e-mail
-                </h2>
-                <p className="mt-2 text-sm text-ink-secondary">
-                  Confira a caixa de entrada de {verification.email} para confirmar seu
-                  acesso.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button
-                    disabled={submitting === "verification-resend"}
-                    onClick={handleResend}
+                  <h2
+                    id="verification-title"
+                    className="text-xl font-bold text-ink-primary"
                   >
-                    {submitting === "verification-resend"
-                      ? "Solicitando..."
-                      : "Reenviar e-mail"}
-                  </Button>
-                  <Button variant="outline" onClick={() => changeTab("login")}>
-                    Voltar ao login
-                  </Button>
-                </div>
-                <p aria-live="polite" className="mt-3 text-sm text-ink-secondary">
-                  {verificationFeedback}
-                </p>
-              </section>
-            ) : activeRole === "personal" ? (
-              <PersonalForms
-                fieldErrors={fieldErrors}
-                form={personalRegister}
-                googlePersonal={googlePersonal}
-                onGoogleLogin={submitGoogleLogin}
-                onGoogleProfile={submitGoogleProfile}
-                onGoogleRegister={startGoogleRegister}
-                onLogin={submitPersonalLogin}
-                onRegister={submitPersonalRegister}
-                onStepBack={() => setPersonalStep((step) => Math.max(step - 1, 1))}
-                onStepNext={nextPersonalStep}
-                onUpdate={setPersonalField}
-                passwordStrength={personalStrength}
-                personalStep={personalStep}
-                submitting={submitting}
-                tab={personalTab}
-                visiblePasswords={visiblePasswords}
-                setVisiblePasswords={setVisiblePasswords}
-              />
-            ) : (
-              <StudentForms
-                canRegisterStudent={canRegisterStudent}
-                fieldErrors={fieldErrors}
-                form={studentForm}
-                invite={invite}
-                onGoogleLogin={submitStudentGoogleLogin}
-                onGoogleRegister={submitStudentGoogleRegister}
-                onLogin={submitStudentLogin}
-                onRegister={submitStudentRegister}
-                onUpdate={setStudentField}
-                passwordStrength={studentStrength}
-                submitting={submitting}
-                tab={studentTab}
-                visiblePasswords={visiblePasswords}
-                setVisiblePasswords={setVisiblePasswords}
-              />
-            )}
+                    Confirme seu e-mail
+                  </h2>
+                  <p className="mt-2 text-sm text-ink-secondary">
+                    Confira a caixa de entrada de {verification.email} para confirmar seu
+                    acesso.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button
+                      disabled={submitting === "verification-resend"}
+                      onClick={handleResend}
+                    >
+                      {submitting === "verification-resend"
+                        ? "Solicitando..."
+                        : "Reenviar e-mail"}
+                    </Button>
+                    <Button variant="outline" onClick={() => changeTab("login")}>
+                      Voltar ao login
+                    </Button>
+                  </div>
+                  <p aria-live="polite" className="mt-3 text-sm text-ink-secondary">
+                    {verificationFeedback}
+                  </p>
+                </section>
+              ) : activeRole === "personal" ? (
+                <PersonalForms
+                  fieldErrors={fieldErrors}
+                  form={personalRegister}
+                  googlePersonal={googlePersonal}
+                  onGoogleLogin={submitGoogleLogin}
+                  onGoogleProfile={submitGoogleProfile}
+                  onGoogleRegister={startGoogleRegister}
+                  onLogin={submitPersonalLogin}
+                  onRegister={submitPersonalRegister}
+                  onStepBack={() => setPersonalStep((step) => Math.max(step - 1, 1))}
+                  onStepNext={nextPersonalStep}
+                  onUpdate={setPersonalField}
+                  passwordStrength={personalStrength}
+                  personalStep={personalStep}
+                  submitting={submitting}
+                  tab={personalTab}
+                  visiblePasswords={visiblePasswords}
+                  setVisiblePasswords={setVisiblePasswords}
+                />
+              ) : (
+                <StudentForms
+                  canRegisterStudent={canRegisterStudent}
+                  fieldErrors={fieldErrors}
+                  form={studentForm}
+                  invite={invite}
+                  onGoogleLogin={submitStudentGoogleLogin}
+                  onGoogleRegister={submitStudentGoogleRegister}
+                  onLogin={submitStudentLogin}
+                  onRegister={submitStudentRegister}
+                  onUpdate={setStudentField}
+                  passwordStrength={studentStrength}
+                  submitting={submitting}
+                  tab={studentTab}
+                  visiblePasswords={visiblePasswords}
+                  setVisiblePasswords={setVisiblePasswords}
+                />
+              )}
 
-            <PanelResult result={result} role={activeRole} />
+              <PanelResult
+                canCreateAccount={activeRole === "personal" || canRegisterStudent}
+                hasSession={Boolean(session.data?.user)}
+                onCreateAccount={createAccountFromLogin}
+                onRetry={retryFromResult}
+                result={result}
+                role={activeRole}
+              />
+            </div>
           </div>
         </section>
       </section>
@@ -524,6 +696,7 @@ function SessionCompletion({
   const active = useRef(false);
   const completion = useRef<Promise<void> | null>(null);
   const [message, setMessage] = useState("Confirmando seu acesso...");
+  const [failed, setFailed] = useState(false);
   useMountEffect(() => {
     active.current = true;
     if (attempts.current.identity !== sessionUserId) {
@@ -538,6 +711,7 @@ function SessionCompletion({
       if (!active.current) return;
       if (result.status !== "authenticated") {
         setMessage(result.message);
+        setFailed(true);
         return;
       }
       if (result.user.role === "aluno" && token) {
@@ -563,20 +737,45 @@ function SessionCompletion({
         if (accepted.status === "error") {
           if (identityAttempts.get(key) === acceptance) identityAttempts.delete(key);
           setMessage(accepted.message);
+          setFailed(true);
+          return;
+        }
+        if (!isAllowedPostAuthDestination(accepted.redirectTo)) {
+          setMessage(ACCESS_CONFIRMATION_FAILURE);
+          setFailed(true);
           return;
         }
         window.location.replace(accepted.redirectTo);
       } else {
+        if (!isAllowedPostAuthDestination(result.redirectTo)) {
+          setMessage(ACCESS_CONFIRMATION_FAILURE);
+          setFailed(true);
+          return;
+        }
         window.location.replace(result.redirectTo);
       }
     })().catch(() => {
-      if (active.current)
-        setMessage("Não foi possível confirmar seu acesso. Tente novamente.");
+      if (!active.current) return;
+      setMessage(ACCESS_CONFIRMATION_FAILURE);
+      setFailed(true);
     });
     return () => {
       active.current = false;
     };
   });
+  if (failed)
+    return (
+      <div role="alert" className="auth-result error">
+        <span>{message}</span>
+        <button
+          type="button"
+          className="auth-result-action"
+          onClick={() => window.location.reload()}
+        >
+          Tentar novamente
+        </button>
+      </div>
+    );
   return (
     <p role="status" className="auth-result">
       {message}
@@ -726,12 +925,12 @@ function RoleToggle({
 
 function BrandMark({ tone }: { tone: "dark" | "light" }) {
   return (
-    <Link className={`auth-logo ${tone}`} href="/" aria-label="Nodus Fit">
+    <Link className={`auth-logo ${tone}`} href="/" aria-label="Sulco FitApp">
       <span className="auth-logo-mark">
         <IconBarbell aria-hidden="true" />
       </span>
       <span>
-        Nodus <em>Fit</em>
+        Sulco <em>FitApp</em>
       </span>
     </Link>
   );
@@ -784,7 +983,9 @@ function PanelHeading({
 
   return (
     <header className={`auth-heading ${tone}`} data-r="up">
-      <h1>{title}</h1>
+      <h1 id={AUTH_HEADING_ID} tabIndex={-1}>
+        {title}
+      </h1>
       <p>{description}</p>
     </header>
   );
@@ -794,33 +995,77 @@ function Tabs({
   active,
   canRegisterStudent,
   onChange,
+  panelId,
   role,
   tone,
 }: {
   active: PanelTab;
   canRegisterStudent: boolean;
   onChange: (tab: PanelTab) => void;
+  panelId: string;
   role: AuthRole;
   tone: "dark" | "light";
 }) {
   const registerDisabled = role === "aluno" && !canRegisterStudent;
+  const tabRefs = useRef<Record<PanelTab, HTMLButtonElement | null>>({
+    login: null,
+    register: null,
+  });
+
+  function tabId(tab: PanelTab) {
+    return `auth-${role}-tab-${tab}`;
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const enabledTabs: PanelTab[] = registerDisabled ? ["login"] : ["login", "register"];
+    const currentIndex = Math.max(enabledTabs.indexOf(active), 0);
+    let nextTab: PanelTab;
+    if (event.key === "Home") nextTab = enabledTabs[0];
+    else if (event.key === "End") nextTab = enabledTabs[enabledTabs.length - 1];
+    else {
+      const offset = event.key === "ArrowRight" ? 1 : -1;
+      nextTab =
+        enabledTabs[(currentIndex + offset + enabledTabs.length) % enabledTabs.length];
+    }
+    tabRefs.current[nextTab]?.focus();
+    if (nextTab !== active) onChange(nextTab);
+  }
 
   return (
-    <div className={`auth-tabs ${tone}`} role="tablist" aria-label="Tipo de acesso">
+    <div
+      className={`auth-tabs ${tone}`}
+      role="tablist"
+      aria-label="Tipo de acesso"
+      onKeyDown={handleKeyDown}
+    >
       <button
+        ref={(node) => {
+          tabRefs.current.login = node;
+        }}
         type="button"
         role="tab"
+        id={tabId("login")}
+        aria-controls={panelId}
         aria-selected={active === "login"}
+        tabIndex={active === "login" ? 0 : -1}
         className={active === "login" ? "active" : ""}
         onClick={() => onChange("login")}
       >
         Entrar
       </button>
       <button
+        ref={(node) => {
+          tabRefs.current.register = node;
+        }}
         type="button"
         role="tab"
+        id={tabId("register")}
+        aria-controls={panelId}
         aria-selected={active === "register"}
-        aria-disabled={registerDisabled}
+        aria-disabled={registerDisabled || undefined}
+        tabIndex={active === "register" ? 0 : -1}
         className={active === "register" ? "active" : ""}
         onClick={() => onChange("register")}
       >
@@ -938,7 +1183,7 @@ function PersonalForms({
         <div className={authStepClass} data-r="up">
           <GoogleButton
             disabled={submitting === "personal-google-register"}
-            label="Entrar com Google"
+            label="Criar conta com Google"
             loadingLabel="Conectando com Google"
             onClick={onGoogleRegister}
           />
@@ -1127,7 +1372,7 @@ function StudentForms({
       <InviteHint invite={invite} expanded />
       <GoogleButton
         disabled={!canRegisterStudent || submitting === "student-google-register"}
-        label="Entrar com Google"
+        label="Criar conta com Google"
         loadingLabel="Conectando com Google"
         onClick={onGoogleRegister}
       />
@@ -1285,6 +1530,15 @@ function InviteHint({
       <IconShieldCheck aria-hidden="true" />
       <strong>{message.title}</strong>
       <p>{message.description}</p>
+      {invite.status === "unavailable" ? (
+        <button
+          className="auth-result-action light"
+          type="button"
+          onClick={retryInviteValidation}
+        >
+          Tentar novamente
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -1608,7 +1862,21 @@ function FeatureList({ disabled }: { disabled: boolean }) {
   );
 }
 
-function PanelResult({ result, role }: { result: SubmitResult | null; role: AuthRole }) {
+function PanelResult({
+  canCreateAccount,
+  hasSession,
+  onCreateAccount,
+  onRetry,
+  result,
+  role,
+}: {
+  canCreateAccount: boolean;
+  hasSession: boolean;
+  onCreateAccount: (target: SubmitTarget) => void;
+  onRetry: () => void;
+  result: SubmitResult | null;
+  role: AuthRole;
+}) {
   const targetMatches =
     role === "personal"
       ? result?.target.startsWith("personal")
@@ -1625,17 +1893,44 @@ function PanelResult({ result, role }: { result: SubmitResult | null; role: Auth
     return null;
   }
 
+  const isError = result.response.status === "error";
+  const isLoginTarget =
+    result.target === "personal-login" || result.target === "student-login";
+  const isCredentialFailure =
+    isError && isLoginTarget && isCredentialFailureResponse(result.response);
+  const showCreateAccount = isCredentialFailure && canCreateAccount;
+  // Clearing the result only retries something when a session exists and
+  // SessionCompletion can re-run canonical /me (or invite acceptance).
+  const showRetry = isError && !isCredentialFailure && isLoginTarget && hasSession;
+
   return (
     <div
-      className={`auth-result ${result.response.status !== "error" ? "success" : "error"}`}
-      role="status"
+      className={`auth-result ${isError ? "error" : "success"}`}
+      role={isError ? "alert" : "status"}
     >
-      {result.response.status !== "error" ? (
+      {!isError ? (
         <IconCheck aria-hidden="true" />
       ) : (
         <IconShieldCheck aria-hidden="true" />
       )}
       <span>{result.response.message}</span>
+      {showCreateAccount ? (
+        <button
+          type="button"
+          className={`auth-result-action ${role === "personal" ? "dark" : "light"}`}
+          onClick={() => onCreateAccount(result.target)}
+        >
+          Criar conta
+        </button>
+      ) : showRetry ? (
+        <button
+          type="button"
+          className={`auth-result-action ${role === "personal" ? "dark" : "light"}`}
+          onClick={onRetry}
+        >
+          Tentar novamente
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -1785,6 +2080,14 @@ function isEmail(value: string) {
 }
 
 function getInviteMessage(status: InviteValidation["status"]) {
+  if (status === "unavailable") {
+    return {
+      title: "Serviço de convite indisponível",
+      description:
+        "Não foi possível validar o convite agora. Tente novamente em instantes.",
+    };
+  }
+
   if (status === "expired") {
     return {
       title: "Convite expirado",

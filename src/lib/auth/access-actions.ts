@@ -1,6 +1,9 @@
 "use client";
 
-import type { InviteValidation } from "@/lib/auth/invite-validation";
+import {
+  type InviteValidation,
+  isInviteServiceUnavailableStatus,
+} from "@/lib/auth/invite-validation";
 import { authClient } from "@/lib/auth-client";
 import { isMeResponse } from "@/lib/contracts/nodus-api";
 import {
@@ -14,6 +17,7 @@ import {
 } from "./auth-result";
 import { buildOAuthSignupState, INVITE_HEADER_NAME } from "./invite-context";
 import {
+  buildOAuthErrorCallback,
   buildStudentGoogleLoginCallback,
   buildStudentLoginCallback,
   buildVerificationCallback,
@@ -38,10 +42,28 @@ export type PersonalEmailRegisterPayload = {
   password: string;
 };
 
+const INVITE_UNAVAILABLE_MESSAGE =
+  "Serviço de convite indisponível. Tente novamente em instantes.";
 const unavailable: AuthErrorResult = {
   status: "error",
   message: "Não foi possível confirmar seu acesso. Tente novamente.",
 };
+
+function inviteInvalid(): AuthErrorResult {
+  return {
+    status: "error",
+    code: "INVITE_INVALID",
+    message: "Convite inválido ou expirado.",
+  };
+}
+
+function inviteUnavailable(code = "INVITE_SERVICE_UNAVAILABLE"): AuthErrorResult {
+  return {
+    status: "error",
+    code,
+    message: INVITE_UNAVAILABLE_MESSAGE,
+  };
+}
 
 export async function personalEmailLogin(
   email: string,
@@ -113,12 +135,9 @@ export async function studentRegister(
   password: string,
   token?: string,
 ): Promise<AuthResult> {
-  if (invite.status !== "valid" || !token)
-    return {
-      status: "error",
-      code: "INVITE_INVALID",
-      message: "Convite inválido ou expirado.",
-    };
+  if (!token) return inviteInvalid();
+  if (invite.status === "unavailable") return inviteUnavailable();
+  if (invite.status !== "valid") return inviteInvalid();
   try {
     const callbackURL = buildVerificationCallback("aluno", token);
     const prepared = await prepareInvite(token);
@@ -146,7 +165,6 @@ export async function requestVerificationEmail(
     if (result.error)
       return {
         status: "error",
-        code: result.error.code,
         message: "Não foi possível solicitar um novo e-mail. Tente novamente.",
       };
     return verificationRequired(
@@ -180,8 +198,9 @@ export async function studentGoogleRegister(
   invite: InviteValidation,
   token?: string,
 ): Promise<AuthActionResult> {
-  if (invite.status !== "valid" || !token)
-    return { status: "error", message: "Convite inválido ou expirado." };
+  if (!token) return inviteInvalid();
+  if (invite.status === "unavailable") return inviteUnavailable();
+  if (invite.status !== "valid") return inviteInvalid();
   const prepared = await prepareInvite(token);
   if (prepared.status === "error") return prepared;
   return startGoogle(`/acesso?perfil=aluno&token=${encodeURIComponent(token)}`, {
@@ -197,9 +216,14 @@ async function startGoogle(
     const additionalData = signup
       ? buildOAuthSignupState(signup.role, "token" in signup ? signup.token : undefined)
       : undefined;
+    const errorCallbackURL = buildOAuthErrorCallback(
+      callbackURL,
+      signup ? "signup" : "login",
+    );
     const result = await authClient.signIn.social({
       provider: "google",
       callbackURL,
+      errorCallbackURL,
       requestSignUp: Boolean(signup),
       ...(additionalData ? { additionalData } : {}),
     });
@@ -218,20 +242,21 @@ async function startGoogle(
 export async function prepareInvite(token: string): Promise<InvitePreparationResult> {
   try {
     buildVerificationCallback("aluno", token);
+  } catch {
+    return inviteInvalid();
+  }
+  try {
     const response = await fetch("/api/registration-invites/prepare", {
       method: "POST",
       headers: { "content-type": "application/json" },
       credentials: "include",
       body: JSON.stringify({ token }),
     });
-    return response.ok
-      ? { status: "prepared" }
-      : readResponseError(response, "Convite inválido ou expirado.");
+    if (response.ok) return { status: "prepared" };
+    if (isInviteServiceUnavailableStatus(response.status)) return inviteUnavailable();
+    return readResponseError(response, "Convite inválido ou expirado.");
   } catch {
-    return {
-      status: "error",
-      message: "Não foi possível preparar o convite. Confira o link e tente novamente.",
-    };
+    return inviteUnavailable();
   }
 }
 export async function completeVerifiedStudentInvite(
@@ -248,12 +273,13 @@ export async function completeVerifiedStudentInvite(
       credentials: "include",
       body: JSON.stringify({ token }),
     });
-    if (!response.ok)
-      return readResponseError(response, "Não foi possível aceitar o convite.");
-    return { status: "accepted", redirectTo: "/aluno" };
+    if (response.ok) return { status: "accepted", redirectTo: "/aluno" };
+    if (isInviteServiceUnavailableStatus(response.status)) return inviteUnavailable();
+    return readResponseError(response, "Não foi possível aceitar o convite.");
   } catch {
     return {
       status: "error",
+      code: "INVITE_SERVICE_UNAVAILABLE",
       message: "Não foi possível aceitar o convite. Tente novamente.",
     };
   }
@@ -281,7 +307,8 @@ export async function resolveAuthenticatedAccess(
       user.isActive !== true ||
       user.isBanned !== false ||
       (user.role !== "PERSONAL" && user.role !== "ALUNO") ||
-      typeof me.onboarding?.required !== "boolean"
+      typeof me.onboarding?.required !== "boolean" ||
+      (user.role === "ALUNO" && me.onboarding.required)
     )
       return unavailable;
     return {

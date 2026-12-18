@@ -28,13 +28,13 @@ const jsonLd = serializeJsonLd(createJsonLd());
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
-    default: "Nodus Fit | Plataforma para personal trainers",
-    template: "%s | Nodus Fit",
+    default: "Sulco FitApp | Plataforma para personal trainers",
+    template: "%s | Sulco FitApp",
   },
   description: siteConfig.description,
   applicationName: siteConfig.name,
   keywords: [
-    "Nodus Fit",
+    "Sulco FitApp",
     "personal trainer",
     "gestão de alunos",
     "treinos online",
@@ -48,20 +48,20 @@ export const metadata: Metadata = {
     locale: siteConfig.locale,
     url: "/",
     siteName: siteConfig.name,
-    title: "Nodus Fit | Plataforma para personal trainers",
+    title: "Sulco FitApp | Plataforma para personal trainers",
     description: siteConfig.description,
     images: [
       {
         url: absoluteUrl("/opengraph-image"),
         width: 1200,
         height: 630,
-        alt: "Nodus Fit",
+        alt: "Sulco FitApp",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Nodus Fit | Plataforma para personal trainers",
+    title: "Sulco FitApp | Plataforma para personal trainers",
     description: siteConfig.description,
     images: [absoluteUrl("/opengraph-image")],
   },

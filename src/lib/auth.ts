@@ -9,6 +9,7 @@ import {
   roleForInvite,
   type SignupInviteValidation,
 } from "@/lib/auth/invite-context";
+import { isInviteServiceUnavailableStatus } from "@/lib/auth/invite-validation";
 import { getTrustedOrigins } from "@/lib/auth/trusted-origins";
 import { sendNodusVerificationEmail } from "@/lib/auth/verification-email";
 
@@ -63,11 +64,15 @@ async function validateStudentInviteForEmail(
       new URL(`/api/v1/invites/${encodeURIComponent(inviteContext.token)}`, base),
       { cache: "no-store", signal: context?.request?.signal },
     );
-    if (!response.ok) return "invalid";
+    if (!response.ok) {
+      return isInviteServiceUnavailableStatus(response.status)
+        ? "unavailable"
+        : "invalid";
+    }
     const invite: unknown = await response.json();
     return inviteMatchesSignup(invite, email) ? "valid" : "invalid";
   } catch {
-    return "invalid";
+    return "unavailable";
   }
 }
 
@@ -110,6 +115,8 @@ export const auth = betterAuth({
       enabled: true,
       trustedProviders: ["google"],
       allowDifferentEmails: false,
+      // Nunca vincular a uma conta local cujo e-mail ainda nao foi confirmado.
+      requireLocalEmailVerified: true,
     },
   },
   user: {

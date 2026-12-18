@@ -5,6 +5,7 @@ import {
   personalEmailRegister,
   personalGoogleLogin,
   personalGoogleStart,
+  prepareInvite,
   requestVerificationEmail,
   resolveAuthenticatedAccess,
   studentGoogleLogin,
@@ -217,28 +218,63 @@ describe("email actions", () => {
     expect(client.signIn.social).toHaveBeenNthCalledWith(1, {
       provider: "google",
       callbackURL: "/acesso?perfil=personal",
+      errorCallbackURL: "/acesso?perfil=personal&oauthFluxo=login",
       requestSignUp: false,
     });
     expect(client.signIn.social).toHaveBeenNthCalledWith(2, {
       provider: "google",
       callbackURL: "/acesso?perfil=aluno&token=Abc_123-xyz",
+      errorCallbackURL: "/acesso?perfil=aluno&token=Abc_123-xyz&oauthFluxo=login",
       requestSignUp: false,
     });
     expect(client.signIn.social).toHaveBeenNthCalledWith(3, {
       provider: "google",
       callbackURL: "/acesso?perfil=personal",
+      errorCallbackURL: "/acesso?perfil=personal&oauthFluxo=signup",
       requestSignUp: true,
       additionalData: { nodusSignupIntent: "personal" },
     });
     expect(client.signIn.social).toHaveBeenNthCalledWith(4, {
       provider: "google",
       callbackURL: "/acesso?perfil=aluno&token=Abc_123-xyz",
+      errorCallbackURL: "/acesso?perfil=aluno&token=Abc_123-xyz&oauthFluxo=signup",
       requestSignUp: true,
       additionalData: {
         nodusSignupIntent: "student",
         nodusInviteToken: "Abc_123-xyz",
       },
     });
+  });
+
+  it("keeps a trusted error callback for Google login to return signup_disabled", async () => {
+    client.signIn.social.mockResolvedValue({
+      data: { url: "https://accounts.google.test" },
+    });
+
+    await studentGoogleLogin();
+
+    expect(client.signIn.social).toHaveBeenCalledWith({
+      provider: "google",
+      callbackURL: "/acesso?perfil=aluno",
+      errorCallbackURL: "/acesso?perfil=aluno&oauthFluxo=login",
+      requestSignUp: false,
+    });
+  });
+
+  it("keeps the generic email failure and carries only the typed email", async () => {
+    client.signIn.email.mockResolvedValue({
+      error: { code: "INVALID_EMAIL_OR_PASSWORD", message: "User not found" },
+    });
+
+    const result = await personalEmailLogin(" person@example.com ", "wrong-password");
+
+    expect(result).toMatchObject({
+      status: "error",
+      code: "INVALID_EMAIL_OR_PASSWORD",
+      email: "person@example.com",
+    });
+    expect(result.status === "error" && result.message).not.toContain("User");
+    expect(JSON.stringify(result)).not.toContain("wrong-password");
   });
 
   it("rejects a partial canonical me payload instead of authenticating it", async () => {
@@ -298,6 +334,178 @@ describe("email actions", () => {
       status: "authenticated",
       redirectTo: "/inicio",
       authMethod: method,
+    });
+  });
+
+  function canonicalMe(overrides: Record<string, unknown> = {}) {
+    return {
+      user: {
+        userId: "person-1",
+        email: "person@example.com",
+        name: "Person",
+        role: "PERSONAL",
+        emailVerified: true,
+        isActive: true,
+        isBanned: false,
+        personalProfileId: "0bbf3eae-6c01-4afd-a003-b6e481e68083",
+        studentProfileId: null,
+        ...overrides,
+      },
+      personalProfile: {
+        id: "0bbf3eae-6c01-4afd-a003-b6e481e68083",
+        cpf: "123",
+        cref: "456",
+        telefone: "789",
+        especialidade: null,
+      },
+      studentProfile: null,
+      onboarding: { required: false, missingFields: [] },
+    };
+  }
+
+  it("routes canonical student and pending personal to their own destinations", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        ...canonicalMe(),
+        user: {
+          ...canonicalMe().user,
+          role: "ALUNO",
+          personalProfileId: null,
+          studentProfileId: "40000000-0000-4000-8000-000000000002",
+        },
+        personalProfile: null,
+        studentProfile: {
+          id: "40000000-0000-4000-8000-000000000002",
+          personalProfileId: "0bbf3eae-6c01-4afd-a003-b6e481e68083",
+          status: "ACTIVE",
+          telefone: null,
+          birthDate: null,
+        },
+      }),
+    );
+    await expect(resolveAuthenticatedAccess("person-1", "email")).resolves.toMatchObject({
+      status: "authenticated",
+      redirectTo: "/aluno",
+      user: { role: "aluno" },
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        ...canonicalMe(),
+        onboarding: { required: true, missingFields: ["cpf"] },
+      }),
+    );
+    await expect(resolveAuthenticatedAccess("person-1", "google")).resolves.toMatchObject(
+      {
+        status: "authenticated",
+        redirectTo: "/onboarding",
+        authMethod: "google",
+      },
+    );
+  });
+
+  it.each([
+    { emailVerified: false },
+    { isActive: false },
+    { isBanned: true },
+    { role: "ADMIN" },
+  ])("rejects inconsistent canonical identity %j", async (override) => {
+    fetchMock.mockResolvedValue(Response.json(canonicalMe(override)));
+    await expect(resolveAuthenticatedAccess("person-1", "email")).resolves.toMatchObject({
+      status: "error",
+    });
+  });
+
+  it("rejects a student whose canonical payload still requires onboarding", async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({
+        ...canonicalMe(),
+        user: {
+          ...canonicalMe().user,
+          role: "ALUNO",
+          personalProfileId: null,
+          studentProfileId: "40000000-0000-4000-8000-000000000002",
+        },
+        personalProfile: null,
+        onboarding: { required: true, missingFields: ["profile"] },
+      }),
+    );
+    await expect(resolveAuthenticatedAccess("person-1", "email")).resolves.toMatchObject({
+      status: "error",
+    });
+  });
+
+  it("classifies invite preparation 5xx and network failures as unavailable", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ detail: "Convite expirado." }, { status: 503 }),
+    );
+    await expect(prepareInvite("Abc_123")).resolves.toMatchObject({
+      status: "error",
+      code: "INVITE_SERVICE_UNAVAILABLE",
+    });
+
+    fetchMock.mockRejectedValueOnce(new Error("network down"));
+    await expect(prepareInvite("Abc_123")).resolves.toMatchObject({
+      status: "error",
+      code: "INVITE_SERVICE_UNAVAILABLE",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses upstream invite detail for a retryable client-side rejection", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { code: "INVITE_EXPIRED", detail: "Convite expirado." },
+        { status: 410 },
+      ),
+    );
+    await expect(prepareInvite("Abc_123")).resolves.toEqual({
+      status: "error",
+      code: "INVITE_EXPIRED",
+      message: "Convite expirado.",
+    });
+  });
+
+  it("rejects malformed tokens before any invite preparation request", async () => {
+    await expect(prepareInvite("a/b")).resolves.toMatchObject({
+      status: "error",
+      code: "INVITE_INVALID",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks signup with an unavailable invite without falling back to personal", async () => {
+    await expect(
+      studentRegister(
+        { status: "unavailable" },
+        "student@example.com",
+        "Student",
+        "Password1",
+        "Abc_123-xyz",
+      ),
+    ).resolves.toMatchObject({
+      status: "error",
+      code: "INVITE_SERVICE_UNAVAILABLE",
+    });
+    await expect(
+      studentGoogleRegister({ status: "unavailable" }, "Abc_123-xyz"),
+    ).resolves.toMatchObject({
+      status: "error",
+      code: "INVITE_SERVICE_UNAVAILABLE",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(client.signUp.email).not.toHaveBeenCalled();
+    expect(client.signIn.social).not.toHaveBeenCalled();
+  });
+
+  it("reports unavailable acceptance without claiming the invite is invalid", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ detail: "Convite expirado." }, { status: 502 }),
+    );
+    await expect(completeVerifiedStudentInvite("Abc_123")).resolves.toMatchObject({
+      status: "error",
+      code: "INVITE_SERVICE_UNAVAILABLE",
+      message: "Serviço de convite indisponível. Tente novamente em instantes.",
     });
   });
 });
