@@ -3,9 +3,9 @@ import { PublicPageShell } from "@/components/public/public-page-shell";
 import { createPublicPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = createPublicPageMetadata({
-  title: "Contato | Nodus Fit",
+  title: "Contato | Sulco FitApp",
   description:
-    "Fale com o Nodus Fit para dúvidas comerciais, suporte inicial e orientações para personal trainers e alunos.",
+    "Fale com o Sulco FitApp para dúvidas comerciais, suporte inicial e orientações para personal trainers e alunos.",
   path: "/contato",
 });
 
@@ -15,22 +15,22 @@ const contactOptions = [
   {
     title: "Personal interessado",
     description:
-      "Quer entender se o Nodus Fit encaixa na sua rotina de atendimento? Conte como você acompanha seus alunos hoje e o que precisa organizar primeiro.",
-    href: `mailto:${contactEmail}?subject=Quero%20conhecer%20o%20Nodus%20Fit`,
+      "Quer entender se o Sulco FitApp encaixa na sua rotina de atendimento? Conte como você acompanha seus alunos hoje e o que precisa organizar primeiro.",
+    href: `mailto:${contactEmail}?subject=Quero%20conhecer%20o%20Sulco%20FitApp`,
     label: "Falar sobre o produto",
   },
   {
     title: "Aluno com dúvida",
     description:
       "Se você recebeu acesso de um personal ou tem dúvidas sobre treinos, registros e acompanhamento, envie o contexto para direcionarmos o atendimento.",
-    href: `mailto:${contactEmail}?subject=D%C3%BAvida%20de%20aluno%20no%20Nodus%20Fit`,
+    href: `mailto:${contactEmail}?subject=D%C3%BAvida%20de%20aluno%20no%20Sulco%20FitApp`,
     label: "Enviar dúvida",
   },
   {
     title: "Suporte geral",
     description:
       "Use este canal para relatar problema de acesso, comportamento inesperado, solicitação institucional ou qualquer assunto que não se encaixe nas opções acima.",
-    href: `mailto:${contactEmail}?subject=Suporte%20Nodus%20Fit`,
+    href: `mailto:${contactEmail}?subject=Suporte%20Sulco%20FitApp`,
     label: "Pedir suporte",
   },
 ];
@@ -46,7 +46,7 @@ export default function ContactPage() {
   return (
     <PublicPageShell
       eyebrow="Contato"
-      title="Fale com o Nodus Fit"
+      title="Fale com o Sulco FitApp"
       description="Use este canal para falar sobre o produto, tirar dúvidas iniciais ou pedir suporte. Nesta primeira versão, o atendimento acontece por email."
     >
       <section className="rounded-lg border border-border bg-surface p-5 shadow-card">
@@ -56,7 +56,7 @@ export default function ContactPage() {
         <h2 className="mt-3">Atendimento por email</h2>
         <p className="mt-3">
           Enquanto os canais oficiais de suporte e WhatsApp não estão configurados, use o
-          email abaixo para falar com o time do Nodus Fit. Respondemos pelo mesmo canal
+          email abaixo para falar com o time do Sulco FitApp. Respondemos pelo mesmo canal
           assim que possível.
         </p>
         <a

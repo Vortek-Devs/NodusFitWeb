@@ -4,7 +4,7 @@ import { siteConfig } from "@/lib/seo";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: siteConfig.name,
-    short_name: "Nodus Fit",
+    short_name: "Sulco FitApp",
     description: siteConfig.description,
     start_url: "/",
     scope: "/",

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
 export const siteConfig = {
-  name: "Nodus Fit",
+  name: "Sulco FitApp",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://nodusfit.com",
   description:
-    "Plataforma web e PWA para personal trainers gerenciarem alunos, treinos, evolução e financeiro em uma experiência direta.",
+    "Sulco FitApp: plataforma web e PWA para personal trainers gerenciarem alunos, treinos, evolução e financeiro em uma experiência direta.",
   locale: "pt_BR",
   contactEmail: "contato@vortek.dev",
 };
@@ -41,7 +41,7 @@ export function createPublicPageMetadata({
           url: absoluteUrl("/opengraph-image"),
           width: 1200,
           height: 630,
-          alt: "Nodus Fit",
+          alt: "Sulco FitApp",
         },
       ],
     },

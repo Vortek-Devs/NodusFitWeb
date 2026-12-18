@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { siteConfig } from "@/lib/seo";
 
-export const alt = "Nodus Fit - plataforma para personal trainers";
+export const alt = "Sulco FitApp - plataforma para personal trainers";
 
 export const size = {
   width: 1200,
@@ -48,10 +48,10 @@ export default function Image() {
             width: "88px",
           }}
         >
-          NF
+          SF
         </div>
         <div style={{ display: "flex", fontSize: "46px", fontWeight: 900 }}>
-          NODUS <span style={{ color: "#ff7416", marginLeft: "12px" }}>FIT</span>
+          SULCO <span style={{ color: "#ff7416", marginLeft: "12px" }}>FitApp</span>
         </div>
       </div>
       <div

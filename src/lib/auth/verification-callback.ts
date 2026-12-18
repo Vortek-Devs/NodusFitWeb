@@ -1,4 +1,7 @@
 const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const INTERNAL_ORIGIN = "https://nodus.internal";
+
+export type OAuthFlow = "login" | "signup";
 
 export function buildStudentLoginCallback(token?: string) {
   if (!token || !INVITE_TOKEN_PATTERN.test(token)) {
@@ -23,4 +26,30 @@ export function buildVerificationCallback(role: "personal" | "aluno", token?: st
   }
   params.set("emailVerificado", "1");
   return `/acesso?${params.toString()}`;
+}
+
+/**
+ * Build a same-origin error callback derived only from a trusted internal access path.
+ * Better Auth appends the machine-readable `error` query parameter on OAuth failures.
+ */
+export function buildOAuthErrorCallback(callbackURL: string, flow: OAuthFlow): string {
+  if (!callbackURL.startsWith("/acesso")) throw new Error("OAUTH_CALLBACK_INVALID");
+
+  let url: URL;
+  try {
+    url = new URL(callbackURL, INTERNAL_ORIGIN);
+  } catch {
+    throw new Error("OAUTH_CALLBACK_INVALID");
+  }
+  if (
+    url.origin !== INTERNAL_ORIGIN ||
+    url.pathname !== "/acesso" ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error("OAUTH_CALLBACK_INVALID");
+  }
+
+  url.searchParams.set("oauthFluxo", flow);
+  return `${url.pathname}${url.search}`;
 }

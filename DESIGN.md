@@ -176,3 +176,10 @@ sobre accent = ~7:1; `#f6f4ed` com `#111`/`#575757` = 16:1 / 6.5:1.
   com texto `#120c09`), preservando o HTML inline e o escape seguro de URL.
 - `docs/design-system.md` permanece como referência histórica da base anterior.
 - Sem commit/push/deploy por parte de quem apenas consome este documento.
+
+## Telas de acesso (`auth-vor70`) — tokens e rolagem
+
+- Variáveis legadas `--auth-mint*` foram renomeadas para `--auth-accent*` (`--auth-accent`, `-soft`, `-border`, `-strong`, `-ink`), todas apontando para o laranja aprovado `#ff7416` / `#a13c00` / `#120c09`; resíduos esverdeados de cenas, placeholders e ilustrações foram trocados por neutros escuros e accent.
+- O layout dividido usa grade em fluxo normal no desktop e empilhamento no mobile; a página rola verticalmente de forma natural (sem rolagens aninhadas nem `overflow-y` interno nos painéis). `overflow: clip` fica restrito ao contorno horizontal/decorativo.
+- Estados de erro usam `role="alert"`, foco visível `3px` (`outline-focus-ring`/accent), alvos de toque ≥ 44px (incluindo o botão de mostrar/ocultar senha), contraste preservado em superfícies escuras e claras, e `prefers-reduced-motion` desliga animações/transições.
+- Textos de falha de acesso são genéricos e não revelam existência de conta; o caminho "Criar conta" preserva apenas o e-mail digitado, nunca a senha.

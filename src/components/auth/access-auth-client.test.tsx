@@ -57,6 +57,9 @@ it("keeps role and panel tab touch targets at least 44px high", () => {
   expect(css).toMatch(/\.auth-tabs button\s*\{[^}]*min-height:\s*44px;/);
   expect(css).toMatch(/\.auth-submit\[aria-busy="true"\] \.auth-spinner\s*\{/);
   expect(css).not.toMatch(/\.auth-submit:disabled \.auth-spinner/);
+  expect(css).not.toMatch(/--auth-mint/);
+  expect(css).not.toMatch(/\.auth-form-panel\s*\{[^}]*overflow-y:\s*auto/);
+  expect(css).toMatch(/\.password-toggle\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/);
 });
 
 it("shows the submit spinner only while login is pending", async () => {
@@ -264,6 +267,7 @@ it("Google starts native provider navigation without racing to callback", async 
   expect(client.signIn.social).toHaveBeenCalledWith({
     provider: "google",
     callbackURL: "/acesso?perfil=personal",
+    errorCallbackURL: "/acesso?perfil=personal&oauthFluxo=login",
     requestSignUp: false,
   });
   expect(assign).not.toHaveBeenCalled();
@@ -554,4 +558,288 @@ it.each([
       ? "Sua conta está indisponível."
       : "Você não tem permissão",
   );
+});
+
+it("auto-opens personal signup after Google signup_disabled without assuming an email", () => {
+  render(
+    <AccessAuthClient
+      initialRole="personal"
+      invite={{ status: "missing" }}
+      oauthError="signup_disabled"
+      oauthFlow="login"
+    />,
+  );
+
+  expect(screen.getByRole("tab", { name: "Criar conta" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(
+    screen.getByText("Conclua a criação da sua conta para continuar com o Google."),
+  ).toHaveAttribute("role", "status");
+  expect(screen.getByRole("button", { name: "Criar conta com Google" })).toBeVisible();
+  expect(screen.getByLabelText("Email profissional")).toHaveValue("");
+});
+
+it("auto-opens student signup only when a valid invite is available", () => {
+  const { unmount } = render(
+    <AccessAuthClient
+      initialRole="aluno"
+      invite={{ status: "valid" }}
+      token="Abc_123"
+      oauthError="signup_disabled"
+      oauthFlow="login"
+    />,
+  );
+  expect(screen.getByRole("tab", { name: "Cadastrar via convite" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "Criar conta com Google" })).toBeEnabled();
+  unmount();
+
+  render(
+    <AccessAuthClient
+      initialRole="aluno"
+      invite={{ status: "missing" }}
+      oauthError="signup_disabled"
+      oauthFlow="login"
+    />,
+  );
+  expect(screen.getByRole("tab", { name: "Entrar" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(
+    screen.getByText(
+      "Use o link de convite do seu personal para criar sua conta de aluno.",
+    ),
+  ).toBeVisible();
+});
+
+it("keeps signup errors generic and stays on the signup flow", () => {
+  render(
+    <AccessAuthClient
+      initialRole="personal"
+      invite={{ status: "missing" }}
+      oauthError="account_not_linked"
+      oauthFlow="signup"
+    />,
+  );
+  expect(screen.getByRole("tab", { name: "Criar conta" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Não foi possível concluir o acesso com Google. Tente novamente.",
+  );
+  expect(screen.getByRole("alert").textContent).not.toMatch(/conta|existe|vincul/i);
+});
+
+it("offers generic login failure and preserves only the typed email on signup", async () => {
+  client.signIn.email.mockResolvedValue({
+    error: { code: "INVALID_EMAIL_OR_PASSWORD", message: "User not found" },
+  });
+  render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
+  fireEvent.change(screen.getByLabelText("Email profissional"), {
+    target: { value: "person@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "Secret123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    "Não foi possível autenticar. Confira os dados e tente novamente.",
+  );
+  expect(alert.textContent).not.toContain("Secret123");
+  fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+
+  expect(screen.getByRole("tab", { name: "Criar conta" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByLabelText("Email profissional")).toHaveValue("person@example.com");
+  fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Person" } });
+  fireEvent.change(screen.getByLabelText("Sobrenome"), { target: { value: "Test" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  expect(screen.getByLabelText("Senha")).toHaveValue("");
+  expect(screen.getByLabelText("Confirmar senha")).toHaveValue("");
+});
+
+it("announces an unavailable invite service without claiming the invite expired", () => {
+  render(
+    <AccessAuthClient
+      initialRole="aluno"
+      invite={{ status: "unavailable" }}
+      token="Abc_123"
+    />,
+  );
+  expect(screen.getByText("Serviço de convite indisponível")).toBeVisible();
+  expect(
+    screen.getByText(
+      "Não foi possível validar o convite agora. Tente novamente em instantes.",
+    ),
+  ).toBeVisible();
+  expect(screen.queryByText(/expirado|inválido/i)).toBeNull();
+  expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+});
+
+it("does not offer account creation for an accepted-credential role mismatch", async () => {
+  client.signIn.email.mockImplementation(async () => {
+    client.useSession.mockReturnValue({
+      isPending: false,
+      data: { user: { id: "person-1" } },
+    });
+    return { data: { user: { id: "person-1" } } };
+  });
+  fetchMock.mockResolvedValue(
+    Response.json(
+      canonical({
+        userId: "person-1",
+        role: "PERSONAL",
+        personalProfileId: "0bbf3eae-6c01-4afd-a003-b6e481e68083",
+        studentProfileId: null,
+      }),
+    ),
+  );
+  render(
+    <AccessAuthClient initialRole="aluno" invite={{ status: "valid" }} token="Abc_123" />,
+  );
+  fireEvent.change(screen.getByLabelText("Email"), {
+    target: { value: "person@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "Password1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar e treinar" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Este convite só pode ser aceito por uma conta de aluno.",
+  );
+  expect(screen.queryByRole("button", { name: "Criar conta" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+  expect(assign).not.toHaveBeenCalled();
+});
+
+it("does not offer account creation when canonical /me is unavailable", async () => {
+  client.signIn.email.mockImplementation(async () => {
+    client.useSession.mockReturnValue({
+      isPending: false,
+      data: { user: { id: "person-1" } },
+    });
+    return { data: { user: { id: "person-1" } } };
+  });
+  fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
+  render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
+  fireEvent.change(screen.getByLabelText("Email profissional"), {
+    target: { value: "person@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "Password1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Não foi possível confirmar seu acesso. Tente novamente.",
+  );
+  expect(screen.queryByRole("button", { name: "Criar conta" })).toBeNull();
+  const retry = screen.getByRole("button", { name: "Tentar novamente" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  expect(assign).not.toHaveBeenCalled();
+});
+
+it("does not show a fake retry before any session exists or on signup errors", async () => {
+  client.signIn.email.mockRejectedValue(new Error("network down"));
+  const loginView = render(
+    <AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />,
+  );
+  fireEvent.change(screen.getByLabelText("Email profissional"), {
+    target: { value: "person@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "Password1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Não foi possível confirmar seu acesso. Tente novamente.",
+  );
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Criar conta" })).toBeNull();
+  loginView.unmount();
+
+  client.signUp.email.mockResolvedValue({
+    error: { code: "FAILED", message: "provider secret" },
+  });
+  render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Criar conta" }));
+  for (const [label, value] of [
+    ["Nome", "Marcos"],
+    ["Sobrenome", "Pereira"],
+    ["Email profissional", "person@example.com"],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "Password1" } });
+  fireEvent.change(screen.getByLabelText("Confirmar senha"), {
+    target: { value: "Password1" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Não foi possível autenticar. Confira os dados e tente novamente.",
+  );
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+});
+
+it("moves focus to the heading and announces the signup step", async () => {
+  client.signIn.email.mockResolvedValue({
+    error: { code: "INVALID_EMAIL_OR_PASSWORD", message: "User not found" },
+  });
+  render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
+  fireEvent.change(screen.getByLabelText("Email profissional"), {
+    target: { value: "person@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "Secret123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+
+  expect(
+    await screen.findByText(
+      "Etapa de cadastro aberta. Preencha os dados para criar sua conta.",
+    ),
+  ).toHaveAttribute("role", "status");
+  await waitFor(() => {
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Crie sua conta." }),
+    );
+  });
+});
+
+it("supports APG arrow/Home/End keyboard navigation and associates the tabpanel", () => {
+  render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
+  const loginTab = screen.getByRole("tab", { name: "Entrar" });
+  const registerTab = screen.getByRole("tab", { name: "Criar conta" });
+  const panel = screen.getByRole("tabpanel");
+
+  expect(loginTab).toHaveAttribute("tabindex", "0");
+  expect(loginTab).toHaveAttribute("aria-controls", panel.id);
+  expect(registerTab).toHaveAttribute("tabindex", "-1");
+  expect(panel).toHaveAttribute("aria-labelledby", loginTab.id);
+
+  loginTab.focus();
+  fireEvent.keyDown(loginTab, { key: "ArrowRight" });
+  expect(registerTab).toHaveAttribute("aria-selected", "true");
+  expect(registerTab).toHaveAttribute("tabindex", "0");
+  expect(loginTab).toHaveAttribute("tabindex", "-1");
+  expect(document.activeElement).toBe(registerTab);
+  expect(panel).toHaveAttribute("aria-labelledby", registerTab.id);
+
+  fireEvent.keyDown(registerTab, { key: "Home" });
+  expect(loginTab).toHaveAttribute("aria-selected", "true");
+  expect(document.activeElement).toBe(loginTab);
+
+  fireEvent.keyDown(loginTab, { key: "End" });
+  expect(registerTab).toHaveAttribute("aria-selected", "true");
+  expect(document.activeElement).toBe(registerTab);
+
+  fireEvent.keyDown(registerTab, { key: "ArrowLeft" });
+  expect(loginTab).toHaveAttribute("aria-selected", "true");
+  expect(document.activeElement).toBe(loginTab);
 });

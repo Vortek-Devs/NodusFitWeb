@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildOAuthErrorCallback,
   buildStudentGoogleLoginCallback,
   buildStudentLoginCallback,
   buildVerificationCallback,
@@ -40,4 +41,22 @@ describe("verification callback", () => {
     ));
   it.each(["a", "a".repeat(128)])("accepts boundary lengths", (token) =>
     expect(buildVerificationCallback("aluno", token)).toContain(`token=${token}`));
+  it("builds a same-origin error callback with role, invite and flow preserved", () => {
+    expect(
+      buildOAuthErrorCallback("/acesso?perfil=aluno&token=Abc_123-xyz", "login"),
+    ).toBe("/acesso?perfil=aluno&token=Abc_123-xyz&oauthFluxo=login");
+    expect(buildOAuthErrorCallback("/acesso?perfil=personal", "signup")).toBe(
+      "/acesso?perfil=personal&oauthFluxo=signup",
+    );
+  });
+  it.each([
+    "https://evil.example/acesso",
+    "//evil.example/acesso",
+    "/outra-rota",
+    "javascript:alert(1)",
+  ])("rejects external or non-access OAuth error callback %s", (callbackURL) => {
+    expect(() => buildOAuthErrorCallback(callbackURL, "login")).toThrow(
+      "OAUTH_CALLBACK_INVALID",
+    );
+  });
 });

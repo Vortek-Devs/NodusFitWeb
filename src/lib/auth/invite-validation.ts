@@ -1,4 +1,4 @@
-export type InviteStatus = "valid" | "missing" | "expired" | "invalid";
+export type InviteStatus = "valid" | "missing" | "expired" | "invalid" | "unavailable";
 
 export type InviteValidation = {
   status: InviteStatus;
@@ -31,6 +31,9 @@ export async function validateInviteToken(token?: string): Promise<InviteValidat
       new URL(`/api/v1/invites/${encodeURIComponent(token)}`, base),
       { cache: "no-store" },
     );
+    if (!response.ok && isInviteServiceUnavailableStatus(response.status)) {
+      return { status: "unavailable" };
+    }
     const body = (await response.json().catch(() => ({}))) as InviteResponse;
 
     if (response.ok && body.personal?.name) {
@@ -48,8 +51,12 @@ export async function validateInviteToken(token?: string): Promise<InviteValidat
 
     return { status: body.code === "INVITE_EXPIRED" ? "expired" : "invalid" };
   } catch {
-    return { status: "invalid" };
+    return { status: "unavailable" };
   }
+}
+
+export function isInviteServiceUnavailableStatus(status: number): boolean {
+  return status >= 500 || status === 408 || status === 429;
 }
 
 function initialsFromName(name: string) {

@@ -4,9 +4,9 @@ import { validateInviteToken } from "@/lib/auth/invite-validation";
 import { createPublicPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = createPublicPageMetadata({
-  title: "Acesso | Nodus Fit",
+  title: "Acesso | Sulco FitApp",
   description:
-    "Entre ou crie sua conta no Nodus Fit como personal trainer ou aluno convidado.",
+    "Entre ou crie sua conta no Sulco FitApp como personal trainer ou aluno convidado.",
   path: "/acesso",
 });
 
@@ -19,6 +19,8 @@ type AccessPageProps = {
     emailVerificado?: string;
     verificacao?: string;
     erro?: string;
+    error?: string;
+    oauthFluxo?: string;
   }>;
 };
 
@@ -28,6 +30,10 @@ export default async function AccessPage({ searchParams }: AccessPageProps) {
   const requestedRole = params.perfil ?? params.role;
   const initialRole = requestedRole === "aluno" ? "aluno" : "personal";
   const invite = await validateInviteToken(token);
+  const oauthFlow =
+    params.oauthFluxo === "login" || params.oauthFluxo === "signup"
+      ? params.oauthFluxo
+      : undefined;
 
   return (
     <AccessAuthClient
@@ -41,6 +47,8 @@ export default async function AccessPage({ searchParams }: AccessPageProps) {
           ? params.erro
           : undefined
       }
+      oauthError={typeof params.error === "string" ? params.error : undefined}
+      oauthFlow={oauthFlow}
     />
   );
 }

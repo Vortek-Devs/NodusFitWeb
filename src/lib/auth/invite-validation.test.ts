@@ -50,4 +50,35 @@ describe("validateInviteToken", () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    408, 429, 500, 502, 503,
+  ])("classifies HTTP %s as unavailable instead of invalid", async (status) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(validateInviteToken("token-123")).resolves.toEqual({
+      status: "unavailable",
+    });
+  });
+
+  it("classifies network failure as unavailable", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error("api offline"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(validateInviteToken("token-123")).resolves.toEqual({
+      status: "unavailable",
+    });
+  });
+
+  it("keeps expired classification for the API expired code", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ code: "INVITE_EXPIRED" }, { status: 410 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(validateInviteToken("token-123")).resolves.toEqual({
+      status: "expired",
+    });
+  });
 });

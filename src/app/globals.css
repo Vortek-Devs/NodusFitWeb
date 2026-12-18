@@ -205,11 +205,11 @@ select {
 }
 
 .auth-vor70 {
-  --auth-mint: #ff7416;
-  --auth-mint-dim: rgb(255 116 22 / 0.1);
-  --auth-mint-bd: rgb(255 116 22 / 0.32);
-  --auth-mint-dark: #a13c00;
-  --auth-mint-ink: #120c09;
+  --auth-accent: #ff7416;
+  --auth-accent-soft: rgb(255 116 22 / 0.1);
+  --auth-accent-border: rgb(255 116 22 / 0.32);
+  --auth-accent-strong: #a13c00;
+  --auth-accent-ink: #120c09;
   --auth-bg: #000000;
   --auth-s1: #08080a;
   --auth-s2: #101013;
@@ -225,8 +225,8 @@ select {
   --auth-light-muted: #575757;
   --auth-red: #ff6b6b;
   min-height: 100dvh;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
+  overflow-y: visible;
   background: var(--auth-bg);
   color: var(--auth-t1);
   font-family: var(--font-manrope), system-ui, sans-serif;
@@ -255,7 +255,7 @@ select {
 }
 
 .auth-vor70 :where(button, input, select, a):focus-visible {
-  outline: 3px solid var(--auth-mint);
+  outline: 3px solid var(--auth-accent);
   outline-offset: 4px;
 }
 
@@ -319,8 +319,8 @@ select {
 }
 
 .auth-role-switch button.active {
-  background: var(--auth-mint);
-  color: var(--auth-mint-ink);
+  background: var(--auth-accent);
+  color: var(--auth-accent-ink);
 }
 
 .auth-vor70 .auth-role-switch svg {
@@ -419,12 +419,12 @@ select {
 }
 
 .auth-vor70 .auth-logo em {
-  color: var(--auth-mint);
+  color: var(--auth-accent);
   font-style: normal;
 }
 
 .auth-logo.light em {
-  color: var(--auth-mint-dark);
+  color: var(--auth-accent-strong);
 }
 
 .auth-logo-mark {
@@ -434,8 +434,8 @@ select {
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  background: var(--auth-mint);
-  color: var(--auth-mint-ink);
+  background: var(--auth-accent);
+  color: var(--auth-accent-ink);
   transition:
     box-shadow 0.3s ease,
     transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -465,15 +465,15 @@ select {
 }
 
 .persona-badge-auth.dark {
-  border: 1px solid var(--auth-mint-bd);
-  background: var(--auth-mint-dim);
-  color: var(--auth-mint);
+  border: 1px solid var(--auth-accent-border);
+  background: var(--auth-accent-soft);
+  color: var(--auth-accent);
 }
 
 .persona-badge-auth.light {
   border: 1px solid rgb(161 60 0 / 0.18);
   background: rgb(161 60 0 / 0.08);
-  color: var(--auth-mint-dark);
+  color: var(--auth-accent-strong);
 }
 
 .auth-vor70 .persona-badge-auth svg {
@@ -643,7 +643,7 @@ select {
 .auth-input {
   width: 100%;
   min-height: 46px;
-  padding: 12px 42px 12px 40px;
+  padding: 12px 50px 12px 40px;
   border-radius: 10px;
   font: inherit;
   font-size: 14px;
@@ -663,11 +663,11 @@ select {
 }
 
 .auth-input.dark::placeholder {
-  color: rgb(74 120 104 / 0.72);
+  color: rgb(255 255 255 / 0.55);
 }
 
 .auth-input.dark:focus {
-  border-color: var(--auth-mint-bd);
+  border-color: var(--auth-accent-border);
   box-shadow: 0 0 0 4px rgb(255 116 22 / 0.08);
 }
 
@@ -678,7 +678,7 @@ select {
 }
 
 .auth-input.light::placeholder {
-  color: rgb(87 87 87 / 0.42);
+  color: rgb(87 87 87 / 0.72);
 }
 
 .auth-input.light:focus {
@@ -698,10 +698,10 @@ select {
 .password-toggle {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: 2px;
   display: inline-flex;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   align-items: center;
   justify-content: center;
   border: 0;
@@ -762,7 +762,7 @@ select {
 }
 
 .auth-forgot:hover {
-  color: var(--auth-mint);
+  color: var(--auth-accent);
 }
 
 .auth-submit,
@@ -793,13 +793,13 @@ select {
 }
 
 .auth-submit.dark {
-  background: var(--auth-mint);
-  color: var(--auth-mint-ink);
+  background: var(--auth-accent);
+  color: var(--auth-accent-ink);
   box-shadow: 0 12px 28px rgb(255 116 22 / 0.18);
 }
 
 .auth-submit.light {
-  background: var(--auth-mint-dark);
+  background: var(--auth-accent-strong);
   color: #ffffff;
   box-shadow: 0 12px 28px rgb(161 60 0 / 0.18);
 }
@@ -884,11 +884,11 @@ select {
 }
 
 .auth-progress.dark span.active {
-  background: var(--auth-mint);
+  background: var(--auth-accent);
 }
 
 .auth-progress.light span.active {
-  background: var(--auth-mint-dark);
+  background: var(--auth-accent-strong);
 }
 
 .password-strength {
@@ -932,7 +932,7 @@ select {
 }
 
 .password-strength.score-4 span.active {
-  background: var(--auth-mint);
+  background: var(--auth-accent);
 }
 
 .password-strength small {
@@ -963,7 +963,7 @@ select {
 }
 
 .password-strength.score-4 small {
-  color: var(--auth-mint-dark);
+  color: var(--auth-accent-strong);
 }
 
 .invite-badge {
@@ -988,7 +988,7 @@ select {
   justify-content: center;
   border-radius: 999px;
   background: rgb(161 60 0 / 0.1);
-  color: var(--auth-mint-dark);
+  color: var(--auth-accent-strong);
   font-family: var(--font-display), var(--font-manrope), sans-serif;
   font-size: 13px;
   font-weight: 900;
@@ -1012,7 +1012,7 @@ select {
 .auth-vor70 .invite-badge > svg {
   width: 20px;
   height: 20px;
-  color: var(--auth-mint-dark);
+  color: var(--auth-accent-strong);
 }
 
 .invite-blocked {
@@ -1031,7 +1031,7 @@ select {
 .auth-vor70 .invite-blocked svg {
   width: 26px;
   height: 26px;
-  color: var(--auth-mint-dark);
+  color: var(--auth-accent-strong);
 }
 
 .auth-vor70 .invite-blocked strong {
@@ -1051,7 +1051,7 @@ select {
   padding: 4px 8px;
   border-radius: 8px;
   background: rgb(161 60 0 / 0.08);
-  color: var(--auth-mint-dark);
+  color: var(--auth-accent-strong);
   font-family: var(--font-mono), monospace;
   font-size: 12px;
 }
@@ -1082,7 +1082,7 @@ select {
 .auth-vor70 .student-features svg {
   width: 17px;
   height: 17px;
-  color: var(--auth-mint-dark);
+  color: var(--auth-accent-strong);
 }
 
 .auth-result {
@@ -1105,7 +1105,7 @@ select {
 .auth-result.success {
   border: 1px solid rgb(255 116 22 / 0.24);
   background: rgb(255 116 22 / 0.1);
-  color: var(--auth-mint);
+  color: var(--auth-accent);
 }
 
 .auth-result.error {
@@ -1116,6 +1116,37 @@ select {
 
 .auth-result small {
   opacity: 0.78;
+}
+
+.auth-result-action {
+  display: inline-flex;
+  min-height: 44px;
+  width: fit-content;
+  align-items: center;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 900;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.invite-blocked .auth-result-action {
+  align-self: flex-start;
+  color: var(--auth-accent-strong);
+}
+
+.auth-heading h1:focus-visible {
+  outline: 3px solid var(--auth-accent);
+  outline-offset: 4px;
+}
+
+.auth-heading.light h1:focus-visible {
+  outline-color: var(--auth-accent-strong);
 }
 
 @keyframes auth-spin {
@@ -1192,7 +1223,7 @@ select {
 .auth-visual-panel {
   position: relative;
   min-width: 0;
-  overflow-x: hidden;
+  overflow: visible;
 }
 
 .auth-form-panel {
@@ -1200,11 +1231,10 @@ select {
   min-height: 100dvh;
   align-items: flex-start;
   justify-content: center;
-  overflow-y: auto;
   padding: 40px;
   transition:
     background 0.5s ease,
-    transform 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+    color 0.45s ease;
 }
 
 .auth-form-panel.dark {
@@ -1237,13 +1267,11 @@ select {
   min-height: 100dvh;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow: clip;
   padding: 56px;
   color: #ffffff;
   isolation: isolate;
-  transition:
-    background 0.5s ease,
-    transform 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+  transition: background 0.5s ease;
 }
 
 .auth-visual-panel.personal {
@@ -1295,7 +1323,7 @@ select {
   left: 10%;
   width: 150px;
   height: 150px;
-  background: rgb(239 249 245 / 0.22);
+  background: rgb(255 255 255 / 0.18);
 }
 
 .auth-visual-content {
@@ -1420,7 +1448,7 @@ select {
   padding: 16px;
   border: 1px solid rgb(255 255 255 / 0.16);
   border-radius: 36px;
-  background: rgb(5 20 16 / 0.76);
+  background: rgb(16 16 19 / 0.76);
 }
 
 .phone-pill {
@@ -1515,7 +1543,7 @@ select {
 }
 
 .auth-role-toggle button.active {
-  color: var(--auth-mint-ink);
+  color: var(--auth-accent-ink);
 }
 
 .auth-vor70 .auth-role-toggle svg {
@@ -1529,7 +1557,7 @@ select {
   bottom: 4px;
   width: calc(50% - 4px);
   border-radius: 11px;
-  background: var(--auth-mint);
+  background: var(--auth-accent);
   box-shadow: 0 10px 26px rgb(255 116 22 / 0.18);
   transition: left 0.34s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -1556,7 +1584,7 @@ select {
 }
 
 .auth-form-panel.light .auth-role-pill {
-  background: var(--auth-mint-dark);
+  background: var(--auth-accent-strong);
 }
 
 .google-auth-btn {
@@ -1581,7 +1609,7 @@ select {
 }
 
 .google-auth-btn:hover {
-  border-color: var(--auth-mint-bd);
+  border-color: var(--auth-accent-border);
   background: var(--auth-s3);
 }
 
@@ -1616,10 +1644,10 @@ select {
   height: 52px;
   overflow: hidden;
   place-items: center;
-  border: 1px solid var(--auth-mint-bd);
+  border: 1px solid var(--auth-accent-border);
   border-radius: 16px;
-  background: var(--auth-mint);
-  color: var(--auth-mint-ink);
+  background: var(--auth-accent);
+  color: var(--auth-accent-ink);
   font-size: 14px;
   font-weight: 950;
 }
@@ -1684,10 +1712,17 @@ select {
   .auth-form-panel,
   .auth-form-panel.dark,
   .auth-form-panel.light,
-  .auth-vor70[data-role="aluno"] .auth-form-panel,
-  .auth-visual-panel.personal,
-  .auth-visual-panel.student {
+  .auth-vor70[data-role="personal"] .auth-form-panel,
+  .auth-vor70[data-role="aluno"] .auth-form-panel {
     grid-column: 1;
+    grid-row: 2;
+  }
+
+  .auth-visual-panel,
+  .auth-vor70[data-role="personal"] .auth-visual-panel,
+  .auth-vor70[data-role="aluno"] .auth-visual-panel {
+    grid-column: 1;
+    grid-row: 1;
   }
 
   .auth-visual-panel {
@@ -1699,15 +1734,6 @@ select {
     min-height: auto;
     overflow: visible;
     padding: 30px 24px 44px;
-  }
-
-  .auth-vor70[data-role="personal"] .auth-visual-panel.personal,
-  .auth-vor70[data-role="aluno"] .auth-visual-panel.student {
-    grid-row: 1;
-  }
-
-  .auth-form-panel {
-    grid-row: 2;
   }
 
   .auth-visual-content h2 {
@@ -1734,7 +1760,7 @@ select {
 }
 
 .auth-vor70 .auth-split-shell {
-  overflow: hidden;
+  overflow: clip;
 }
 
 .auth-vor70 .auth-split-shell::after {
@@ -1854,7 +1880,7 @@ select {
   min-height: 50px;
   padding: 0 14px;
   border-radius: 15px;
-  background: rgb(5 17 14 / 0.34);
+  background: rgb(8 8 10 / 0.34);
 }
 
 .scene-timeline-row span {
@@ -1864,7 +1890,7 @@ select {
   place-items: center;
   border-radius: 999px;
   background: #ff7416;
-  color: #052019;
+  color: #120c09;
   font-size: 12px;
   font-weight: 950;
 }
@@ -1914,7 +1940,7 @@ select {
   place-items: center;
   border-radius: 999px;
   background:
-    radial-gradient(circle at center, rgb(8 35 28 / 0.82) 0 54%, transparent 55%),
+    radial-gradient(circle at center, rgb(16 16 19 / 0.82) 0 54%, transparent 55%),
     conic-gradient(#ff7416 0 74%, rgb(255 255 255 / 0.16) 74% 100%);
 }
 
@@ -1971,7 +1997,7 @@ select {
   padding: 18px;
   border-radius: 38px;
   background:
-    linear-gradient(180deg, rgb(7 31 25 / 0.94), rgb(4 18 16 / 0.92)), rgb(6 22 18);
+    linear-gradient(180deg, rgb(42 18 6 / 0.94), rgb(18 12 9 / 0.92)), rgb(18 12 9);
   transform: rotate(2.5deg);
 }
 
@@ -2051,51 +2077,27 @@ select {
 
 @media (min-width: 901px) {
   .auth-vor70 .auth-split-shell {
-    display: block;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .auth-vor70 .auth-form-panel,
-  .auth-vor70 .auth-visual-panel {
-    position: absolute;
-    inset-block: 0;
-    width: 50%;
-    min-height: 100dvh;
-    will-change: transform;
+  .auth-vor70[data-role="personal"] .auth-form-panel {
+    grid-column: 1;
+    grid-row: 1;
   }
 
-  .auth-vor70 .auth-form-panel {
-    left: 0;
-    transform: translate3d(0, 0, 0);
-    transition:
-      background 0.45s ease,
-      color 0.45s ease,
-      transform 0.78s cubic-bezier(0.65, 0, 0.35, 1);
-  }
-
-  .auth-vor70 .auth-visual-panel {
-    left: 50%;
-    transform: translate3d(0, 0, 0);
-    transition:
-      background 0.45s ease,
-      transform 0.78s cubic-bezier(0.65, 0, 0.35, 1);
+  .auth-vor70[data-role="personal"] .auth-visual-panel {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .auth-vor70[data-role="aluno"] .auth-form-panel {
-    transform: translate3d(100%, 0, 0);
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .auth-vor70[data-role="aluno"] .auth-visual-panel {
-    transform: translate3d(-100%, 0, 0);
-  }
-
-  .auth-vor70 .auth-form-shell {
-    transition:
-      opacity 0.34s ease,
-      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .auth-vor70[data-role="aluno"] .auth-form-shell {
-    transform: translate3d(6px, 0, 0);
+    grid-column: 1;
+    grid-row: 1;
   }
 }
 
