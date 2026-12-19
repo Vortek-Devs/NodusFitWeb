@@ -900,9 +900,7 @@ it("reveals step 2 and step 3 content mounted after the initial reveal scan", as
   const step2Text = await screen.findByText(
     /dados profissionais serão solicitados no onboarding/i,
   );
-  await waitFor(() =>
-    expect(step2Text.closest(".auth-step")).toHaveClass("in"),
-  );
+  await waitFor(() => expect(step2Text.closest(".auth-step")).toHaveClass("in"));
 
   fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
   const password = await screen.findByLabelText("Senha");
@@ -925,9 +923,7 @@ it("reveals late steps immediately under prefers-reduced-motion without an obser
   const step2Text = await screen.findByText(
     /dados profissionais serão solicitados no onboarding/i,
   );
-  await waitFor(() =>
-    expect(step2Text.closest(".auth-step")).toHaveClass("in"),
-  );
+  await waitFor(() => expect(step2Text.closest(".auth-step")).toHaveClass("in"));
 });
 
 it("keeps signup_disabled recovery steps visible without assuming a Google email", async () => {
@@ -960,7 +956,5 @@ it("keeps signup_disabled recovery steps visible without assuming a Google email
   const step2Text = await screen.findByText(
     /dados profissionais serão solicitados no onboarding/i,
   );
-  await waitFor(() =>
-    expect(step2Text.closest(".auth-step")).toHaveClass("in"),
-  );
+  await waitFor(() => expect(step2Text.closest(".auth-step")).toHaveClass("in"));
 });
