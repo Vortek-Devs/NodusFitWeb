@@ -36,6 +36,7 @@ const canonical = (overrides = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   client.useSession.mockReturnValue({ isPending: false, data: null });
+  window.sessionStorage.clear();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal(
     "window",
@@ -560,7 +561,10 @@ it.each([
   );
 });
 
-it("auto-opens personal signup after Google signup_disabled without assuming an email", () => {
+it("auto-resumes explicit Google signup after login lands signup_disabled", async () => {
+  client.signIn.social.mockResolvedValue({
+    data: { url: "https://accounts.google.com" },
+  });
   render(
     <AccessAuthClient
       initialRole="personal"
@@ -570,6 +574,30 @@ it("auto-opens personal signup after Google signup_disabled without assuming an 
     />,
   );
 
+  expect(client.signIn.social).toHaveBeenCalledWith({
+    provider: "google",
+    callbackURL: "/acesso?perfil=personal",
+    errorCallbackURL: "/acesso?perfil=personal&oauthFluxo=signup",
+    requestSignUp: true,
+    additionalData: { nodusSignupIntent: "personal" },
+  });
+  expect(await screen.findByText("Redirecionando para o Google.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Criar conta com Google" })).toBeVisible();
+  expect(screen.getByLabelText("Email profissional")).toHaveValue("");
+});
+
+it("falls back to the manual register tab when Google signup was already auto-resumed", () => {
+  window.sessionStorage.setItem("sulco-google-signup-auto:personal", "1");
+  render(
+    <AccessAuthClient
+      initialRole="personal"
+      invite={{ status: "missing" }}
+      oauthError="signup_disabled"
+      oauthFlow="login"
+    />,
+  );
+
+  expect(client.signIn.social).not.toHaveBeenCalled();
   expect(screen.getByRole("tab", { name: "Criar conta" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -577,11 +605,16 @@ it("auto-opens personal signup after Google signup_disabled without assuming an 
   expect(
     screen.getByText("Conclua a criação da sua conta para continuar com o Google."),
   ).toHaveAttribute("role", "status");
-  expect(screen.getByRole("button", { name: "Criar conta com Google" })).toBeVisible();
-  expect(screen.getByLabelText("Email profissional")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Criar conta com Google" })).toBeEnabled();
 });
 
-it("auto-opens student signup only when a valid invite is available", () => {
+it("auto-resumes student Google signup only when a valid invite is available", async () => {
+  client.signIn.social.mockResolvedValue({
+    data: { url: "https://accounts.google.com" },
+  });
+  fetchMock.mockImplementation(async (url: string) =>
+    url === "/api/registration-invites/prepare" ? Response.json({}) : Response.json({}),
+  );
   const { unmount } = render(
     <AccessAuthClient
       initialRole="aluno"
@@ -591,11 +624,15 @@ it("auto-opens student signup only when a valid invite is available", () => {
       oauthFlow="login"
     />,
   );
-  expect(screen.getByRole("tab", { name: "Cadastrar via convite" })).toHaveAttribute(
-    "aria-selected",
-    "true",
+  await waitFor(() =>
+    expect(client.signIn.social).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "google",
+        requestSignUp: true,
+        additionalData: expect.objectContaining({ nodusSignupIntent: "student" }),
+      }),
+    ),
   );
-  expect(screen.getByRole("button", { name: "Criar conta com Google" })).toBeEnabled();
   unmount();
 
   render(
@@ -615,6 +652,7 @@ it("auto-opens student signup only when a valid invite is available", () => {
       "Use o link de convite do seu personal para criar sua conta de aluno.",
     ),
   ).toBeVisible();
+  expect(client.signIn.social).toHaveBeenCalledTimes(1);
 });
 
 it("keeps signup errors generic and stays on the signup flow", () => {
@@ -842,4 +880,81 @@ it("supports APG arrow/Home/End keyboard navigation and associates the tabpanel"
   fireEvent.keyDown(registerTab, { key: "ArrowLeft" });
   expect(loginTab).toHaveAttribute("aria-selected", "true");
   expect(document.activeElement).toBe(loginTab);
+});
+
+it("reveals step 2 and step 3 content mounted after the initial reveal scan", async () => {
+  // Sem IO no jsdom e sem reduced-motion: a varredura tardia (MutationObserver)
+  // deve revelar etapas montadas depois do mount, nao deixa-las invisiveis.
+  window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+  vi.stubGlobal("IntersectionObserver", undefined);
+  render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Criar conta" }));
+  for (const [label, value] of [
+    ["Nome", "Marcos"],
+    ["Sobrenome", "Pereira"],
+    ["Email profissional", "person@example.com"],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+  const step2Text = await screen.findByText(
+    /dados profissionais serão solicitados no onboarding/i,
+  );
+  await waitFor(() => expect(step2Text.closest(".auth-step")).toHaveClass("in"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  const password = await screen.findByLabelText("Senha");
+  await waitFor(() => expect(password.closest(".auth-step")).toHaveClass("in"));
+});
+
+it("reveals late steps immediately under prefers-reduced-motion without an observer", async () => {
+  window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+  vi.stubGlobal("IntersectionObserver", undefined);
+  render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Criar conta" }));
+  for (const [label, value] of [
+    ["Nome", "Ana"],
+    ["Sobrenome", "Costa"],
+    ["Email profissional", "ana@example.com"],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+  const step2Text = await screen.findByText(
+    /dados profissionais serão solicitados no onboarding/i,
+  );
+  await waitFor(() => expect(step2Text.closest(".auth-step")).toHaveClass("in"));
+});
+
+it("keeps signup_disabled recovery steps visible without assuming a Google email", async () => {
+  window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+  vi.stubGlobal("IntersectionObserver", undefined);
+  client.signIn.social.mockResolvedValue({
+    data: { url: "https://accounts.google.com" },
+  });
+  render(
+    <AccessAuthClient
+      initialRole="personal"
+      invite={{ status: "missing" }}
+      oauthError="signup_disabled"
+      oauthFlow="login"
+    />,
+  );
+
+  expect(client.signIn.social).toHaveBeenCalledWith(
+    expect.objectContaining({ requestSignUp: true }),
+  );
+  expect(screen.getByLabelText("Email profissional")).toHaveValue("");
+  for (const [label, value] of [
+    ["Nome", "Marcos"],
+    ["Sobrenome", "Pereira"],
+    ["Email profissional", "person@example.com"],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+  const step2Text = await screen.findByText(
+    /dados profissionais serão solicitados no onboarding/i,
+  );
+  await waitFor(() => expect(step2Text.closest(".auth-step")).toHaveClass("in"));
 });

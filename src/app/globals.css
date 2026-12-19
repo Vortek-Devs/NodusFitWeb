@@ -406,7 +406,7 @@ select {
   width: fit-content;
   align-items: center;
   gap: 10px;
-  margin-bottom: 46px;
+  margin-bottom: 40px;
   color: var(--auth-t1);
   font-family: var(--font-display), var(--font-manrope), sans-serif;
   font-size: 15px;
@@ -414,40 +414,25 @@ select {
   letter-spacing: 0.02em;
 }
 
-.auth-logo.light {
-  color: var(--auth-light-ink);
-}
-
-.auth-vor70 .auth-logo em {
-  color: var(--auth-accent);
-  font-style: normal;
-}
-
-.auth-logo.light em {
-  color: var(--auth-accent-strong);
-}
-
-.auth-logo-mark {
-  display: inline-flex;
-  width: 34px;
-  height: 34px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  background: var(--auth-accent);
-  color: var(--auth-accent-ink);
+.auth-logo-image {
+  box-sizing: border-box;
+  width: auto;
+  height: 44px;
   transition:
     box-shadow 0.3s ease,
     transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.auth-logo:hover .auth-logo-mark {
-  box-shadow: 0 0 0 6px rgb(255 116 22 / 0.12);
+/* A faixa aprovada foi composta sobre fundo preto; no painel claro ela fica
+   legível sobre um chip preto, sem alterar a arte. */
+.auth-logo.light .auth-logo-image {
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #000000;
 }
 
-.auth-vor70 .auth-logo-mark svg {
-  width: 17px;
-  height: 17px;
+.auth-logo:hover .auth-logo-image {
+  box-shadow: 0 0 0 6px rgb(255 116 22 / 0.12);
 }
 
 .persona-badge-auth {
@@ -520,7 +505,7 @@ select {
 .auth-tabs {
   display: flex;
   gap: 4px;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
   padding: 4px;
   border-radius: 12px;
 }
@@ -542,8 +527,9 @@ select {
   border-radius: 9px;
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
+  letter-spacing: 0.01em;
   cursor: pointer;
   transition:
     background 0.2s ease,
@@ -582,7 +568,7 @@ select {
 .auth-step {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 22px;
 }
 
 .auth-form {
@@ -598,7 +584,7 @@ select {
 .auth-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .auth-label {
@@ -1537,7 +1523,7 @@ select {
   background: transparent;
   color: var(--auth-t3);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
   cursor: pointer;
 }
@@ -1625,46 +1611,6 @@ select {
 .auth-vor70 .google-auth-btn svg {
   width: 18px;
   height: 18px;
-}
-
-.google-profile-summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
-  align-items: center;
-  padding: 14px;
-  border: 1px solid var(--auth-bd2);
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgb(255 116 22 / 0.14), rgb(255 255 255 / 0.03));
-}
-
-.google-avatar {
-  display: grid;
-  width: 52px;
-  height: 52px;
-  overflow: hidden;
-  place-items: center;
-  border: 1px solid var(--auth-accent-border);
-  border-radius: 16px;
-  background: var(--auth-accent);
-  color: var(--auth-accent-ink);
-  font-size: 14px;
-  font-weight: 950;
-}
-
-.auth-vor70 .google-profile-summary strong {
-  display: block;
-  color: var(--auth-t1);
-  font-size: 15px;
-}
-
-.google-profile-summary small,
-.google-profile-summary p {
-  display: block;
-  margin: 3px 0 0;
-  color: var(--auth-t3);
-  font-size: 12px;
-  line-height: 1.45;
 }
 
 .auth-divider {
