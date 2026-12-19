@@ -185,12 +185,6 @@ export async function personalGoogleLogin(): Promise<AuthActionResult> {
 export async function personalGoogleStart(): Promise<AuthActionResult> {
   return startGoogle("/acesso?perfil=personal", { role: "personal" });
 }
-export async function personalGoogleCompleteProfile(): Promise<AuthResult> {
-  return {
-    status: "error",
-    message: "Complete os dados obrigatórios do perfil na etapa de onboarding.",
-  };
-}
 export async function studentGoogleLogin(token?: string): Promise<AuthActionResult> {
   return startGoogle(buildStudentGoogleLoginCallback(token));
 }

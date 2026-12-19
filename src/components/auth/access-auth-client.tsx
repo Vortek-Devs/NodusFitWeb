@@ -22,12 +22,10 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import {
   type AuthActionResult,
   type AuthRole,
-  type AuthUser,
   completeVerifiedStudentInvite,
   type InviteValidation,
   personalEmailLogin,
   personalEmailRegister,
-  personalGoogleCompleteProfile,
   personalGoogleLogin,
   personalGoogleStart,
   requestVerificationEmail,
@@ -123,7 +121,6 @@ type SubmitTarget =
   | "personal-login"
   | "personal-google-login"
   | "personal-google-register"
-  | "personal-google-profile"
   | "personal-register"
   | "student-login"
   | "student-google-login"
@@ -197,7 +194,6 @@ export function AccessAuthClient({
   const [submitting, setSubmitting] = useState<SubmitTarget | null>(null);
   const [result, setResult] = useState<SubmitResult | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [googlePersonal, setGooglePersonal] = useState<AuthUser | null>(null);
   const [loginEmail, setLoginEmail] = useState("");
   const [stepAnnouncement, setStepAnnouncement] = useState("");
   const [oauthNotice, setOauthNotice] = useState<OAuthNotice | null>(() =>
@@ -210,6 +206,7 @@ export function AccessAuthClient({
   );
   const session = authClient.useSession();
   const inviteAttempts = useRef<InviteAttempts>({ completions: new Map() });
+  const autoSignupFlows = useRef<Set<string>>(new Set());
 
   useRevealMotion(rootRef);
 
@@ -231,6 +228,31 @@ export function AccessAuthClient({
       : pendingEmail && pendingCallback
         ? verificationRequired(pendingEmail, pendingCallback)
         : null;
+
+  function resumeGoogleSignup(flow: AuthRole) {
+    autoSignupFlows.current.add(flow);
+    if (flow === "aluno" && token) void submitStudentGoogleRegister();
+    else if (flow === "personal") void startGoogleRegister();
+  }
+
+  // A landing com signup_disabled veio de um login Google sem conta existente.
+  // Retomar automaticamente o cadastro explicito (requestSignUp), uma unica vez
+  // por papel e aba: o proprio retorno com erro de signup usa oauthFluxo=signup,
+  // entao tentativas seguintes ficam no caminho manual (sem loop de redirect).
+  useMountEffect(() => {
+    if (oauthError !== "signup_disabled" || oauthFlow === "signup") return;
+    if (session.data?.user) return;
+    if (activeRole === "aluno" && (invite.status !== "valid" || !token)) return;
+    const marker = `sulco-google-signup-auto:${activeRole}`;
+    try {
+      if (window.sessionStorage.getItem(marker)) return;
+      window.sessionStorage.setItem(marker, "1");
+    } catch {
+      // Sem storage disponivel, o caminho manual permanece na etapa 1.
+      return;
+    }
+    resumeGoogleSignup(activeRole);
+  });
 
   async function handleResend() {
     if (verification?.status !== "verification-required" || submitting) return;
@@ -316,7 +338,6 @@ export function AccessAuthClient({
     if (activeRole === "personal") {
       setPersonalTab(tab);
       if (tab === "login") {
-        setGooglePersonal(null);
         setPersonalStep(1);
       }
     } else {
@@ -401,17 +422,10 @@ export function AccessAuthClient({
   }
 
   async function startGoogleRegister() {
-    await submit(
-      "personal-google-register",
-      () => personalGoogleStart(),
-      (response) => {
-        if (response.status === "authenticated") {
-          setGooglePersonal(response.user);
-          setPersonalTab("register");
-          setPersonalStep(2);
-        }
-      },
-    );
+    // The Google signup itself happens on the provider callback: Better Auth
+    // creates the account (requestSignUp), starts the session and redirects
+    // back to this page, where SessionCompletion resolves the destination.
+    await submit("personal-google-register", () => personalGoogleStart());
   }
 
   async function submitPersonalRegister() {
@@ -430,17 +444,6 @@ export function AccessAuthClient({
         password: personalRegister.password,
       }),
     );
-  }
-
-  async function submitGoogleProfile() {
-    const errors = validatePersonalStep(2, personalRegister);
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      return;
-    }
-
-    await submit("personal-google-profile", () => personalGoogleCompleteProfile());
   }
 
   async function submitStudentLogin(formData: FormData) {
@@ -621,9 +624,7 @@ export function AccessAuthClient({
                 <PersonalForms
                   fieldErrors={fieldErrors}
                   form={personalRegister}
-                  googlePersonal={googlePersonal}
                   onGoogleLogin={submitGoogleLogin}
-                  onGoogleProfile={submitGoogleProfile}
                   onGoogleRegister={startGoogleRegister}
                   onLogin={submitPersonalLogin}
                   onRegister={submitPersonalRegister}
@@ -926,12 +927,16 @@ function RoleToggle({
 function BrandMark({ tone }: { tone: "dark" | "light" }) {
   return (
     <Link className={`auth-logo ${tone}`} href="/" aria-label="Sulco FitApp">
-      <span className="auth-logo-mark">
-        <IconBarbell aria-hidden="true" />
-      </span>
-      <span>
-        Sulco <em>FitApp</em>
-      </span>
+      {/* biome-ignore lint/performance/noImgElement: brand mark loads without the next/image loader, which breaks without a configured image pipeline */}
+      <img
+        alt=""
+        className="auth-logo-image"
+        decoding="async"
+        height={181}
+        src="/brand/sulco-fitapp-logo.png"
+        width={427}
+      />
+      <span className="auth-sr-only">Sulco FitApp</span>
     </Link>
   );
 }
@@ -1078,9 +1083,7 @@ function Tabs({
 function PersonalForms({
   fieldErrors,
   form,
-  googlePersonal,
   onGoogleLogin,
-  onGoogleProfile,
   onGoogleRegister,
   onLogin,
   onRegister,
@@ -1096,9 +1099,7 @@ function PersonalForms({
 }: {
   fieldErrors: Record<string, string>;
   form: PersonalRegisterForm;
-  googlePersonal: AuthUser | null;
   onGoogleLogin: () => Promise<void>;
-  onGoogleProfile: () => Promise<void>;
   onGoogleRegister: () => Promise<void>;
   onLogin: (formData: FormData) => Promise<void>;
   onRegister: () => Promise<void>;
@@ -1115,9 +1116,6 @@ function PersonalForms({
   tab: PanelTab;
   visiblePasswords: Record<string, boolean>;
 }) {
-  const isGoogleRegister = Boolean(googlePersonal);
-  const authStepClass = "auth-step";
-
   if (tab === "login") {
     return (
       <form
@@ -1173,14 +1171,10 @@ function PersonalForms({
         void onRegister();
       }}
     >
-      {googlePersonal ? (
-        <GoogleProfileSummary user={googlePersonal} />
-      ) : (
-        <ProgressDots tone="dark" step={personalStep} total={3} />
-      )}
+      <ProgressDots tone="dark" step={personalStep} total={3} />
 
-      {personalStep === 1 && !isGoogleRegister ? (
-        <div className={authStepClass} data-r="up">
+      {personalStep === 1 ? (
+        <div className="auth-step" data-r="up">
           <GoogleButton
             disabled={submitting === "personal-google-register"}
             label="Criar conta com Google"
@@ -1232,25 +1226,16 @@ function PersonalForms({
       ) : null}
 
       {personalStep === 2 ? (
-        <div className={authStepClass} data-r="up">
+        <div className="auth-step" data-r="up">
           <p className="auth-helper dark">
             Dados profissionais serão solicitados no onboarding, após confirmar sua conta.
           </p>
-          {isGoogleRegister ? (
-            <SubmitButton
-              tone="dark"
-              pending={submitting === "personal-google-profile"}
-              label="Finalizar perfil Google"
-              action={onGoogleProfile}
-            />
-          ) : (
-            <StepActions tone="dark" onBack={onStepBack} onNext={onStepNext} />
-          )}
+          <StepActions tone="dark" onBack={onStepBack} onNext={onStepNext} />
         </div>
       ) : null}
 
       {personalStep === 3 ? (
-        <div className={authStepClass} data-r="up">
+        <div className="auth-step" data-r="up">
           <ControlledPasswordField
             tone="dark"
             id="personal-register-password"
@@ -1466,25 +1451,6 @@ function GoogleButton({
       {disabled ? loadingLabel : label}
       <IconChevronRight aria-hidden="true" />
     </button>
-  );
-}
-
-function GoogleProfileSummary({ user }: { user: AuthUser }) {
-  return (
-    <div className="google-profile-summary" data-r="up">
-      <span className="google-avatar" aria-hidden="true">
-        {user.name
-          .split(" ")
-          .map((part) => part[0])
-          .slice(0, 2)
-          .join("")}
-      </span>
-      <div>
-        <strong>{user.name}</strong>
-        <small>{user.email}</small>
-        <p>Dados profissionais serão solicitados no onboarding.</p>
-      </div>
-    </div>
   );
 }
 
@@ -1943,34 +1909,46 @@ function useRevealMotion(rootRef: React.RefObject<HTMLDivElement | null>) {
       return;
     }
 
+    const scope: HTMLDivElement = root;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const revealElements = Array.from(root.querySelectorAll("[data-r]"));
-
-    if (reduceMotion) {
-      for (const element of revealElements) {
-        element.classList.add("in");
-      }
-      return;
+    // Elements mounted after this effect (step 2/3 of the register form, remounted
+    // panels) never existed at mount time, so the initial scan alone is not
+    // enough: without rescan they keep the hidden [data-r] state forever.
+    let observer: IntersectionObserver | null = null;
+    if (!reduceMotion && typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("in");
+              observer?.unobserve(entry.target);
+            }
+          }
+        },
+        { rootMargin: "0px 0px -24px 0px", threshold: 0.08 },
+      );
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in");
-            observer.unobserve(entry.target);
-          }
-        }
-      },
-      { rootMargin: "0px 0px -24px 0px", threshold: 0.08 },
-    );
+    function revealOrObserve(element: HTMLElement) {
+      if (element.classList.contains("in")) return;
+      if (observer) observer.observe(element);
+      else element.classList.add("in");
+    }
 
-    for (const element of revealElements) {
-      observer.observe(element);
+    function scan() {
+      scope.querySelectorAll<HTMLElement>("[data-r]").forEach(revealOrObserve);
+    }
+
+    scan();
+
+    let mutationObserver: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined") {
+      mutationObserver = new MutationObserver(scan);
+      mutationObserver.observe(scope, { childList: true, subtree: true });
     }
 
     const magneticElements = Array.from(
-      root.querySelectorAll<HTMLElement>(".auth-submit, .auth-logo-mark"),
+      scope.querySelectorAll<HTMLElement>(".auth-submit, .auth-logo-image"),
     );
     const cleanups = magneticElements.map((element) => {
       const handleMove = (event: MouseEvent) => {
@@ -1993,7 +1971,8 @@ function useRevealMotion(rootRef: React.RefObject<HTMLDivElement | null>) {
     });
 
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
+      mutationObserver?.disconnect();
       for (const cleanup of cleanups) {
         cleanup();
       }
