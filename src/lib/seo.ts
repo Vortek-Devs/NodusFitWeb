@@ -65,7 +65,7 @@ export function createJsonLd() {
         url: siteConfig.url,
         email: siteConfig.contactEmail,
         description: siteConfig.description,
-        logo: absoluteUrl("/favicon.ico"),
+        logo: absoluteUrl("/brand/sulco-fitapp-logo.png"),
         contactPoint: {
           "@type": "ContactPoint",
           contactType: "customer support",
