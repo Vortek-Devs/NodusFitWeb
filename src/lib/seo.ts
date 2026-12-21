@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const siteConfig = {
   name: "Sulco FitApp",
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://nodusfit.com",
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://sulcofitapp.vercel.app",
   description:
     "Sulco FitApp: plataforma web e PWA para personal trainers gerenciarem alunos, treinos, evolução e financeiro em uma experiência direta.",
   locale: "pt_BR",
