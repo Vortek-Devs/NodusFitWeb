@@ -97,32 +97,28 @@ export function validateCpf(value: string): string | null {
 function attemptRegionalCref(value: string): string | null {
   if (!/^[0-9]/.test(value)) return null;
 
-  const match = value.match(/^([0-9]{1,6})(.*)$/);
+  const match = value.match(/^([0-9]{1,6})(-?[A-Z](?:\/[A-Z]{1,2})?)$/);
   if (!match) return null;
 
   const [, digits, remainder] = match;
-  if (/^[0-9]/.test(remainder)) return null;
-
-  const letters = remainder.replace(/[^A-Z]/g, "");
-  if (letters.length > 3) return null;
-
-  if (!letters) return digits;
-
-  const category = letters.slice(0, 1);
-  const uf = letters.slice(1, 3);
-  return uf ? `${digits}-${category}/${uf}` : `${digits}-${category}`;
+  const letter = remainder.replace(/^-/, "").charAt(0);
+  const slashIndex = remainder.indexOf("/");
+  if (slashIndex === -1) return `${digits}-${letter}`;
+  return `${digits}-${letter}${remainder.slice(slashIndex)}`;
 }
 
 /**
- * Máscara progressiva do CREF: normaliza para maiúsculas e, quando o valor
- * começa por dígitos seguidos de letras, aplica o formato regional canônico
- * `123456-G/SP`. Valores no formato legado/contratual (ex.: `CREF123`) são
- * preservados em maiúsculas, até 20 caracteres, como o backend aceita.
+ * Máscara progressiva do CREF: normaliza para maiúsculas e só aplica o
+ * formato regional canônico (`123456-G/SP`) quando o restante após os
+ * dígitos tem a forma regional completa/parcial esperada. Qualquer outro
+ * conteúdo é preservado verbatim (maiúsculas, até 20 chars), sem descartar
+ * dígitos nem inventar barra, como o backend aceita.
  */
 export function formatCref(value: string): string {
   const cleaned = value.toUpperCase().replace(/[^A-Z0-9/-]/g, "");
   if (!cleaned) return "";
-  return (attemptRegionalCref(cleaned) ?? cleaned.slice(0, CREF_MAX_LENGTH)) || "";
+  const limited = cleaned.slice(0, CREF_MAX_LENGTH);
+  return attemptRegionalCref(limited) ?? limited;
 }
 
 export function normalizeCref(value: string): string {
@@ -148,15 +144,8 @@ export function validateCref(value: string): string | null {
   }
 
   const regional = canonical.match(/^([0-9]{1,6})-([A-Z])\/([A-Z]{2})$/);
-  if (regional) {
-    if (!BRAZILIAN_UFS.has(regional[3])) {
-      return "UF do CREF inválida. Use uma UF brasileira, como SP.";
-    }
-    return null;
-  }
-
-  if (/^[0-9]/.test(canonical) && /[/-]/.test(canonical)) {
-    return "Formato do CREF inválido. Use, por exemplo, 123456-G/SP.";
+  if (regional && !BRAZILIAN_UFS.has(regional[3])) {
+    return "UF do CREF inválida. Use uma UF brasileira, como SP.";
   }
 
   return null;
@@ -167,24 +156,30 @@ interface BrazilianPhoneParts {
   showCountryCode: boolean;
 }
 
-function parseBrazilianPhone(value: string): BrazilianPhoneParts {
+function localPhoneDigits(value: string): {
+  digits: string;
+  showCountryCode: boolean;
+} {
   const trimmed = value.trim();
   const digits = onlyAsciiDigits(trimmed);
-  const hasCountryCode =
-    digits.startsWith("55") && (trimmed.startsWith("+") || digits.length >= 12);
-  const localDigits = (hasCountryCode ? digits.slice(2) : digits).slice(
-    0,
-    PHONE_MAX_LOCAL_DIGITS,
-  );
-
+  // O modo +55 exige o "+" explícito para não reinterpretar DDD 55 (RS).
+  const showCountryCode = trimmed.startsWith("+") && digits.startsWith("55");
   return {
-    localDigits,
-    showCountryCode: hasCountryCode && (trimmed.startsWith("+") || digits.length >= 12),
+    digits: showCountryCode ? digits.slice(2) : digits,
+    showCountryCode,
+  };
+}
+
+function parseBrazilianPhone(value: string): BrazilianPhoneParts {
+  const { digits, showCountryCode } = localPhoneDigits(value);
+  return {
+    localDigits: digits.slice(0, PHONE_MAX_LOCAL_DIGITS),
+    showCountryCode,
   };
 }
 
 export function extractBrazilianPhoneLocalDigits(value: string): string {
-  return parseBrazilianPhone(value).localDigits;
+  return localPhoneDigits(value).digits;
 }
 
 /**
@@ -241,6 +236,9 @@ export function validateTelefone(value: string): string | null {
   ) {
     return "Telefone deve ter DDD e 8 ou 9 dígitos.";
   }
+  // Sem "+" explícito, um valor iniciado em "55" é tratado como DDD 55
+  // brasileiro (não como código do país); o excesso de dígitos é rejeitado
+  // acima em vez de ser reinterpretado silenciosamente.
 
   const ddd = localDigits.slice(0, 2);
   if (!/^[1-9][1-9]$/.test(ddd)) {
@@ -276,6 +274,11 @@ export function normalizePersonalProfileField(
   if (field === "cref") return normalizeCref(value);
   return normalizeTelefone(value);
 }
+
+/**
+ * Observação: a formatação é aplicada a cada onChange, inclusive durante
+ * composição IME; não há tratamento especial de composição nesta máscara.
+ */
 
 export function validatePersonalProfileField(
   field: PersonalProfileField,

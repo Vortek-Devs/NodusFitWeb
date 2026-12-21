@@ -47,18 +47,46 @@ describe("CPF mask, validation and normalization", () => {
 });
 
 describe("CREF mask, validation and normalization", () => {
-  it("uppercases and applies the regional mask as the user types or pastes", () => {
+  it("uppercases and applies the regional mask only for the matching regional remainder", () => {
     expect(formatCref("")).toBe("");
     expect(formatCref("123456")).toBe("123456");
     expect(formatCref("123456g")).toBe("123456-G");
-    expect(formatCref("123456gs")).toBe("123456-G/S");
-    expect(formatCref("123456gsp")).toBe("123456-G/SP");
-    expect(formatCref("123456-GS")).toBe("123456-G/S");
+    expect(formatCref("123456gs")).toBe("123456GS");
+    expect(formatCref("123456gsp")).toBe("123456GSP");
+    expect(formatCref("123456-GS")).toBe("123456-GS");
+    expect(formatCref("123456-GS/SP")).toBe("123456-GS/SP");
+    expect(formatCref("123456-G/S")).toBe("123456-G/S");
     expect(formatCref("123456-G/SP")).toBe("123456-G/SP");
     expect(formatCref(" 54321-g/sp ")).toBe("54321-G/SP");
     expect(formatCref("cref123")).toBe("CREF123");
-    expect(formatCref("123456-")).toBe("123456");
+    expect(formatCref("1234G56")).toBe("1234G56");
+    expect(formatCref("12A345")).toBe("12A345");
+    expect(formatCref("12A345...")).toBe("12A345");
+    expect(formatCref("123456-")).toBe("123456-");
     expect(formatCref("12345678901")).toBe("12345678901");
+    expect(formatCref("A".repeat(25))).toBe("A".repeat(20));
+  });
+
+  it("never discards digits after a letter and never turns a displayed value into self-rejected CREF", () => {
+    for (const raw of [
+      "1234G56",
+      "12A345",
+      "123456GS",
+      "123456-GS",
+      "123456-GS/SP",
+      "123456GSP",
+      "CREF123",
+      "123456-G",
+      "123456-G/S",
+    ]) {
+      const displayed = formatCref(raw);
+      expect(displayed).toBe(raw.toUpperCase());
+      expect(validateCref(displayed)).toBeNull();
+    }
+    expect(formatCref("123456-G/XX")).toBe("123456-G/XX");
+    expect(validateCref(formatCref("123456-G/XX"))).toBe(
+      "UF do CREF inválida. Use uma UF brasileira, como SP.",
+    );
   });
 
   it("validates the backend length and the regional format when present", () => {
@@ -70,15 +98,15 @@ describe("CREF mask, validation and normalization", () => {
     expect(validateCref("123-G/RJ")).toBeNull();
     expect(validateCref("CREF123")).toBeNull();
     expect(validateCref("123456")).toBeNull();
+    expect(validateCref("1234G56")).toBeNull();
+    expect(validateCref("12A345")).toBeNull();
+    expect(validateCref("123456-GS")).toBeNull();
+    expect(validateCref("123456-GS/SP")).toBeNull();
     expect(validateCref("123456-G/XX")).toBe(
       "UF do CREF inválida. Use uma UF brasileira, como SP.",
     );
-    expect(validateCref("123456-G/SPX")).toBe(
-      "Formato do CREF inválido. Use, por exemplo, 123456-G/SP.",
-    );
-    expect(validateCref("123456G/SP/extra")).toBe(
-      "Formato do CREF inválido. Use, por exemplo, 123456-G/SP.",
-    );
+    expect(validateCref("123456-G/SPX")).toBeNull();
+    expect(validateCref("123456G/SP/extra")).toBeNull();
     expect(validateCref("CREF 123")).toBe(
       "Use apenas letras, números, hífen e barra no CREF.",
     );
@@ -99,7 +127,7 @@ describe("Brazilian phone mask, validation and normalization", () => {
     expect(formatTelefone("11999999999")).toBe("(11) 99999-9999");
     expect(formatTelefone("1133334444")).toBe("(11) 3333-4444");
     expect(formatTelefone("+5511999999999")).toBe("+55 (11) 99999-9999");
-    expect(formatTelefone("5511999999999")).toBe("+55 (11) 99999-9999");
+    expect(formatTelefone("5511999999999")).toBe("(55) 11999-9999");
     expect(formatTelefone("(11) 99999-9999")).toBe("(11) 99999-9999");
     expect(formatTelefone("+55 (11) 99999-9999")).toBe("+55 (11) 99999-9999");
   });
@@ -111,6 +139,14 @@ describe("Brazilian phone mask, validation and normalization", () => {
     expect(validateTelefone("(11) 3333-4444")).toBeNull();
     expect(validateTelefone("+55 (11) 99999-9999")).toBeNull();
     expect(validateTelefone("+55 11 3333-4444")).toBeNull();
+    // Sem "+" explícito, "55..." é DDD 55 (RS) local, não código do país.
+    expect(validateTelefone("55999999999")).toBeNull();
+    expect(validateTelefone("5511999999999")).toBe(
+      "Telefone deve ter DDD e 8 ou 9 dígitos.",
+    );
+    expect(validateTelefone("559999999999")).toBe(
+      "Telefone deve ter DDD e 8 ou 9 dígitos.",
+    );
     expect(validateTelefone("(00) 99999-9999")).toBe(
       "Digite um DDD válido com 2 dígitos.",
     );
@@ -129,7 +165,8 @@ describe("Brazilian phone mask, validation and normalization", () => {
   it("normalizes to the canonical +55 payload within the 20 char contract", () => {
     expect(normalizeTelefone("(11) 99999-9999")).toBe("+5511999999999");
     expect(normalizeTelefone("+55 (11) 3333-4444")).toBe("+551133334444");
-    expect(normalizeTelefone("5511999999999")).toBe("+5511999999999");
+    expect(normalizeTelefone("+5511999999999")).toBe("+5511999999999");
+    expect(normalizeTelefone("55999999999")).toBe("+5555999999999");
     expect(normalizeTelefone("")).toBe("");
     expect(normalizeTelefone("(11) 99999-9999").length).toBeLessThanOrEqual(20);
   });
@@ -159,6 +196,25 @@ describe("caret preservation on paste, middle edit and backspace", () => {
     expect(formatFieldWithCaret("telefone", "1199 9999-9999", 4)).toEqual({
       value: "(11) 99999-9999",
       caret: 7,
+    });
+  });
+
+  it("edits CREF after a letter or in the middle without dropping characters", () => {
+    expect(formatFieldWithCaret("cref", "12A9345", 4)).toEqual({
+      value: "12A9345",
+      caret: 4,
+    });
+    expect(formatFieldWithCaret("cref", "12A45", 4)).toEqual({
+      value: "12A45",
+      caret: 4,
+    });
+    expect(formatFieldWithCaret("cref", "1234G56", 7)).toEqual({
+      value: "1234G56",
+      caret: 7,
+    });
+    expect(formatFieldWithCaret("cref", "123456-GS", 10)).toEqual({
+      value: "123456-GS",
+      caret: 9,
     });
   });
 

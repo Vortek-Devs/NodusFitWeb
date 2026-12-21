@@ -79,7 +79,11 @@ it("masks CPF, CREF and phone while pasting and editing in the field", () => {
   fireEvent.change(cref, { target: { value: "54321-g/sp" } });
   expect(cref).toHaveValue("54321-G/SP");
   fireEvent.change(cref, { target: { value: "54321gsp" } });
-  expect(cref).toHaveValue("54321-G/SP");
+  expect(cref).toHaveValue("54321GSP");
+  fireEvent.change(cref, { target: { value: "1234g56" } });
+  expect(cref).toHaveValue("1234G56");
+  fireEvent.change(cref, { target: { value: "123456-GS" } });
+  expect(cref).toHaveValue("123456-GS");
   expect(cref).toHaveAttribute("autocapitalize", "characters");
 
   const telefone = screen.getByLabelText("Telefone");

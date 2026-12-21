@@ -135,6 +135,8 @@ export default function OnboardingPage() {
     event: ChangeEvent<HTMLInputElement>,
   ) {
     const input = event.currentTarget;
+    // Limitação documentada: a máscara reescreve o valor a cada onChange,
+    // inclusive durante composição IME; estes campos aceitam apenas ASCII.
     const rawValue = input.value;
     const rawCaret = input.selectionStart ?? rawValue.length;
     const { value, caret } = formatFieldWithCaret(field, rawValue, rawCaret);
@@ -206,7 +208,6 @@ export default function OnboardingPage() {
             src="/brand/sulco-fitapp-logo.png"
             width={427}
           />
-          <span className="sr-only">Sulco FitApp</span>
         </Link>
         <p className="mt-4 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-ink-brand">
           Perfil profissional

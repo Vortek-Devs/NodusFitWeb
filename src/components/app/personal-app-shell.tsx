@@ -142,7 +142,6 @@ export function PersonalAppShell({
               width={427}
             />
           </span>
-          <span className="sr-only">Sulco FitApp</span>
         </Link>
 
         <nav aria-label="Navegação principal" className="flex flex-1 flex-col gap-5">
