@@ -47,14 +47,23 @@ describe("PersonalAppShell", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders the approved Sulco FitApp logo in a keyboard-scrollable sidebar", () => {
+  it("renders the approved Sulco FitApp logo in the fixed header and a scrollable menu region", () => {
     pathname.mockReturnValue("/dashboard");
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
 
     const aside = screen.getByRole("complementary", {
       name: "Barra lateral de navegação",
     });
-    expect(aside).toHaveClass("personal-sidebar-scroll", "overflow-y-auto");
+    expect(aside).toHaveClass(
+      "fixed",
+      "inset-y-0",
+      "h-dvh",
+      "w-64",
+      "flex-col",
+      "lg:flex",
+    );
+    expect(aside).not.toHaveClass("overflow-y-auto");
+    expect(aside).not.toHaveClass("personal-sidebar-scroll");
     const brandLink = within(aside).getByRole("link", { name: "Sulco FitApp" });
     expect(brandLink).toHaveAttribute("href", "/inicio");
     const logo = brandLink.querySelector('img[src="/brand/sulco-fitapp-logo.png"]');
@@ -64,6 +73,140 @@ describe("PersonalAppShell", () => {
     expect(logo).toHaveAttribute("height", "181");
     expect(within(aside).queryByText(/NODUS/i)).toBeNull();
     expect(within(aside).queryByText("FIT")).toBeNull();
+
+    const menu = within(aside).getByRole("navigation", {
+      name: "Navegação principal",
+    });
+    expect(menu).toHaveClass(
+      "personal-sidebar-scroll",
+      "min-h-0",
+      "flex-1",
+      "overflow-y-auto",
+      "py-4",
+      "pl-1.5",
+      "pr-2",
+    );
+    expect(menu).not.toHaveClass("overflow-hidden");
+    expect(menu).not.toContainElement(brandLink);
+
+    const dividers = aside.querySelectorAll('[aria-hidden="true"].h-px');
+    expect(dividers).toHaveLength(2);
+    for (const divider of dividers) {
+      expect(divider).toHaveAttribute("aria-hidden", "true");
+      expect(divider).toHaveClass("h-px", "shrink-0", "bg-border");
+    }
+
+    const footer = aside.querySelector("footer");
+    expect(footer).not.toBeNull();
+    expect(footer).toHaveClass("shrink-0", "pt-4");
+    expect(footer).not.toContainElement(menu);
+    expect(within(footer as HTMLElement).getByText(identity.name)).toBeInTheDocument();
+    expect(within(footer as HTMLElement).getByText(identity.email)).toHaveClass(
+      "text-ink-secondary",
+    );
+    expect(footer).toContainElement(within(aside).getByText(identity.email));
+  });
+
+  it("keeps clear menu hover, active, keyboard focus states and non-colliding planned badges", () => {
+    pathname.mockReturnValue("/alunos");
+    render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
+
+    const aside = screen.getByRole("complementary", {
+      name: "Barra lateral de navegação",
+    });
+    const menu = within(aside).getByRole("navigation", {
+      name: "Navegação principal",
+    });
+    for (const groupLabel of ["Principal", "Gestão", "Conta"]) {
+      expect(within(menu).getByRole("heading", { name: groupLabel })).toBeInTheDocument();
+    }
+
+    const active = within(menu).getByRole("link", { name: "Alunos" });
+    expect(active).toHaveAttribute("aria-current", "page");
+    expect(active).toHaveClass(
+      "min-h-11",
+      "rounded-lg",
+      "px-3",
+      "font-semibold",
+      "bg-hover",
+      "text-ink-brand",
+      "focus-visible:outline-2",
+      "focus-visible:outline-offset-2",
+      "focus-visible:outline-focus-ring",
+    );
+    const normal = within(menu).getByRole("link", { name: "Início" });
+    expect(normal).not.toHaveAttribute("aria-current");
+    expect(normal).toHaveClass(
+      "min-h-11",
+      "rounded-lg",
+      "px-3",
+      "font-semibold",
+      "text-ink-secondary",
+      "hover:bg-hover",
+      "focus-visible:outline-2",
+      "focus-visible:outline-offset-2",
+      "focus-visible:outline-focus-ring",
+    );
+
+    const settings = within(menu).getByText("Configurações");
+    expect(settings.closest("a")).toBeNull();
+    const plannedRow = settings.parentElement;
+    expect(plannedRow).toHaveClass(
+      "flex",
+      "min-w-0",
+      "flex-1",
+      "flex-wrap",
+      "items-center",
+      "gap-x-2",
+      "gap-y-1",
+    );
+    expect(plannedRow).toHaveTextContent("Planejado");
+    const badge = within(plannedRow as HTMLElement).getByText("Planejado");
+    expect(badge).toHaveClass(
+      "shrink-0",
+      "rounded-full",
+      "border",
+      "border-border-muted",
+      "uppercase",
+    );
+    expect(plannedRow?.parentElement?.querySelector("svg")).not.toBeNull();
+  });
+
+  it("preserves mobile navigation, sticky header and safe-area spacing", () => {
+    pathname.mockReturnValue("/alunos");
+    render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
+
+    const aside = screen.getByRole("complementary", {
+      name: "Barra lateral de navegação",
+    });
+    expect(aside).toHaveClass(
+      "pb-[calc(1rem+env(safe-area-inset-bottom))]",
+      "pt-[calc(1rem+env(safe-area-inset-top))]",
+      "lg:flex",
+    );
+
+    const mainHeader = screen.getByRole("banner");
+    expect(mainHeader).toHaveClass("sticky", "top-0", "z-10");
+    const main = screen.getByRole("main");
+    expect(main.parentElement).toHaveClass(
+      "pb-[calc(var(--spacing-nav)+var(--spacing-safe-bottom))]",
+      "lg:pb-0",
+    );
+
+    const mobileNav = screen.getByRole("navigation", {
+      name: "Navegação principal no celular",
+    });
+    expect(mobileNav).toHaveClass(
+      "fixed",
+      "inset-x-0",
+      "bottom-0",
+      "pb-safe-bottom",
+      "lg:hidden",
+    );
+    expect(within(mobileNav).getAllByRole("link")).toHaveLength(5);
+    const activeMobile = within(mobileNav).getByRole("link", { name: "Alunos" });
+    expect(activeMobile).toHaveAttribute("aria-current", "page");
+    expect(activeMobile).toHaveClass("bg-hover", "text-ink-brand");
   });
 
   it("falls back to the Sulco FitApp title for routes without a specific heading", () => {
