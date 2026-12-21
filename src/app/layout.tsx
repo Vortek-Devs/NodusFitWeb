@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Manrope } from "next/font/google";
 import localFont from "next/font/local";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
-import { absoluteUrl, createJsonLd, serializeJsonLd, siteConfig } from "@/lib/seo";
+import { createJsonLd, openGraphImage, serializeJsonLd, siteConfig } from "@/lib/seo";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -50,20 +50,13 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
     title: "Sulco FitApp | Plataforma para personal trainers",
     description: siteConfig.description,
-    images: [
-      {
-        url: absoluteUrl("/opengraph-image"),
-        width: 1200,
-        height: 630,
-        alt: "Sulco FitApp",
-      },
-    ],
+    images: [openGraphImage],
   },
   twitter: {
     card: "summary_large_image",
     title: "Sulco FitApp | Plataforma para personal trainers",
     description: siteConfig.description,
-    images: [absoluteUrl("/opengraph-image")],
+    images: [openGraphImage],
   },
   robots: {
     index: true,
