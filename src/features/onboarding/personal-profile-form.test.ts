@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPersonalProfilePayload,
+  type FormattedFieldWithCaret,
   formatCpf,
   formatCref,
   formatFieldWithCaret,
@@ -9,11 +10,38 @@ import {
   normalizeCpf,
   normalizeCref,
   normalizeTelefone,
+  onlyAsciiDigits,
+  type PersonalProfileField,
   validateCpf,
   validateCref,
   validatePersonalProfileValues,
   validateTelefone,
 } from "./personal-profile-form";
+
+function typeCharacters(
+  field: PersonalProfileField,
+  initial: FormattedFieldWithCaret,
+  text: string,
+): FormattedFieldWithCaret[] {
+  let state = initial;
+  const steps: FormattedFieldWithCaret[] = [];
+  for (const char of text) {
+    const rawValue = `${state.value.slice(0, state.caret)}${char}${state.value.slice(state.caret)}`;
+    const rawCaret = state.caret + char.length;
+    state = formatFieldWithCaret(field, rawValue, rawCaret);
+    steps.push(state);
+  }
+  return steps;
+}
+
+function pressBackspace(
+  field: PersonalProfileField,
+  state: FormattedFieldWithCaret,
+): FormattedFieldWithCaret {
+  if (state.caret <= 0) return formatFieldWithCaret(field, state.value, 0);
+  const rawValue = `${state.value.slice(0, state.caret - 1)}${state.value.slice(state.caret)}`;
+  return formatFieldWithCaret(field, rawValue, state.caret - 1);
+}
 
 describe("CPF mask, validation and normalization", () => {
   it("masks progressively and accepts pasted digits or formatted CPF", () => {
@@ -130,6 +158,105 @@ describe("CREF mask, validation and normalization", () => {
     expect(normalizeCref(" 54321-g/sp ")).toBe("54321-G/SP");
     expect(normalizeCref("cref123")).toBe("CREF123");
   });
+
+  it("keeps the caret after explicitly typed separators character by character", () => {
+    const steps = typeCharacters("cref", { value: "", caret: 0 }, "123456-G/SP");
+    expect(steps.map((step) => step.value)).toEqual([
+      "1",
+      "12",
+      "123",
+      "1234",
+      "12345",
+      "123456",
+      "123456-",
+      "123456-G",
+      "123456-G/",
+      "123456-G/S",
+      "123456-G/SP",
+    ]);
+    expect(steps.map((step) => step.caret)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    const final = steps[steps.length - 1];
+    expect(final).toEqual({ value: "123456-G/SP", caret: 11 });
+    expect(validateCref(final.value)).toBeNull();
+    expect(
+      buildPersonalProfilePayload({
+        cpf: "52998224725",
+        cref: final.value,
+        telefone: "11999999999",
+        especialidade: "Hipertrofia",
+      }).cref,
+    ).toBe("123456-G/SP");
+  });
+
+  it("still auto-inserts the regional hyphen and keeps the caret after it", () => {
+    const steps = typeCharacters("cref", { value: "123456", caret: 6 }, "g/sp");
+    expect(steps).toEqual([
+      { value: "123456-G", caret: 8 },
+      { value: "123456-G/", caret: 9 },
+      { value: "123456-G/S", caret: 10 },
+      { value: "123456-G/SP", caret: 11 },
+    ]);
+  });
+
+  it("preserves the caret during CREF middle edits, separator deletion and backspace", () => {
+    const full = { value: "123456-G/SP", caret: 11 };
+
+    const beforeHyphen = formatFieldWithCaret("cref", full.value, 7);
+    expect(beforeHyphen).toEqual({ value: "123456-G/SP", caret: 7 });
+    expect(typeCharacters("cref", beforeHyphen, "G")).toEqual([
+      { value: "123456-GG/SP", caret: 8 },
+    ]);
+    expect(pressBackspace("cref", beforeHyphen)).toEqual({
+      value: "123456-G/SP",
+      caret: 6,
+    });
+
+    const beforeLetter = formatFieldWithCaret("cref", full.value, 8);
+    expect(beforeLetter).toEqual({ value: "123456-G/SP", caret: 8 });
+    const removedLetter = pressBackspace("cref", beforeLetter);
+    expect(removedLetter).toEqual({ value: "123456-/SP", caret: 7 });
+    expect(typeCharacters("cref", removedLetter, "H")).toEqual([
+      { value: "123456-H/SP", caret: 8 },
+    ]);
+
+    const beforeSlash = formatFieldWithCaret("cref", full.value, 9);
+    expect(beforeSlash).toEqual({ value: "123456-G/SP", caret: 9 });
+    expect(pressBackspace("cref", beforeSlash)).toEqual({
+      value: "123456-GSP",
+      caret: 8,
+    });
+  });
+
+  it("handles pasted CREF content at the end and in the middle with explicit separators", () => {
+    expect(formatFieldWithCaret("cref", "123456-G/SP", 11)).toEqual({
+      value: "123456-G/SP",
+      caret: 11,
+    });
+    // Cola "123456-G/" no início de "SP": o cursor fica após a barra colada, antes de "SP".
+    expect(formatFieldWithCaret("cref", "123456-G/SP", 9)).toEqual({
+      value: "123456-G/SP",
+      caret: 9,
+    });
+  });
+
+  it("preserves positions for verbatim CREF values kept by formatCref", () => {
+    for (const value of ["1234G56", "12A345", "CREF123", "123456-GS"]) {
+      expect(formatCref(value)).toBe(value);
+      expect(formatFieldWithCaret("cref", value, value.length)).toEqual({
+        value,
+        caret: value.length,
+      });
+      expect(validateCref(value)).toBeNull();
+    }
+    expect(formatFieldWithCaret("cref", "1234G56", 4)).toEqual({
+      value: "1234G56",
+      caret: 4,
+    });
+    expect(formatFieldWithCaret("cref", "123456-GS", 7)).toEqual({
+      value: "123456-GS",
+      caret: 7,
+    });
+  });
 });
 
 describe("Brazilian phone mask, validation and normalization", () => {
@@ -144,6 +271,78 @@ describe("Brazilian phone mask, validation and normalization", () => {
     expect(formatTelefone("5511999999999")).toBe("(55) 11999-9999");
     expect(formatTelefone("(11) 99999-9999")).toBe("(11) 99999-9999");
     expect(formatTelefone("+55 (11) 99999-9999")).toBe("+55 (11) 99999-9999");
+    expect(formatTelefone("+")).toBe("+");
+    expect(formatTelefone("+5")).toBe("+5");
+    expect(formatTelefone("+55")).toBe("+55");
+    expect(formatTelefone("+5555999999999")).toBe("+55 (55) 99999-9999");
+  });
+
+  it("preserves + and +5 while typing a country-coded phone character by character", () => {
+    const number = "+5511999999999";
+    const steps = typeCharacters("telefone", { value: "", caret: 0 }, number);
+    expect(steps.map((step) => step.value)).toEqual([
+      "+",
+      "+5",
+      "+55",
+      "+55 (1",
+      "+55 (11)",
+      "+55 (11) 9",
+      "+55 (11) 99",
+      "+55 (11) 999",
+      "+55 (11) 9999",
+      "+55 (11) 9999-9",
+      "+55 (11) 9999-99",
+      "+55 (11) 9999-999",
+      "+55 (11) 9999-9999",
+      "+55 (11) 99999-9999",
+    ]);
+    let typedDigits = "";
+    for (const [index, step] of steps.entries()) {
+      const char = number[index];
+      if (char && /[0-9]/.test(char)) typedDigits += char;
+      expect(step.value.startsWith("+")).toBe(true);
+      expect(onlyAsciiDigits(step.value)).toBe(typedDigits);
+    }
+    expect(steps[0]).toEqual({ value: "+", caret: 1 });
+    expect(steps[1]).toEqual({ value: "+5", caret: 2 });
+    expect(steps[2]).toEqual({ value: "+55", caret: 3 });
+    const final = steps[steps.length - 1];
+    expect(final).toEqual({ value: "+55 (11) 99999-9999", caret: 19 });
+    expect(validateTelefone(final.value)).toBeNull();
+    expect(
+      buildPersonalProfilePayload({
+        cpf: "52998224725",
+        cref: "123456-G/SP",
+        telefone: final.value,
+        especialidade: "Hipertrofia",
+      }).telefone,
+    ).toBe("+5511999999999");
+  });
+
+  it("keeps local DDD 55 without + distinct from the country code", () => {
+    const localSteps = typeCharacters("telefone", { value: "", caret: 0 }, "55999999999");
+    expect(localSteps.some((step) => step.value.includes("+"))).toBe(false);
+    const localFinal = localSteps[localSteps.length - 1];
+    expect(localFinal).toEqual({ value: "(55) 99999-9999", caret: 15 });
+    expect(validateTelefone(localFinal.value)).toBeNull();
+    expect(normalizeTelefone(localFinal.value)).toBe("+5555999999999");
+    expect(formatTelefone("+5555999999999")).toBe("+55 (55) 99999-9999");
+    expect(validateTelefone("+55 (55) 99999-9999")).toBeNull();
+    expect(normalizeTelefone("+55 (55) 99999-9999")).toBe("+5555999999999");
+
+    const ambiguousSteps = typeCharacters(
+      "telefone",
+      { value: "", caret: 0 },
+      "5511999999999",
+    );
+    const ambiguousFinal = ambiguousSteps[ambiguousSteps.length - 1];
+    expect(ambiguousFinal).toEqual({ value: "(55) 11999-9999", caret: 15 });
+    expect(validateTelefone(ambiguousFinal.value)).toBe(
+      "Celular deve ter 9 dígitos começando por 9.",
+    );
+    expect(validateTelefone("5511999999999")).toBe(
+      "Telefone deve ter DDD e 8 ou 9 dígitos.",
+    );
   });
 
   it("validates Brazilian DDD, landline and mobile rules", () => {
@@ -153,6 +352,9 @@ describe("Brazilian phone mask, validation and normalization", () => {
     expect(validateTelefone("(11) 3333-4444")).toBeNull();
     expect(validateTelefone("+55 (11) 99999-9999")).toBeNull();
     expect(validateTelefone("+55 11 3333-4444")).toBeNull();
+    expect(validateTelefone("+")).toBe("Telefone deve ter DDD e 8 ou 9 dígitos.");
+    expect(validateTelefone("+5")).toBe("Telefone deve ter DDD e 8 ou 9 dígitos.");
+    expect(validateTelefone("+55")).toBe("Telefone deve ter DDD e 8 ou 9 dígitos.");
     // Sem "+" explícito, "55..." é DDD 55 (RS) local, não código do país.
     expect(validateTelefone("55999999999")).toBeNull();
     expect(validateTelefone("5511999999999")).toBe(
@@ -180,6 +382,7 @@ describe("Brazilian phone mask, validation and normalization", () => {
     expect(normalizeTelefone("(11) 99999-9999")).toBe("+5511999999999");
     expect(normalizeTelefone("+55 (11) 3333-4444")).toBe("+551133334444");
     expect(normalizeTelefone("+5511999999999")).toBe("+5511999999999");
+    expect(normalizeTelefone("+5555999999999")).toBe("+5555999999999");
     expect(normalizeTelefone("55999999999")).toBe("+5555999999999");
     expect(normalizeTelefone("")).toBe("");
     expect(normalizeTelefone("(11) 99999-9999").length).toBeLessThanOrEqual(20);
@@ -255,6 +458,34 @@ describe("caret preservation on paste, middle edit and backspace", () => {
     });
     expect(formatFieldWithCaret("cpf", "52998224725", -5)).toEqual({
       value: "529.982.247-25",
+      caret: 0,
+    });
+  });
+
+  it("preserves the caret while editing country-coded phones in the middle and at the end", () => {
+    const full = { value: "+55 (11) 99999-9999", caret: 19 };
+    expect(formatFieldWithCaret("telefone", "+5511999999999", 14)).toEqual(full);
+    expect(formatFieldWithCaret("telefone", full.value, 12)).toEqual({
+      value: "+55 (11) 99999-9999",
+      caret: 12,
+    });
+
+    const middle = formatFieldWithCaret("telefone", full.value, 10);
+    expect(middle).toEqual({ value: "+55 (11) 99999-9999", caret: 10 });
+    expect(typeCharacters("telefone", middle, "8")).toEqual([
+      { value: "+55 (11) 98999-9999", caret: 11 },
+    ]);
+
+    expect(pressBackspace("telefone", full)).toEqual({
+      value: "+55 (11) 9999-9999",
+      caret: 18,
+    });
+    expect(pressBackspace("telefone", { value: "+5", caret: 2 })).toEqual({
+      value: "+",
+      caret: 1,
+    });
+    expect(pressBackspace("telefone", { value: "+", caret: 1 })).toEqual({
+      value: "",
       caret: 0,
     });
   });

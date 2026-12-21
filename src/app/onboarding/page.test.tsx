@@ -48,6 +48,28 @@ function submitForm() {
   fireEvent.click(screen.getByRole("button", { name: "Salvar perfil" }));
 }
 
+function typeInto(input: HTMLInputElement, text: string) {
+  const snapshots: { value: string; caret: number }[] = [];
+  for (const char of text) {
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    const nextValue = `${input.value.slice(0, start)}${char}${input.value.slice(end)}`;
+    const nextCaret = start + char.length;
+    fireEvent.change(input, {
+      target: {
+        value: nextValue,
+        selectionStart: nextCaret,
+        selectionEnd: nextCaret,
+      },
+    });
+    snapshots.push({
+      value: input.value,
+      caret: input.selectionStart ?? input.value.length,
+    });
+  }
+  return snapshots;
+}
+
 it("uses the approved Sulco FitApp brand instead of the legacy NODUS FIT mark", () => {
   render(<OnboardingPage />);
 
@@ -94,6 +116,117 @@ it("masks CPF, CREF and phone while pasting and editing in the field", () => {
   expect(telefone).toHaveValue("+55 (11) 99999-9999");
   expect(telefone).toHaveAttribute("inputmode", "tel");
   expect(telefone).toHaveAttribute("type", "tel");
+});
+
+it("keeps typed CREF separators and +55 phone intact character by character and submits the normalized payload", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  render(<OnboardingPage />);
+
+  fireEvent.change(screen.getByLabelText("CPF"), {
+    target: { value: "52998224725" },
+  });
+
+  const cref = screen.getByLabelText("CREF") as HTMLInputElement;
+  const crefSteps = typeInto(cref, "123456-G/SP");
+  expect(crefSteps.map((step) => step.value)).toEqual([
+    "1",
+    "12",
+    "123",
+    "1234",
+    "12345",
+    "123456",
+    "123456-",
+    "123456-G",
+    "123456-G/",
+    "123456-G/S",
+    "123456-G/SP",
+  ]);
+  for (const step of crefSteps) {
+    expect(step.caret).toBe(step.value.length);
+  }
+  expect(cref).toHaveValue("123456-G/SP");
+  fireEvent.blur(cref);
+  expect(cref).not.toHaveAttribute("aria-invalid");
+
+  const telefone = screen.getByLabelText("Telefone") as HTMLInputElement;
+  const phoneSteps = typeInto(telefone, "+5511999999999");
+  expect(phoneSteps.slice(0, 5).map((step) => step.value)).toEqual([
+    "+",
+    "+5",
+    "+55",
+    "+55 (1",
+    "+55 (11)",
+  ]);
+  for (const step of phoneSteps) {
+    expect(step.value.startsWith("+")).toBe(true);
+  }
+  expect(phoneSteps[4]).toEqual({ value: "+55 (11)", caret: 7 });
+  expect(phoneSteps[phoneSteps.length - 1]).toEqual({
+    value: "+55 (11) 99999-9999",
+    caret: 19,
+  });
+  expect(telefone).toHaveValue("+55 (11) 99999-9999");
+  fireEvent.blur(telefone);
+  expect(telefone).not.toHaveAttribute("aria-invalid");
+
+  submitForm();
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+  const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+  expect(body).toEqual({
+    cpf: "52998224725",
+    cref: "123456-G/SP",
+    telefone: "+5511999999999",
+    especialidade: "Hipertrofia",
+  });
+  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+});
+
+it("keeps intermediate +, +5 and +55 in the phone field and blocks submit with a coherent error", () => {
+  render(<OnboardingPage />);
+  fillValidProfile();
+  const telefone = screen.getByLabelText("Telefone");
+
+  for (const partial of ["+", "+5", "+55"]) {
+    fireEvent.change(telefone, { target: { value: partial } });
+    expect(telefone).toHaveValue(partial);
+    fireEvent.blur(telefone);
+    expect(telefone).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Telefone deve ter DDD e 8 ou 9 dígitos.")).toHaveAttribute(
+      "id",
+      "telefone-error",
+    );
+  }
+
+  submitForm();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(assign).not.toHaveBeenCalled();
+});
+
+it("keeps a typed local DDD 55 without + and submits the canonical +55 payload", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  render(<OnboardingPage />);
+
+  fireEvent.change(screen.getByLabelText("CPF"), {
+    target: { value: "52998224725" },
+  });
+  fireEvent.change(screen.getByLabelText("CREF"), {
+    target: { value: "123456-G/SP" },
+  });
+  const telefone = screen.getByLabelText("Telefone") as HTMLInputElement;
+  const phoneSteps = typeInto(telefone, "55999999999");
+  expect(phoneSteps.some((step) => step.value.includes("+"))).toBe(false);
+  expect(phoneSteps[phoneSteps.length - 1]).toEqual({
+    value: "(55) 99999-9999",
+    caret: 15,
+  });
+
+  submitForm();
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+  const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+  expect(body.telefone).toBe("+5555999999999");
+  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
 });
 
 it("validates on blur and links each field error through aria-describedby/aria-invalid", () => {

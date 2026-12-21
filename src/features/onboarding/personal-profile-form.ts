@@ -173,28 +173,34 @@ export function validateCref(value: string): string | null {
 
 interface BrazilianPhoneParts {
   localDigits: string;
-  showCountryCode: boolean;
+  countryPrefix: string;
 }
 
 function localPhoneDigits(value: string): {
   digits: string;
-  showCountryCode: boolean;
+  countryPrefix: string;
 } {
   const trimmed = value.trim();
   const digits = onlyAsciiDigits(trimmed);
   // O modo +55 exige o "+" explícito para não reinterpretar DDD 55 (RS).
-  const showCountryCode = trimmed.startsWith("+") && digits.startsWith("55");
-  return {
-    digits: showCountryCode ? digits.slice(2) : digits,
-    showCountryCode,
-  };
+  if (trimmed.startsWith("+")) {
+    if (digits.startsWith("55")) {
+      return { digits: digits.slice(2), countryPrefix: "+55" };
+    }
+    // Preserva os estados intermediários "+", "+5" e "+55" enquanto o
+    // usuário digita o código do país caractere a caractere.
+    if ("55".startsWith(digits)) {
+      return { digits: "", countryPrefix: `+${digits}` };
+    }
+  }
+  return { digits, countryPrefix: "" };
 }
 
 function parseBrazilianPhone(value: string): BrazilianPhoneParts {
-  const { digits, showCountryCode } = localPhoneDigits(value);
+  const { digits, countryPrefix } = localPhoneDigits(value);
   return {
     localDigits: digits.slice(0, PHONE_MAX_LOCAL_DIGITS),
-    showCountryCode,
+    countryPrefix,
   };
 }
 
@@ -208,10 +214,11 @@ export function extractBrazilianPhoneLocalDigits(value: string): string {
  * `+55 (DD) ...`. O payload é normalizado para `+55DDNNNNNNNNN`.
  */
 export function formatTelefone(value: string): string {
-  const { localDigits, showCountryCode } = parseBrazilianPhone(value);
+  const { localDigits, countryPrefix } = parseBrazilianPhone(value);
   const ddd = localDigits.slice(0, 2);
   const subscriber = localDigits.slice(2);
-  let formatted = showCountryCode ? "+55 " : "";
+  let formatted = countryPrefix;
+  if (countryPrefix === "+55" && localDigits) formatted += " ";
 
   if (ddd) {
     formatted += `(${ddd}`;
@@ -245,7 +252,7 @@ export function validateTelefone(value: string): string | null {
   if (!trimmed) return "Informe o telefone.";
 
   const digits = onlyAsciiDigits(trimmed);
-  if (trimmed.startsWith("+") && !digits.startsWith("55")) {
+  if (trimmed.startsWith("+") && !digits.startsWith("55") && !"55".startsWith(digits)) {
     return "Use o código do Brasil +55.";
   }
 
@@ -309,26 +316,30 @@ export function validatePersonalProfileField(
   return validateTelefone(value);
 }
 
-function countSignificant(value: string, field: PersonalProfileField): number {
-  const pattern = field === "cref" ? /[A-Za-z0-9]/g : /[0-9]/g;
-  return value.match(pattern)?.length ?? 0;
+function contentCharacters(field: PersonalProfileField, value: string): string {
+  if (field === "cref") return value.replace(/[^A-Za-z0-9/-]/g, "");
+  if (field === "telefone") return value.replace(/[^0-9+]/g, "");
+  return onlyAsciiDigits(value);
 }
 
-function caretPositionForSignificantCount(
-  formatted: string,
-  significantCount: number,
+function caretPositionForRawPrefix(
   field: PersonalProfileField,
+  rawPrefix: string,
+  formatted: string,
 ): number {
-  if (significantCount <= 0) return 0;
-  const pattern = field === "cref" ? /[A-Za-z0-9]/ : /[0-9]/;
-  let seen = 0;
-  for (let index = 0; index < formatted.length; index += 1) {
-    if (pattern.test(formatted[index])) {
-      seen += 1;
-      if (seen === significantCount) return index + 1;
-    }
+  const content = contentCharacters(field, rawPrefix);
+  let searchFrom = 0;
+  let caret = 0;
+  for (const char of content) {
+    // CREF é normalizado para maiúsculas; separadores explícitos ("-" e "/")
+    // contam como conteúdo para o cursor não ficar antes deles.
+    const wanted = field === "cref" ? char.toUpperCase() : char;
+    const found = formatted.indexOf(wanted, searchFrom);
+    if (found === -1) continue;
+    caret = found + 1;
+    searchFrom = found + 1;
   }
-  return formatted.length;
+  return caret;
 }
 
 export interface FormattedFieldWithCaret {
@@ -337,10 +348,11 @@ export interface FormattedFieldWithCaret {
 }
 
 /**
- * Formata o valor preservando o cursor pela contagem de caracteres
- * significativos (dígitos para CPF/telefone; alfanuméricos para CREF) antes
- * da posição do cursor. Assim colar, editar no meio, backspace e setas não
- * "pulam" o cursor para o fim.
+ * Formata o valor preservando o cursor pelo alinhamento dos caracteres de
+ * conteúdo (dígitos para CPF; alfanuméricos, "-" e "/" para CREF; dígitos e
+ * "+" para telefone) entre o prefixo antes do cursor e o valor formatado.
+ * Assim colar, editar no meio, backspace e setas não "pulam" o cursor para o
+ * fim nem o movem para antes de separadores digitados explicitamente.
  */
 export function formatFieldWithCaret(
   field: PersonalProfileField,
@@ -349,13 +361,7 @@ export function formatFieldWithCaret(
 ): FormattedFieldWithCaret {
   const value = formatPersonalProfileField(field, rawValue);
   const safeCaret = Math.max(0, Math.min(rawCaret, rawValue.length));
-  const significantBefore = countSignificant(rawValue.slice(0, safeCaret), field);
-  const totalSignificant = countSignificant(value, field);
-  const caret = caretPositionForSignificantCount(
-    value,
-    Math.min(significantBefore, totalSignificant),
-    field,
-  );
+  const caret = caretPositionForRawPrefix(field, rawValue.slice(0, safeCaret), value);
   return { value, caret };
 }
 
