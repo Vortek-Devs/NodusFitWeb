@@ -13,7 +13,6 @@ import {
   IconPlus,
   IconReceipt,
   IconSettings,
-  IconTopologyStar3,
   IconUserCircle,
   IconUsers,
 } from "@tabler/icons-react";
@@ -123,20 +122,27 @@ export function PersonalAppShell({
       >
         Pular para o conteúdo
       </a>
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col gap-7 overflow-y-auto border-r border-border bg-surface p-4 lg:flex">
+      <aside
+        aria-label="Barra lateral de navegação"
+        className="personal-sidebar-scroll fixed inset-y-0 left-0 z-20 hidden w-64 flex-col gap-7 overflow-y-auto border-r border-border bg-surface p-4 lg:flex"
+      >
         <Link
-          className={cn(
-            "flex min-h-11 shrink-0 items-center gap-3 rounded-lg font-display text-lg tracking-wide",
-            focus,
-          )}
+          aria-label="Sulco FitApp"
+          className={cn("flex min-h-11 shrink-0 items-center rounded-lg", focus)}
           href="/inicio"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-400 text-on-brand">
-            <IconTopologyStar3 aria-hidden="true" size={19} stroke={1.8} />
+          <span className="inline-flex shrink-0 items-center rounded-lg bg-black p-1.5">
+            {/* biome-ignore lint/performance/noImgElement: brand mark loads without the next/image loader, which breaks without a configured image pipeline */}
+            <img
+              alt=""
+              className="h-9 w-auto"
+              decoding="async"
+              height={181}
+              src="/brand/sulco-fitapp-logo.png"
+              width={427}
+            />
           </span>
-          <span>
-            NODUS <span className="text-ink-brand">FIT</span>
-          </span>
+          <span className="sr-only">Sulco FitApp</span>
         </Link>
 
         <nav aria-label="Navegação principal" className="flex flex-1 flex-col gap-5">
@@ -173,7 +179,7 @@ export function PersonalAppShell({
           <div className="mx-auto flex min-h-11 w-full max-w-[1360px] items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="hidden text-xs font-semibold uppercase tracking-[0.1em] text-ink-tertiary sm:block">
-                Nodus Fit
+                Sulco FitApp
               </p>
               <h2 className="truncate font-display text-lg tracking-normal sm:text-xl">
                 {pageTitle}
@@ -383,7 +389,7 @@ function getPageTitle(pathname: string) {
     return "Exercícios";
   }
   if (pathname === "/treinos" || pathname.startsWith("/treinos/")) return "Treinos";
-  return "Nodus Fit";
+  return "Sulco FitApp";
 }
 
 function getInitials(name: string) {

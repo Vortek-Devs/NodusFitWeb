@@ -162,6 +162,42 @@
   --shadow-modal: var(--shadow-modal);
 }
 
+/* Scrollbar da sidebar do app personal: preserva rolagem por teclado/toque,
+   usa tokens aprovados (accent sobre superfície) e trilha estável. */
+.personal-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-brand) var(--color-bg-surface);
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.personal-sidebar-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+
+.personal-sidebar-scroll::-webkit-scrollbar-track {
+  border-left: 1px solid var(--color-border-muted);
+  background: var(--color-bg-surface);
+}
+
+.personal-sidebar-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid var(--color-bg-surface);
+  border-radius: 999px;
+  background: var(--color-text-brand);
+}
+
+.personal-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--brand-300);
+}
+
+.personal-sidebar-scroll::-webkit-scrollbar-thumb:active {
+  background: var(--brand-200);
+}
+
+.personal-sidebar-scroll::-webkit-scrollbar-corner {
+  background: var(--color-bg-surface);
+}
+
 * {
   box-sizing: border-box;
 }
