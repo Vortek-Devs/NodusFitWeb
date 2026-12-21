@@ -171,54 +171,33 @@ export function validateCref(value: string): string | null {
   return null;
 }
 
-interface BrazilianPhoneParts {
-  localDigits: string;
-  countryPrefix: string;
-}
-
-function localPhoneDigits(value: string): {
-  digits: string;
-  countryPrefix: string;
-} {
+function localPhoneDigits(value: string): string {
   const trimmed = value.trim();
   const digits = onlyAsciiDigits(trimmed);
-  // O modo +55 exige o "+" explícito para não reinterpretar DDD 55 (RS).
+  // O "+" explícito só é aceito como prefixo +55; sem "+", "55" é DDD (RS).
+  // Prefixos incompletos ("+", "+5") ou de outro país não viram DDD espúrio.
   if (trimmed.startsWith("+")) {
-    if (digits.startsWith("55")) {
-      return { digits: digits.slice(2), countryPrefix: "+55" };
-    }
-    // Preserva os estados intermediários "+", "+5" e "+55" enquanto o
-    // usuário digita o código do país caractere a caractere.
-    if ("55".startsWith(digits)) {
-      return { digits: "", countryPrefix: `+${digits}` };
-    }
+    return digits.startsWith("55") ? digits.slice(2) : "";
   }
-  return { digits, countryPrefix: "" };
-}
-
-function parseBrazilianPhone(value: string): BrazilianPhoneParts {
-  const { digits, countryPrefix } = localPhoneDigits(value);
-  return {
-    localDigits: digits.slice(0, PHONE_MAX_LOCAL_DIGITS),
-    countryPrefix,
-  };
+  return digits;
 }
 
 export function extractBrazilianPhoneLocalDigits(value: string): string {
-  return localPhoneDigits(value).digits;
+  return localPhoneDigits(value);
 }
 
 /**
- * Máscara progressiva brasileira: `(DD) NNNNN-NNNN` (celular) ou
- * `(DD) NNNN-NNNN` (fixo). Quando o valor traz o código do país, exibe
- * `+55 (DD) ...`. O payload é normalizado para `+55DDNNNNNNNNN`.
+ * Máscara progressiva brasileira para o campo nacional: `(DD) NNNNN-NNNN`
+ * (celular) ou `(DD) NNNN-NNNN` (fixo), sem exibir o código do país (que fica
+ * fixo na UI). Um prefixo explícito `+55` colado/digitado é removido antes de
+ * mascarar; sem `+`, `55` continua sendo DDD (RS). O payload é normalizado
+ * para `+55DDNNNNNNNNN`.
  */
 export function formatTelefone(value: string): string {
-  const { localDigits, countryPrefix } = parseBrazilianPhone(value);
+  const localDigits = localPhoneDigits(value).slice(0, PHONE_MAX_LOCAL_DIGITS);
   const ddd = localDigits.slice(0, 2);
   const subscriber = localDigits.slice(2);
-  let formatted = countryPrefix;
-  if (countryPrefix === "+55" && localDigits) formatted += " ";
+  let formatted = "";
 
   if (ddd) {
     formatted += `(${ddd}`;
@@ -252,7 +231,7 @@ export function validateTelefone(value: string): string | null {
   if (!trimmed) return "Informe o telefone.";
 
   const digits = onlyAsciiDigits(trimmed);
-  if (trimmed.startsWith("+") && !digits.startsWith("55") && !"55".startsWith(digits)) {
+  if (trimmed.startsWith("+") && !digits.startsWith("55")) {
     return "Use o código do Brasil +55.";
   }
 
@@ -318,7 +297,6 @@ export function validatePersonalProfileField(
 
 function contentCharacters(field: PersonalProfileField, value: string): string {
   if (field === "cref") return value.replace(/[^A-Za-z0-9/-]/g, "");
-  if (field === "telefone") return value.replace(/[^0-9+]/g, "");
   return onlyAsciiDigits(value);
 }
 
@@ -349,10 +327,12 @@ export interface FormattedFieldWithCaret {
 
 /**
  * Formata o valor preservando o cursor pelo alinhamento dos caracteres de
- * conteúdo (dígitos para CPF; alfanuméricos, "-" e "/" para CREF; dígitos e
- * "+" para telefone) entre o prefixo antes do cursor e o valor formatado.
- * Assim colar, editar no meio, backspace e setas não "pulam" o cursor para o
- * fim nem o movem para antes de separadores digitados explicitamente.
+ * conteúdo (dígitos para CPF/telefone; alfanuméricos, "-" e "/" para CREF)
+ * entre o prefixo antes do cursor e o valor formatado. Assim colar, editar no
+ * meio, backspace e setas não "pulam" o cursor para o fim nem o movem para
+ * antes de separadores digitados explicitamente. Um "+55" colado em telefone
+ * tem os dígitos do país ignorados no alinhamento porque não aparecem no
+ * valor nacional formatado.
  */
 export function formatFieldWithCaret(
   field: PersonalProfileField,
@@ -405,5 +385,5 @@ export const PERSONAL_PROFILE_FIELD_LABELS: Record<PersonalProfileField, string>
 export const PERSONAL_PROFILE_FIELD_HINTS: Record<PersonalProfileField, string> = {
   cpf: "Informe os 11 dígitos. Ex.: 529.982.247-25.",
   cref: "Formato regional, ex.: 123456-G/SP.",
-  telefone: "Com DDD, ex.: (11) 99999-9999. Aceita +55.",
+  telefone: "Código do Brasil +55. Informe DDD e número, ex.: (11) 99999-9999.",
 };

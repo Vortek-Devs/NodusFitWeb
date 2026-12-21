@@ -70,6 +70,20 @@ function typeInto(input: HTMLInputElement, text: string) {
   return snapshots;
 }
 
+function backspaceIn(input: HTMLInputElement) {
+  const start = input.selectionStart ?? input.value.length;
+  if (start <= 0) return;
+  const nextValue = `${input.value.slice(0, start - 1)}${input.value.slice(start)}`;
+  const nextCaret = start - 1;
+  fireEvent.change(input, {
+    target: {
+      value: nextValue,
+      selectionStart: nextCaret,
+      selectionEnd: nextCaret,
+    },
+  });
+}
+
 it("uses the approved Sulco FitApp brand instead of the legacy NODUS FIT mark", () => {
   render(<OnboardingPage />);
 
@@ -113,12 +127,41 @@ it("masks CPF, CREF and phone while pasting and editing in the field", () => {
   fireEvent.change(telefone, { target: { value: "11999999999" } });
   expect(telefone).toHaveValue("(11) 99999-9999");
   fireEvent.change(telefone, { target: { value: "+55 (11) 99999-9999" } });
-  expect(telefone).toHaveValue("+55 (11) 99999-9999");
-  expect(telefone).toHaveAttribute("inputmode", "tel");
+  expect(telefone).toHaveValue("(11) 99999-9999");
+  expect(telefone).toHaveAttribute("inputmode", "numeric");
   expect(telefone).toHaveAttribute("type", "tel");
+  expect(telefone).toHaveAttribute("autocomplete", "tel-national");
 });
 
-it("keeps typed CREF separators and +55 phone intact character by character and submits the normalized payload", async () => {
+it("shows +55 as a fixed non-editable addon and announces the Brazilian code through the hint", () => {
+  render(<OnboardingPage />);
+
+  const telefone = screen.getByLabelText("Telefone") as HTMLInputElement;
+  expect(telefone.tagName).toBe("INPUT");
+  expect(telefone).toHaveValue("");
+  expect(telefone).toHaveAttribute("type", "tel");
+  expect(telefone).toHaveAttribute("inputmode", "numeric");
+  expect(telefone).toHaveAttribute("autocomplete", "tel-national");
+  expect(telefone).toHaveAttribute("placeholder", "(11) 99999-9999");
+  expect(telefone).toHaveAttribute("aria-describedby", "telefone-hint");
+
+  const addon = screen.getByText("+55");
+  expect(addon.tagName).toBe("SPAN");
+  expect(addon).toHaveAttribute("aria-hidden", "true");
+  expect(addon).not.toHaveAttribute("tabindex");
+  expect(addon).not.toHaveAttribute("contenteditable");
+  expect(addon.closest("input, textarea, [contenteditable='true']")).toBeNull();
+  expect(addon.parentElement).toContainElement(telefone);
+  expect(addon).not.toBe(telefone);
+
+  const hint = screen.getByText(/Código do Brasil \+55/);
+  expect(hint).toHaveAttribute("id", "telefone-hint");
+  expect(hint).toHaveTextContent(
+    "Código do Brasil +55. Informe DDD e número, ex.: (11) 99999-9999.",
+  );
+});
+
+it("keeps typed CREF separators and national phone intact character by character and submits the normalized payload", async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
   render(<OnboardingPage />);
 
@@ -149,23 +192,29 @@ it("keeps typed CREF separators and +55 phone intact character by character and 
   expect(cref).not.toHaveAttribute("aria-invalid");
 
   const telefone = screen.getByLabelText("Telefone") as HTMLInputElement;
-  const phoneSteps = typeInto(telefone, "+5511999999999");
-  expect(phoneSteps.slice(0, 5).map((step) => step.value)).toEqual([
-    "+",
-    "+5",
-    "+55",
-    "+55 (1",
-    "+55 (11)",
+  const phoneSteps = typeInto(telefone, "11999999999");
+  expect(phoneSteps.map((step) => step.value)).toEqual([
+    "(1",
+    "(11)",
+    "(11) 9",
+    "(11) 99",
+    "(11) 999",
+    "(11) 9999",
+    "(11) 9999-9",
+    "(11) 9999-99",
+    "(11) 9999-999",
+    "(11) 9999-9999",
+    "(11) 99999-9999",
   ]);
   for (const step of phoneSteps) {
-    expect(step.value.startsWith("+")).toBe(true);
+    expect(step.value.includes("+")).toBe(false);
   }
-  expect(phoneSteps[4]).toEqual({ value: "+55 (11)", caret: 7 });
+  expect(phoneSteps[1]).toEqual({ value: "(11)", caret: 3 });
   expect(phoneSteps[phoneSteps.length - 1]).toEqual({
-    value: "+55 (11) 99999-9999",
-    caret: 19,
+    value: "(11) 99999-9999",
+    caret: 15,
   });
-  expect(telefone).toHaveValue("+55 (11) 99999-9999");
+  expect(telefone).toHaveValue("(11) 99999-9999");
   fireEvent.blur(telefone);
   expect(telefone).not.toHaveAttribute("aria-invalid");
 
@@ -182,17 +231,51 @@ it("keeps typed CREF separators and +55 phone intact character by character and 
   await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
 });
 
-it("keeps intermediate +, +5 and +55 in the phone field and blocks submit with a coherent error", () => {
+it("strips pasted +55 without duplicating and keeps local DDD 55 distinct", () => {
+  render(<OnboardingPage />);
+  const telefone = screen.getByLabelText("Telefone");
+
+  fireEvent.change(telefone, { target: { value: "+5511999999999" } });
+  expect(telefone).toHaveValue("(11) 99999-9999");
+  fireEvent.change(telefone, { target: { value: "+55 (11) 99999-9999" } });
+  expect(telefone).toHaveValue("(11) 99999-9999");
+  fireEvent.change(telefone, { target: { value: "+5555999999999" } });
+  expect(telefone).toHaveValue("(55) 99999-9999");
+  fireEvent.change(telefone, { target: { value: "+55 (55) 99999-9999" } });
+  expect(telefone).toHaveValue("(55) 99999-9999");
+  fireEvent.change(telefone, { target: { value: "55999999999" } });
+  expect(telefone).toHaveValue("(55) 99999-9999");
+});
+
+it("pastes a full +55 phone without duplicating and submits the normalized payload", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  render(<OnboardingPage />);
+  fillValidProfile();
+  const telefone = screen.getByLabelText("Telefone");
+
+  fireEvent.change(telefone, { target: { value: "+5511999999999" } });
+  expect(telefone).toHaveValue("(11) 99999-9999");
+
+  submitForm();
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+  const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+  expect(body.telefone).toBe("+5511999999999");
+  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+});
+
+it("does not turn partial + prefixes into a fake DDD and blocks submit", () => {
   render(<OnboardingPage />);
   fillValidProfile();
   const telefone = screen.getByLabelText("Telefone");
 
   for (const partial of ["+", "+5", "+55"]) {
     fireEvent.change(telefone, { target: { value: partial } });
-    expect(telefone).toHaveValue(partial);
+    expect(telefone).toHaveValue("");
     fireEvent.blur(telefone);
     expect(telefone).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByText("Telefone deve ter DDD e 8 ou 9 dígitos.")).toHaveAttribute(
+    expect(telefone).toHaveAttribute("aria-describedby", "telefone-hint telefone-error");
+    expect(screen.getByText("Informe o telefone.")).toHaveAttribute(
       "id",
       "telefone-error",
     );
@@ -201,6 +284,43 @@ it("keeps intermediate +, +5 and +55 in the phone field and blocks submit with a
   submitForm();
   expect(fetchMock).not.toHaveBeenCalled();
   expect(assign).not.toHaveBeenCalled();
+});
+
+it("blocks ambiguous 5511999999999 without + and focuses the phone input from the error summary", () => {
+  render(<OnboardingPage />);
+  fillValidProfile();
+  const telefone = screen.getByLabelText("Telefone");
+
+  fireEvent.change(telefone, { target: { value: "5511999999999" } });
+  expect(telefone).toHaveValue("(55) 11999-9999");
+
+  submitForm();
+  expect(fetchMock).not.toHaveBeenCalled();
+  const summary = screen.getByRole("alert");
+  expect(summary).toHaveTextContent(
+    "Telefone: Celular deve ter 9 dígitos começando por 9.",
+  );
+  fireEvent.click(within(summary).getByRole("link", { name: /Telefone/ }));
+  expect(telefone).toHaveFocus();
+});
+
+it("keeps editing and backspace working on the national phone field", () => {
+  render(<OnboardingPage />);
+  const telefone = screen.getByLabelText("Telefone") as HTMLInputElement;
+
+  const steps = typeInto(telefone, "11999999999");
+  expect(steps[steps.length - 1]).toEqual({ value: "(11) 99999-9999", caret: 15 });
+
+  backspaceIn(telefone);
+  expect(telefone).toHaveValue("(11) 9999-9999");
+  expect(telefone.selectionStart).toBe(14);
+
+  const retyped = typeInto(telefone, "9");
+  expect(retyped).toEqual([{ value: "(11) 99999-9999", caret: 15 }]);
+
+  telefone.setSelectionRange(6, 6);
+  backspaceIn(telefone);
+  expect(telefone).toHaveValue("(11) 9999-9999");
 });
 
 it("keeps a typed local DDD 55 without + and submits the canonical +55 payload", async () => {

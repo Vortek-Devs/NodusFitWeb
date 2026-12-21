@@ -22,6 +22,7 @@ import {
   validatePersonalProfileField,
   validatePersonalProfileValues,
 } from "@/features/onboarding/personal-profile-form";
+import { cn } from "@/lib/utils";
 
 const useSafeLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -69,8 +70,8 @@ const fieldConfig: Record<
   },
   telefone: {
     autoCapitalize: "none",
-    autoComplete: "tel",
-    inputMode: "tel",
+    autoComplete: "tel-national",
+    inputMode: "numeric",
     placeholder: "(11) 99999-9999",
     type: "tel",
   },
@@ -265,27 +266,40 @@ export default function OnboardingPage() {
                 <label className={labelClassName} htmlFor={field}>
                   {PERSONAL_PROFILE_FIELD_LABELS[field]}
                 </label>
-                <input
-                  aria-describedby={describedBy}
-                  aria-errormessage={errorMessage ? errorId : undefined}
-                  aria-invalid={errorMessage ? "true" : undefined}
-                  autoCapitalize={config.autoCapitalize}
-                  autoComplete={config.autoComplete}
-                  className={fieldClassName}
-                  id={field}
-                  inputMode={config.inputMode}
-                  name={field}
-                  onBlur={() => handleFieldBlur(field)}
-                  onChange={(event) => handleFieldChange(field, event)}
-                  placeholder={config.placeholder}
-                  ref={(node) => {
-                    inputRefs.current[field] = node;
-                  }}
-                  required
-                  spellCheck={false}
-                  type={config.type}
-                  value={values[field]}
-                />
+                <div className="flex items-stretch">
+                  {field === "telefone" ? (
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex min-h-11 shrink-0 select-none items-center rounded-l-lg border border-r-0 border-border bg-surface px-3 text-base font-semibold text-ink-secondary"
+                    >
+                      +55
+                    </span>
+                  ) : null}
+                  <input
+                    aria-describedby={describedBy}
+                    aria-errormessage={errorMessage ? errorId : undefined}
+                    aria-invalid={errorMessage ? "true" : undefined}
+                    autoCapitalize={config.autoCapitalize}
+                    autoComplete={config.autoComplete}
+                    className={cn(
+                      fieldClassName,
+                      field === "telefone" && "min-w-0 flex-1 rounded-l-none",
+                    )}
+                    id={field}
+                    inputMode={config.inputMode}
+                    name={field}
+                    onBlur={() => handleFieldBlur(field)}
+                    onChange={(event) => handleFieldChange(field, event)}
+                    placeholder={config.placeholder}
+                    ref={(node) => {
+                      inputRefs.current[field] = node;
+                    }}
+                    required
+                    spellCheck={false}
+                    type={config.type}
+                    value={values[field]}
+                  />
+                </div>
                 <p className="text-xs leading-5 text-ink-tertiary" id={hintId}>
                   {PERSONAL_PROFILE_FIELD_HINTS[field]}
                 </p>
