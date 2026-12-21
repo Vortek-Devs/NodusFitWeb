@@ -124,29 +124,36 @@ export function PersonalAppShell({
       </a>
       <aside
         aria-label="Barra lateral de navegação"
-        className="personal-sidebar-scroll fixed inset-y-0 left-0 z-20 hidden w-64 flex-col gap-7 overflow-y-auto border-r border-border bg-surface p-4 lg:flex"
+        className="fixed inset-y-0 left-0 z-20 hidden h-dvh w-64 flex-col border-r border-border bg-surface px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] lg:flex"
       >
-        <Link
-          aria-label="Sulco FitApp"
-          className={cn("flex min-h-11 shrink-0 items-center rounded-lg", focus)}
-          href="/inicio"
-        >
-          <span className="inline-flex shrink-0 items-center rounded-lg bg-black p-1.5">
-            {/* biome-ignore lint/performance/noImgElement: brand mark loads without the next/image loader, which breaks without a configured image pipeline */}
-            <img
-              alt=""
-              className="h-9 w-auto"
-              decoding="async"
-              height={181}
-              src="/brand/sulco-fitapp-logo.png"
-              width={427}
-            />
-          </span>
-        </Link>
+        <div className="flex shrink-0 items-center pb-4">
+          <Link
+            aria-label="Sulco FitApp"
+            className={cn("flex min-h-11 shrink-0 items-center rounded-lg", focus)}
+            href="/inicio"
+          >
+            <span className="inline-flex shrink-0 items-center rounded-md bg-black p-1.5">
+              {/* biome-ignore lint/performance/noImgElement: brand mark loads without the next/image loader, which breaks without a configured image pipeline */}
+              <img
+                alt=""
+                className="h-9 w-auto"
+                decoding="async"
+                height={181}
+                src="/brand/sulco-fitapp-logo.png"
+                width={427}
+              />
+            </span>
+          </Link>
+        </div>
 
-        <nav aria-label="Navegação principal" className="flex flex-1 flex-col gap-5">
+        <div aria-hidden="true" className="h-px shrink-0 bg-border" />
+
+        <nav
+          aria-label="Navegação principal"
+          className="personal-sidebar-scroll flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto py-4 pl-1.5 pr-2"
+        >
           {navigationGroups.map((group) => (
-            <section key={group.label}>
+            <section className="shrink-0" key={group.label}>
               <h2 className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-ink-tertiary">
                 {group.label}
               </h2>
@@ -170,7 +177,11 @@ export function PersonalAppShell({
           ))}
         </nav>
 
-        <IdentityCard identity={identity} />
+        <div aria-hidden="true" className="h-px shrink-0 bg-border" />
+
+        <footer className="shrink-0 pt-4">
+          <IdentityCard identity={identity} />
+        </footer>
       </aside>
 
       <div className="min-h-dvh min-w-0 pb-[calc(var(--spacing-nav)+var(--spacing-safe-bottom))] lg:ml-64 lg:pb-0">
@@ -346,12 +357,14 @@ function NavigationLink({
 
 function PlannedNavigationItem({ icon: Icon, label }: { icon: IconLike; label: string }) {
   return (
-    <div className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-ink-tertiary">
-      <Icon aria-hidden="true" size={20} stroke={1.8} />
-      <span className="flex-1 font-semibold">{label}</span>
-      <span className="rounded-full border border-border-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide">
-        Planejado
-      </span>
+    <div className="flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-ink-tertiary">
+      <Icon aria-hidden="true" className="shrink-0" size={20} stroke={1.8} />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-semibold">{label}</span>
+        <span className="shrink-0 rounded-full border border-border-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide">
+          Planejado
+        </span>
+      </div>
     </div>
   );
 }
