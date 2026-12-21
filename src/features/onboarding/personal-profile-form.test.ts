@@ -18,31 +18,45 @@ import {
 describe("CPF mask, validation and normalization", () => {
   it("masks progressively and accepts pasted digits or formatted CPF", () => {
     expect(formatCpf("")).toBe("");
-    expect(formatCpf("123")).toBe("123");
-    expect(formatCpf("1234")).toBe("123.4");
-    expect(formatCpf("1234567")).toBe("123.456.7");
-    expect(formatCpf("12345678900")).toBe("123.456.789-00");
-    expect(formatCpf("123.456.789-00")).toBe("123.456.789-00");
-    expect(formatCpf("123 456 789 00")).toBe("123.456.789-00");
-    expect(formatCpf("123456789001234")).toBe("123.456.789-00");
-    expect(formatCpf("abc123def456ghi789jk0l0")).toBe("123.456.789-00");
+    expect(formatCpf("529")).toBe("529");
+    expect(formatCpf("5299")).toBe("529.9");
+    expect(formatCpf("5299822")).toBe("529.982.2");
+    expect(formatCpf("52998224725")).toBe("529.982.247-25");
+    expect(formatCpf("529.982.247-25")).toBe("529.982.247-25");
+    expect(formatCpf("529 982 247 25")).toBe("529.982.247-25");
+    expect(formatCpf("529982247250000")).toBe("529.982.247-25");
+    expect(formatCpf("abc529def982ghi247jk25")).toBe("529.982.247-25");
   });
 
-  it("requires exactly 11 ASCII digits without inventing check-digit rules", () => {
+  it("requires 11 ASCII digits, rejects repeated sequences and validates both check digits", () => {
     expect(validateCpf("")).toBe("Informe o CPF.");
     expect(validateCpf("   ")).toBe("Informe o CPF.");
-    expect(validateCpf("123.456.789-0")).toBe("CPF deve conter 11 dígitos.");
-    expect(validateCpf("123456789000")).toBe("CPF deve conter 11 dígitos.");
-    expect(validateCpf("123.456.789-00")).toBeNull();
-    expect(validateCpf("12345678900")).toBeNull();
-    // O backend aceita qualquer sequência de 11 dígitos (teste NodusAuthService).
-    expect(validateCpf("111.222.333-44")).toBeNull();
-    expect(validateCpf("00000000000")).toBeNull();
+    expect(validateCpf("529.982.247-2")).toBe("CPF deve conter 11 dígitos.");
+    expect(validateCpf("529982247250")).toBe("CPF deve conter 11 dígitos.");
+    expect(validateCpf("52998224725a")).toBe("CPF deve conter 11 dígitos.");
+    expect(validateCpf("abc")).toBe("CPF deve conter 11 dígitos.");
+
+    // CPFs fictícios/sintéticos válidos (nenhum dado real).
+    expect(validateCpf("529.982.247-25")).toBeNull();
+    expect(validateCpf("52998224725")).toBeNull();
+    expect(validateCpf("111.444.777-35")).toBeNull();
+    expect(validateCpf("123.456.789-09")).toBeNull();
+    expect(validateCpf("390.533.447-05")).toBeNull();
+
+    // Sequências repetidas.
+    expect(validateCpf("00000000000")).toBe("CPF inválido. Confira os números.");
+    expect(validateCpf("11111111111")).toBe("CPF inválido. Confira os números.");
+    expect(validateCpf("111.111.111-11")).toBe("CPF inválido. Confira os números.");
+    expect(validateCpf("99999999999")).toBe("CPF inválido. Confira os números.");
+
+    // DV1 e DV2 incorretos.
+    expect(validateCpf("529.982.247-15")).toBe("CPF inválido. Confira os números.");
+    expect(validateCpf("529.982.247-24")).toBe("CPF inválido. Confira os números.");
   });
 
   it("normalizes the payload to the 11 digit backend format", () => {
-    expect(normalizeCpf("123.456.789-00")).toBe("12345678900");
-    expect(normalizeCpf(" 123 456 789 00 ")).toBe("12345678900");
+    expect(normalizeCpf("529.982.247-25")).toBe("52998224725");
+    expect(normalizeCpf(" 529 982 247 25 ")).toBe("52998224725");
   });
 });
 
@@ -174,8 +188,8 @@ describe("Brazilian phone mask, validation and normalization", () => {
 
 describe("caret preservation on paste, middle edit and backspace", () => {
   it("keeps the caret after pasted/typed digits instead of jumping", () => {
-    expect(formatFieldWithCaret("cpf", "12345678900", 11)).toEqual({
-      value: "123.456.789-00",
+    expect(formatFieldWithCaret("cpf", "52998224725", 11)).toEqual({
+      value: "529.982.247-25",
       caret: 14,
     });
     expect(formatFieldWithCaret("cref", "54321-g/sp", 10)).toEqual({
@@ -189,8 +203,8 @@ describe("caret preservation on paste, middle edit and backspace", () => {
   });
 
   it("preserves the caret position when inserting in the middle", () => {
-    expect(formatFieldWithCaret("cpf", "1293.456.789-00", 3)).toEqual({
-      value: "129.345.678-90",
+    expect(formatFieldWithCaret("cpf", "5299.982.247-25", 3)).toEqual({
+      value: "529.998.224-72",
       caret: 3,
     });
     expect(formatFieldWithCaret("telefone", "1199 9999-9999", 4)).toEqual({
@@ -219,9 +233,9 @@ describe("caret preservation on paste, middle edit and backspace", () => {
   });
 
   it("handles backspace in the middle without moving the cursor to the end", () => {
-    expect(formatFieldWithCaret("cpf", "123.45.789-00", 6)).toEqual({
-      value: "123.457.890-0",
-      caret: 6,
+    expect(formatFieldWithCaret("cpf", "529.82.247-25", 4)).toEqual({
+      value: "529.822.472-5",
+      caret: 3,
     });
     expect(formatFieldWithCaret("telefone", "(11) 99999999", 6)).toEqual({
       value: "(11) 9999-9999",
@@ -235,12 +249,12 @@ describe("caret preservation on paste, middle edit and backspace", () => {
       value: "(11)",
       caret: 0,
     });
-    expect(formatFieldWithCaret("cpf", "12345678900", 999)).toEqual({
-      value: "123.456.789-00",
+    expect(formatFieldWithCaret("cpf", "52998224725", 999)).toEqual({
+      value: "529.982.247-25",
       caret: 14,
     });
-    expect(formatFieldWithCaret("cpf", "12345678900", -5)).toEqual({
-      value: "123.456.789-00",
+    expect(formatFieldWithCaret("cpf", "52998224725", -5)).toEqual({
+      value: "529.982.247-25",
       caret: 0,
     });
   });
@@ -257,7 +271,7 @@ describe("personal profile form validation and payload", () => {
     expect(hasPersonalProfileErrors({})).toBe(false);
     expect(
       validatePersonalProfileValues({
-        cpf: "123.456.789-00",
+        cpf: "529.982.247-25",
         cref: "123456-G/SP",
         telefone: "(11) 99999-9999",
       }),
@@ -267,13 +281,13 @@ describe("personal profile form validation and payload", () => {
   it("builds the normalized payload expected by the backend contract", () => {
     expect(
       buildPersonalProfilePayload({
-        cpf: "123.456.789-00",
+        cpf: "529.982.247-25",
         cref: " 54321-g/sp ",
         telefone: "+55 (11) 99999-9999",
         especialidade: " Hipertrofia ",
       }),
     ).toEqual({
-      cpf: "12345678900",
+      cpf: "52998224725",
       cref: "54321-G/SP",
       telefone: "+5511999999999",
       especialidade: "Hipertrofia",

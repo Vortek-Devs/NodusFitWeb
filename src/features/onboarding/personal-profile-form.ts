@@ -80,18 +80,38 @@ export function normalizeCpf(value: string): string {
 }
 
 /**
- * O contrato do backend (NodusAuthService.ValidatePersonalInput + DB
- * personal_profiles_cpf_format_check) exige exatamente 11 dígitos ASCII.
- * Não validamos dígitos verificadores aqui de propósito: o backend e seus
- * testes aceitam qualquer sequência de 11 dígitos (ex.: 111.222.333-44).
+ * Valida CPF brasileiro: 11 dígitos ASCII (com ou sem máscara), rejeita
+ * sequências repetidas e confere os dois dígitos verificadores (módulo 11).
+ * O backend (NodusAuthService/DB) aceita qualquer sequência de 11 dígitos;
+ * esta validação mais estrita evita enviar CPFs inválidos pelo front.
  */
 export function validateCpf(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return "Informe o CPF.";
-  if (normalizeCpf(trimmed).length !== CPF_DIGITS) {
+
+  const withoutMask = trimmed.replace(/[.\-\s]/g, "");
+  if (!/^[0-9]{11}$/.test(withoutMask)) {
     return "CPF deve conter 11 dígitos.";
   }
+
+  if (/^([0-9])\1{10}$/.test(withoutMask) || !hasValidCpfCheckDigits(withoutMask)) {
+    return "CPF inválido. Confira os números.";
+  }
+
   return null;
+}
+
+function hasValidCpfCheckDigits(cpf: string): boolean {
+  const digits = [...cpf].map(Number);
+  const calculateDigit = (length: number) => {
+    let sum = 0;
+    for (let index = 0; index < length; index += 1) {
+      sum += digits[index] * (length + 1 - index);
+    }
+    const remainder = (sum * 10) % 11;
+    return remainder === 10 ? 0 : remainder;
+  };
+  return calculateDigit(9) === digits[9] && calculateDigit(10) === digits[10];
 }
 
 function attemptRegionalCref(value: string): string | null {
@@ -377,7 +397,7 @@ export const PERSONAL_PROFILE_FIELD_LABELS: Record<PersonalProfileField, string>
 };
 
 export const PERSONAL_PROFILE_FIELD_HINTS: Record<PersonalProfileField, string> = {
-  cpf: "Informe os 11 dígitos. Ex.: 123.456.789-00.",
+  cpf: "Informe os 11 dígitos. Ex.: 529.982.247-25.",
   cref: "Formato regional, ex.: 123456-G/SP.",
   telefone: "Com DDD, ex.: (11) 99999-9999. Aceita +55.",
 };

@@ -57,7 +57,7 @@ const fieldConfig: Record<
     autoCapitalize: "none",
     autoComplete: "off",
     inputMode: "numeric",
-    placeholder: "123.456.789-00",
+    placeholder: "529.982.247-25",
     type: "text",
   },
   cref: {

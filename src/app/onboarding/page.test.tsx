@@ -34,7 +34,7 @@ afterEach(() => {
 
 function fillValidProfile() {
   fireEvent.change(screen.getByLabelText("CPF"), {
-    target: { value: "123.456.789-00" },
+    target: { value: "529.982.247-25" },
   });
   fireEvent.change(screen.getByLabelText("CREF"), {
     target: { value: "123456-G/SP" },
@@ -68,10 +68,11 @@ it("masks CPF, CREF and phone while pasting and editing in the field", () => {
   render(<OnboardingPage />);
 
   const cpf = screen.getByLabelText("CPF");
-  fireEvent.change(cpf, { target: { value: "12345678900" } });
-  expect(cpf).toHaveValue("123.456.789-00");
-  fireEvent.change(cpf, { target: { value: "123.456.789-00" } });
-  expect(cpf).toHaveValue("123.456.789-00");
+  expect(cpf).toHaveAttribute("placeholder", "529.982.247-25");
+  fireEvent.change(cpf, { target: { value: "52998224725" } });
+  expect(cpf).toHaveValue("529.982.247-25");
+  fireEvent.change(cpf, { target: { value: "529.982.247-25" } });
+  expect(cpf).toHaveValue("529.982.247-25");
   expect(cpf).toHaveAttribute("inputmode", "numeric");
   expect(cpf).toHaveAttribute("aria-describedby", "cpf-hint");
 
@@ -110,7 +111,7 @@ it("validates on blur and links each field error through aria-describedby/aria-i
   );
   expect(screen.queryByRole("alert")).toBeNull();
 
-  fireEvent.change(cpf, { target: { value: "12345678900" } });
+  fireEvent.change(cpf, { target: { value: "52998224725" } });
   expect(cpf).not.toHaveAttribute("aria-invalid");
   expect(screen.queryByText("CPF deve conter 11 dígitos.")).toBeNull();
 });
@@ -152,12 +153,48 @@ it("blocks submit with only one invalid field and sends nothing", () => {
   expect(screen.getByLabelText("CREF")).toHaveAttribute("aria-invalid", "true");
 });
 
+it("blocks submit for invalid CPF check digits or repeated sequences without calling fetch", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  render(<OnboardingPage />);
+  fillValidProfile();
+
+  const cpf = screen.getByLabelText("CPF");
+  fireEvent.change(cpf, { target: { value: "529.982.247-24" } });
+  submitForm();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "CPF: CPF inválido. Confira os números.",
+  );
+
+  fireEvent.change(cpf, { target: { value: "11111111111" } });
+  expect(cpf).toHaveValue("111.111.111-11");
+  submitForm();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "CPF: CPF inválido. Confira os números.",
+  );
+
+  fireEvent.change(cpf, { target: { value: "529.982.247-15" } });
+  submitForm();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "CPF: CPF inválido. Confira os números.",
+  );
+
+  fireEvent.change(cpf, { target: { value: "529.982.247-25" } });
+  submitForm();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+  const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+  expect(body.cpf).toBe("52998224725");
+  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+});
+
 it("submits the normalized payload and navigates to the canonical roster", async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
   render(<OnboardingPage />);
 
   fireEvent.change(screen.getByLabelText("CPF"), {
-    target: { value: "123.456.789-00" },
+    target: { value: "529.982.247-25" },
   });
   fireEvent.change(screen.getByLabelText("CREF"), {
     target: { value: " 54321-g/sp " },
@@ -178,7 +215,7 @@ it("submits the normalized payload and navigates to the canonical roster", async
   expect(init?.credentials).toBe("include");
   expect(init?.headers).toEqual({ "content-type": "application/json" });
   expect(JSON.parse(String(init?.body))).toEqual({
-    cpf: "12345678900",
+    cpf: "52998224725",
     cref: "54321-G/SP",
     telefone: "+5511999999999",
     especialidade: "Performance",
