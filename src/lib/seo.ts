@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const siteConfig = {
   name: "Sulco FitApp",
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://nodusfit.com",
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://sulcofitapp.vercel.app",
   description:
     "Sulco FitApp: plataforma web e PWA para personal trainers gerenciarem alunos, treinos, evolução e financeiro em uma experiência direta.",
   locale: "pt_BR",
@@ -18,6 +18,23 @@ type PageMetadataInput = {
 export function absoluteUrl(path = "") {
   return new URL(path, siteConfig.url).toString();
 }
+
+const OPEN_GRAPH_IMAGE_PATH = "/opengraph-image.png";
+const OPEN_GRAPH_IMAGE_ALT = "Sulco FitApp - plataforma para personal trainers";
+
+/**
+ * Asset aprovado/autorizado em 21/12/2026 a partir de
+ * `kit-paralelo/web/og-image-1200x630.png` (PNG 1200×630, RGB opaco).
+ * `src/app/opengraph-image.png` é o arquivo de metadata do Next servido em
+ * `/opengraph-image.png`; o alt acompanha `src/app/opengraph-image.alt.txt`.
+ */
+export const openGraphImage = {
+  url: absoluteUrl(OPEN_GRAPH_IMAGE_PATH),
+  width: 1200,
+  height: 630,
+  type: "image/png",
+  alt: OPEN_GRAPH_IMAGE_ALT,
+};
 
 export function createPublicPageMetadata({
   title,
@@ -36,20 +53,13 @@ export function createPublicPageMetadata({
       title,
       description,
       url: path || "/",
-      images: [
-        {
-          url: absoluteUrl("/opengraph-image"),
-          width: 1200,
-          height: 630,
-          alt: "Sulco FitApp",
-        },
-      ],
+      images: [openGraphImage],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [absoluteUrl("/opengraph-image")],
+      images: [openGraphImage],
     },
   };
 }

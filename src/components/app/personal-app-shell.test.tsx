@@ -35,6 +35,50 @@ describe("PersonalAppShell", () => {
     signOut.mockReset().mockResolvedValue({ error: null });
   });
 
+  it("shows the Sulco FitApp wordmark in the header", () => {
+    pathname.mockReturnValue("/dashboard");
+    render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
+
+    const banner = screen.getByRole("banner");
+    const wordmark = within(banner).getByText("Sulco FitApp");
+    expect(wordmark.tagName).toBe("P");
+    expect(
+      within(banner).getByRole("heading", { name: "Dashboard" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders the approved Sulco FitApp logo in a keyboard-scrollable sidebar", () => {
+    pathname.mockReturnValue("/dashboard");
+    render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
+
+    const aside = screen.getByRole("complementary", {
+      name: "Barra lateral de navegação",
+    });
+    expect(aside).toHaveClass("personal-sidebar-scroll", "overflow-y-auto");
+    const brandLink = within(aside).getByRole("link", { name: "Sulco FitApp" });
+    expect(brandLink).toHaveAttribute("href", "/inicio");
+    const logo = brandLink.querySelector('img[src="/brand/sulco-fitapp-logo.png"]');
+    expect(logo).not.toBeNull();
+    expect(logo).toHaveAttribute("alt", "");
+    expect(logo).toHaveAttribute("width", "427");
+    expect(logo).toHaveAttribute("height", "181");
+    expect(within(aside).queryByText(/NODUS/i)).toBeNull();
+    expect(within(aside).queryByText("FIT")).toBeNull();
+  });
+
+  it("falls back to the Sulco FitApp title for routes without a specific heading", () => {
+    pathname.mockReturnValue("/rota-sem-titulo");
+    render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
+
+    const banner = screen.getByRole("banner");
+    expect(
+      within(banner).getByRole("heading", { name: "Sulco FitApp" }),
+    ).toBeInTheDocument();
+    expect(
+      within(banner).getByText("Sulco FitApp", { selector: "p" }),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     "/alunos",
     "/alunos/real-student",
