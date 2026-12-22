@@ -1,11 +1,15 @@
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { personalOverviewQueryKeys } from "@/features/personal-overview/personal-overview-query-keys";
 import {
   createWorkoutAssignment,
   createWorkoutTemplate,
   getTrainingPlan,
   listTrainingPlans,
   listWorkoutTemplates,
+  planMutationOptions,
   publishWorkoutTemplate,
+  templateMutationOptions,
   updateTrainingPlan,
 } from "./training-api";
 
@@ -149,6 +153,41 @@ describe("training API", () => {
     expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
     expect(input).not.toHaveProperty("personalId");
     expect(input).not.toHaveProperty("actorUserId");
+  });
+
+  it("invalidates the personal overview after template and plan mutations", async () => {
+    const template = { ...item, notes: null, blocks: [] };
+    const plan = { ...item, workouts: [] };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(template))
+      .mockResolvedValueOnce(Response.json(plan));
+    vi.stubGlobal("fetch", fetcher);
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue(undefined);
+
+    await new MutationObserver(client, templateMutationOptions(client)).mutate({
+      operationId: id,
+      clientEntityId: id,
+      name: "Treino A",
+      notes: null,
+      blocks: [],
+    });
+    await new MutationObserver(client, planMutationOptions(client)).mutate({
+      operationId: id,
+      clientEntityId: id,
+      name: "Plano",
+      workouts: [],
+    });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: personalOverviewQueryKeys.all });
+    expect(
+      invalidate.mock.calls.filter(
+        ([options]) =>
+          JSON.stringify(options?.queryKey) ===
+          JSON.stringify(personalOverviewQueryKeys.all),
+      ),
+    ).toHaveLength(2);
   });
 
   it("rejects malformed detail and invalid route identity", async () => {

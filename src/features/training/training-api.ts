@@ -1,4 +1,5 @@
 import { mutationOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { personalOverviewQueryKeys } from "@/features/personal-overview/personal-overview-query-keys";
 import { nodusApiRequest } from "@/lib/api/nodus-api-client";
 import { isUuid } from "@/lib/contracts/students";
 import {
@@ -238,6 +239,7 @@ export function templateMutationOptions(queryClient: QueryClient, id?: string) {
       await queryClient.invalidateQueries({
         queryKey: trainingQueryKeys.templateDetail(response.id),
       });
+      await queryClient.invalidateQueries({ queryKey: personalOverviewQueryKeys.all });
     },
   });
 }
@@ -253,6 +255,7 @@ export function planMutationOptions(queryClient: QueryClient, id?: string) {
       await queryClient.invalidateQueries({
         queryKey: trainingQueryKeys.planDetail(response.id),
       });
+      await queryClient.invalidateQueries({ queryKey: personalOverviewQueryKeys.all });
     },
   });
 }

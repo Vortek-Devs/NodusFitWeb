@@ -1,98 +1,207 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PersonalOverviewResponse } from "@/lib/contracts/personal-overview";
 import { HomeOverviewClient } from "./home-overview-client";
+
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace }),
+}));
 
 const marina = {
   id: "11111111-1111-4111-8111-111111111111",
   name: "Marina Lopes",
   email: "marina@example.test",
-  status: "ACTIVE",
+  status: "ACTIVE" as const,
   linkedAt: "2026-09-23T11:30:00Z",
 };
 const caio = {
   id: "22222222-2222-4222-8222-222222222222",
   name: "Caio Almeida",
   email: "caio@example.test",
-  status: "INACTIVE",
+  status: "INACTIVE" as const,
   linkedAt: "2026-09-22T14:15:00Z",
+};
+const inviteOne = {
+  id: "44444444-4444-4444-8444-444444444444",
+  email: "convite1@example.test",
+  createdAt: "2026-09-21T12:00:00Z",
+  expiresAt: "2026-09-28T12:00:00Z",
+};
+const inviteTwo = {
+  id: "55555555-5555-4555-8555-555555555555",
+  email: "convite2@example.test",
+  createdAt: "2026-09-20T12:00:00Z",
+  expiresAt: "2026-09-27T12:00:00Z",
 };
 const agachamento = {
   id: "33333333-3333-4333-8333-333333333333",
   ownerPersonalId: null,
   name: "Agachamento",
-  status: "ACTIVE",
-  modality: "STRENGTH",
+  status: "ACTIVE" as const,
+  modality: "STRENGTH" as const,
   version: 1,
   createdAt: "2026-09-20T10:00:00Z",
   equipment: [],
   primaryMuscleGroups: [],
   secondaryMuscleGroups: [],
 };
+
+function makeOverview(
+  overrides: Partial<PersonalOverviewResponse> = {},
+): PersonalOverviewResponse {
+  return {
+    generatedAt: "2026-09-23T12:00:00Z",
+    students: {
+      total: 6,
+      active: 4,
+      inactive: 2,
+      withCurrentAssignment: 3,
+      withoutCurrentAssignment: 1,
+    },
+    invites: { pending: 2, used: 1, expired: 1, revoked: 0 },
+    exercises: { activeTotal: 12, activeSystem: 10, activeCustom: 2, archivedCustom: 1 },
+    workoutTemplates: { total: 3, draft: 1, published: 2, archived: 0 },
+    trainingPlans: { total: 2, draft: 0, published: 2, archived: 0 },
+    workoutAssignments: { active: 3, scheduled: 1, completed: 4 },
+    recentStudents: [marina, caio],
+    pendingInvites: [inviteOne, inviteTwo],
+    ...overrides,
+  };
+}
+
+const emptyOverview = makeOverview({
+  students: {
+    total: 0,
+    active: 0,
+    inactive: 0,
+    withCurrentAssignment: 0,
+    withoutCurrentAssignment: 0,
+  },
+  invites: { pending: 0, used: 0, expired: 0, revoked: 0 },
+  exercises: { activeTotal: 0, activeSystem: 0, activeCustom: 0, archivedCustom: 0 },
+  workoutTemplates: { total: 0, draft: 0, published: 0, archived: 0 },
+  trainingPlans: { total: 0, draft: 0, published: 0, archived: 0 },
+  workoutAssignments: { active: 0, scheduled: 0, completed: 0 },
+  recentStudents: [],
+  pendingInvites: [],
+});
+
 const fetchMock = vi.fn<typeof fetch>();
 const clients: QueryClient[] = [];
 
-function studentPage(items: (typeof marina)[], totalCount = items.length) {
-  return Response.json({ items, totalCount, page: 1, pageSize: 20 });
-}
-
-function exercisePage(totalCount = 12) {
-  return Response.json({ items: [agachamento], totalCount, page: 1, pageSize: 20 });
+function isOverviewRequest(input: RequestInfo | URL) {
+  return new URL(String(input), "http://localhost").pathname.endsWith(
+    "/v1/personal/overview",
+  );
 }
 
 function isExerciseRequest(input: RequestInfo | URL) {
   return new URL(String(input), "http://localhost").pathname.endsWith("/v1/exercises");
 }
 
-function isTrainingRequest(input: RequestInfo | URL) {
-  const { pathname } = new URL(String(input), "http://localhost");
-  return (
-    pathname.endsWith("/v1/workout-templates") || pathname.endsWith("/v1/training-plans")
-  );
+function overviewResponse(overview = makeOverview()) {
+  return Response.json(overview);
 }
 
-function emptyTrainingPage() {
-  return Response.json({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+function exercisePage(
+  items: (typeof agachamento)[] = [agachamento],
+  totalCount = items.length,
+) {
+  return Response.json({ items, totalCount, page: 1, pageSize: 20 });
 }
 
-function unavailable() {
+function unavailable(status = 503, code = "OVERVIEW_UNAVAILABLE") {
   return Response.json(
     {
       type: "about:blank",
       title: "Serviço indisponível",
-      status: 503,
+      status,
       detail: "Tente novamente.",
-      code: "ROSTER_UNAVAILABLE",
+      code,
     },
-    { status: 503 },
+    { status },
   );
 }
 
 function responseFor(input: RequestInfo | URL) {
-  const url = new URL(String(input), "http://localhost");
+  if (isOverviewRequest(input)) return overviewResponse();
   if (isExerciseRequest(input)) return exercisePage();
-  if (isTrainingRequest(input)) return emptyTrainingPage();
-  const status = url.searchParams.get("status");
-  if (status === "ACTIVE") return studentPage([marina], 4);
-  if (status === "INACTIVE") return studentPage([caio], 2);
-  return studentPage([marina, caio], 6);
+  throw new Error(`Unexpected request: ${String(input)}`);
 }
 
-function renderDashboard() {
+function renderDashboard(options: { strict?: boolean } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
   clients.push(client);
-  return render(
+  const tree = (
     <QueryClientProvider client={client}>
       <HomeOverviewClient />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  return {
+    client,
+    ...render(options.strict ? <StrictMode>{tree}</StrictMode> : tree),
+  };
+}
+
+function metricValues() {
+  return screen.getAllByRole("definition").map((definition) => definition.textContent);
+}
+
+function requestUrls() {
+  return fetchMock.mock.calls.map(([input]) => String(input));
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function studentFor(index: number) {
+  return {
+    id: `11111111-1111-4111-8111-${String(100000000000 + index)}`,
+    name: `Aluno ${index + 1}`,
+    email: `aluno${index + 1}@example.test`,
+    status: index % 2 === 0 ? ("ACTIVE" as const) : ("INACTIVE" as const),
+    linkedAt: "2026-09-23T11:30:00Z",
+  };
+}
+
+function inviteFor(index: number) {
+  return {
+    id: `22222222-2222-4222-8222-${String(200000000000 + index)}`,
+    email: `convite${index + 1}@example.test`,
+    createdAt: "2026-09-21T12:00:00Z",
+    expiresAt: "2026-09-28T12:00:00Z",
+  };
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
   fetchMock.mockReset();
+  replace.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -101,11 +210,12 @@ afterEach(() => {
   clients.splice(0).forEach((client) => {
     client.clear();
   });
+  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
 
 describe("HomeOverviewClient", () => {
-  it("renders server totals and recent students from the Nodus contracts", async () => {
+  it("renders overview metrics, recent students, pending invites and actions from the real contract", async () => {
     fetchMock.mockImplementation(async (input) => responseFor(input));
     renderDashboard();
 
@@ -120,14 +230,58 @@ describe("HomeOverviewClient", () => {
       "href",
       `/alunos/${caio.id}`,
     );
+    expect(metricValues()).toEqual(["6", "4", "2", "12", "2", "3", "2", "3"]);
     expect(
-      screen.getAllByRole("definition").map((definition) => definition.textContent),
-    ).toEqual(["6", "4", "2", "12"]);
+      screen.getByText("Convites pendentes", { selector: "dt" }),
+    ).toBeInTheDocument();
+    for (const label of [
+      "Sua carteira",
+      "Alunos ativos",
+      "Alunos inativos",
+      "Biblioteca de exercícios",
+      "Modelos de treino",
+      "Planos semanais",
+      "Atribuições ativas",
+    ]) {
+      expect(screen.getByText(label, { selector: "dt" })).toBeInTheDocument();
+    }
     expect(
       screen.getByRole("img", { name: "4 alunos ativos de 6, 67% da carteira" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "2 alunos inativos de 6, 33% da carteira" }),
+    ).toBeInTheDocument();
+
+    const linkedDates = screen.getAllByText(/Vinculado em/);
+    expect(linkedDates).toHaveLength(2);
+    for (const linkedAt of linkedDates) {
+      expect(linkedAt.tagName).toBe("TIME");
+      expect(linkedAt).toHaveClass("text-ink-secondary");
+    }
+    expect(linkedDates[0]).toHaveAttribute("dateTime", marina.linkedAt);
+    expect(screen.getByRole("list", { name: "Alunos recentes" })).toBeInTheDocument();
+    expect(screen.getByText("com vínculo ativo")).toHaveClass("text-ink-secondary");
+
+    expect(
+      screen.getByRole("heading", { name: "Convites pendentes" }),
+    ).toBeInTheDocument();
+    const inviteLink = screen.getByRole("link", { name: /convite1@example\.test/ });
+    expect(inviteLink).toHaveAttribute("href", "/alunos");
+    const expiresAt = within(inviteLink).getByText(/Expira em/);
+    expect(expiresAt.tagName).toBe("TIME");
+    expect(expiresAt).toHaveAttribute("dateTime", inviteOne.expiresAt);
+    expect(expiresAt).toHaveClass("text-ink-secondary");
+    expect(screen.getByRole("link", { name: /convite2@example\.test/ })).toHaveAttribute(
+      "href",
+      "/alunos",
+    );
+
     expect(screen.getByText("Agachamento", { exact: true })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Gerenciar alunos" })).toHaveAttribute(
+      "href",
+      "/alunos",
+    );
+    expect(screen.getByRole("link", { name: "Ver convites" })).toHaveAttribute(
       "href",
       "/alunos",
     );
@@ -139,92 +293,569 @@ describe("HomeOverviewClient", () => {
       "href",
       "/exercicios/novo",
     );
-    for (const linkedAt of screen.getAllByText(/Vinculado em/)) {
-      expect(linkedAt).toHaveClass("text-ink-secondary");
-    }
-    expect(screen.getByText("com vínculo ativo")).toHaveClass("text-ink-secondary");
+
+    const urls = requestUrls();
+    expect(urls).toContain(
+      "/api/backend/v1/personal/overview?recentStudentsLimit=5&pendingInvitesLimit=5",
+    );
+    expect(urls.filter((url) => url.includes("/v1/personal/overview"))).toHaveLength(1);
+    expect(urls.some((url) => url.includes("/v1/exercises"))).toBe(true);
     expect(
-      new Set(
-        fetchMock.mock.calls
-          .filter(([input]) =>
-            new URL(String(input), "http://localhost").pathname.endsWith("/v1/students"),
-          )
-          .map(([input]) =>
-            new URL(String(input), "http://localhost").searchParams.get("status"),
-          ),
+      urls.some((url) =>
+        /\/v1\/(students|workout-templates|training-plans)(\?|$)/.test(url),
       ),
-    ).toEqual(new Set([null, "ACTIVE", "INACTIVE"]));
+    ).toBe(false);
+    expect(screen.queryByRole("heading", { name: "Primeiros passos" })).toBeNull();
     expect(
       screen.queryByText(/aderência|receita do mês|pagamentos em atraso/i),
     ).toBeNull();
   });
 
-  it("explains an empty roster without inventing metrics", async () => {
-    fetchMock.mockImplementation(async (input) =>
-      isExerciseRequest(input) ? exercisePage() : studentPage([], 0),
-    );
+  it("explains empty roster and pending invites without inventing metrics", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return overviewResponse(emptyOverview);
+      if (isExerciseRequest(input)) return exercisePage([], 0);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
     renderDashboard();
 
     expect(await screen.findByText("Sua base ainda está vazia.")).toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { name: "Primeiros passos" }),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("link", { name: "Cadastrar ou convidar seu primeiro aluno" }),
     ).toHaveAttribute("href", "/alunos");
+    expect(screen.getByText("Nenhum convite pendente.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Convidar aluno" })).toHaveAttribute(
+      "href",
+      "/alunos",
+    );
     expect(
-      screen.getAllByRole("definition").map((definition) => definition.textContent),
-    ).toEqual(["0", "0", "0", "12"]);
+      await screen.findByRole("heading", { name: "Primeiros passos" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("0 de 3 concluídos")).toBeInTheDocument();
+    expect(metricValues()).toEqual(["0", "0", "0", "0", "0", "0", "0", "0"]);
+    expect(
+      screen.getByRole("link", { name: "Cadastrar primeiro exercício" }),
+    ).toHaveAttribute("href", "/exercicios/novo");
   });
 
-  it("keeps the student overview available when only the catalog fails", async () => {
-    let catalogUnavailable = true;
-    fetchMock.mockImplementation(async (input) =>
-      isExerciseRequest(input)
-        ? catalogUnavailable
-          ? unavailable()
-          : exercisePage(18)
-        : isTrainingRequest(input)
-          ? emptyTrainingPage()
-          : responseFor(input),
+  it("feeds OnboardingSteps progress from overview counts without extra training requests", async () => {
+    const partial = makeOverview({
+      students: {
+        total: 3,
+        active: 3,
+        inactive: 0,
+        withCurrentAssignment: 0,
+        withoutCurrentAssignment: 3,
+      },
+      exercises: { activeTotal: 0, activeSystem: 0, activeCustom: 0, archivedCustom: 0 },
+      workoutTemplates: { total: 1, draft: 1, published: 0, archived: 0 },
+      trainingPlans: { total: 0, draft: 0, published: 0, archived: 0 },
+      recentStudents: [marina],
+      pendingInvites: [],
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return overviewResponse(partial);
+      if (isExerciseRequest(input)) return exercisePage([], 0);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    expect(await screen.findByText("2 de 3 concluídos")).toBeInTheDocument();
+    expect(screen.getAllByText("Concluído")).toHaveLength(2);
+    expect(
+      screen.getByRole("link", { name: /Monte seu catálogo de exercícios/ }),
+    ).toHaveAttribute("href", "/exercicios/novo");
+    expect(
+      screen.queryByRole("link", { name: /Cadastre seu primeiro aluno/ }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: /Crie seu primeiro treino ou modelo/ }),
+    ).toBeNull();
+    const urls = requestUrls();
+    expect(
+      urls.some((url) => /\/v1\/(workout-templates|training-plans)(\?|$)/.test(url)),
+    ).toBe(false);
+  });
+
+  it("shows a loading state while the overview is unresolved", () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    renderDashboard();
+
+    expect(screen.getByRole("status", { name: "Carregando Início" })).toBeInTheDocument();
+    expect(screen.queryByText("Atualizando…")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sua base em foco" })).toBeNull();
+  });
+
+  it("keeps data visible and announces Atualizando during a refresh", async () => {
+    let calls = 0;
+    const pending = deferred<Response>();
+    const updated = makeOverview({
+      students: {
+        total: 8,
+        active: 6,
+        inactive: 2,
+        withCurrentAssignment: 4,
+        withoutCurrentAssignment: 2,
+      },
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        calls += 1;
+        return calls === 1 ? overviewResponse() : pending.promise;
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard();
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(metricValues()[0]).toBe("6");
+
+    let refetch!: Promise<unknown>;
+    act(() => {
+      refetch = client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Atualizando…");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("heading", { name: "Sua base em foco" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Carregando Início" })).toBeNull();
+    expect(metricValues()[0]).toBe("6");
+
+    pending.resolve(overviewResponse(updated));
+    await act(async () => {
+      await refetch;
+    });
+    await waitFor(() => expect(metricValues()[0]).toBe("8"));
+    expect(screen.queryByText("Atualizando…")).toBeNull();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+  });
+
+  it("keeps last data and shows inline retry when a refresh fails", async () => {
+    let calls = 0;
+    let refreshFails = true;
+    const updated = makeOverview({
+      students: {
+        total: 8,
+        active: 6,
+        inactive: 2,
+        withCurrentAssignment: 4,
+        withoutCurrentAssignment: 2,
+      },
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        calls += 1;
+        if (calls === 1) return overviewResponse();
+        return refreshFails ? unavailable() : overviewResponse(updated);
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard();
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Não foi possível atualizar.");
+    expect(
+      within(alert).getByRole("button", { name: "Tentar novamente" }),
+    ).toBeInTheDocument();
+    expect(alert).not.toHaveTextContent("Não foi possível carregar o início");
+    expect(screen.getByRole("heading", { name: "Sua base em foco" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(metricValues()[0]).toBe("6");
+    expect(screen.queryByRole("status", { name: "Carregando Início" })).toBeNull();
+
+    refreshFails = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(metricValues()[0]).toBe("8"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+  });
+
+  it("redirects to access when a refresh fails with 401 without looping", async () => {
+    let refreshFails = false;
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        if (!refreshFails) return overviewResponse();
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Sessão expirada",
+            status: 401,
+            detail: "Entre novamente.",
+            code: "SESSION_EXPIRED",
+          },
+          { status: 401 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard({ strict: true });
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+
+    refreshFails = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/acesso?perfil=personal", {
+        scroll: false,
+      }),
     );
+    expect(screen.getByText("Sessão encerrada. Voltando ao acesso.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Não foi possível carregar o início" }),
+    ).toBeNull();
+    expect(screen.queryByText("Não foi possível atualizar.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(replace).toHaveBeenCalledOnce();
+  });
+
+  it("keeps inline retry for a non-401 refresh failure", async () => {
+    let calls = 0;
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        calls += 1;
+        if (calls === 1) return overviewResponse();
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Acesso negado",
+            status: 403,
+            detail: "Sem permissão.",
+            code: "PERSONAL_ROLE_REQUIRED",
+          },
+          { status: 403 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard();
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Não foi possível atualizar.");
+    expect(
+      within(alert).getByRole("button", { name: "Tentar novamente" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("preserves the initial 401 session-expired redirect", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Sessão expirada",
+            status: 401,
+            detail: "Entre novamente.",
+            code: "SESSION_EXPIRED",
+          },
+          { status: 401 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard({ strict: true });
+
+    expect(
+      await screen.findByText("Sessão encerrada. Voltando ao acesso."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/acesso?perfil=personal", {
+        scroll: false,
+      }),
+    );
+    expect(replace).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole("heading", { name: "Não foi possível carregar o início" }),
+    ).toBeNull();
+  });
+
+  it("preserves the initial 403 access-denied state without retry or redirect", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Acesso negado",
+            status: 403,
+            detail: "Sem permissão.",
+            code: "PERSONAL_ROLE_REQUIRED",
+          },
+          { status: 403 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { name: "Acesso indisponível" }),
+    ).toBeInTheDocument();
+    expect(within(alert).queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("shows onboarding remediation when a refresh fails with 409 ONBOARDING_REQUIRED and keeps data", async () => {
+    let refreshFails = false;
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        if (!refreshFails) return overviewResponse();
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Onboarding obrigatório",
+            status: 409,
+            detail: "Complete o perfil personal.",
+            code: "ONBOARDING_REQUIRED",
+          },
+          { status: 409 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard();
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+
+    refreshFails = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { name: "Complete seu perfil profissional" }),
+    ).toBeInTheDocument();
+    expect(within(alert).getByRole("link", { name: "Completar perfil" })).toHaveAttribute(
+      "href",
+      "/onboarding",
+    );
+    expect(within(alert).queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    expect(alert).not.toHaveTextContent("Não foi possível atualizar.");
+    expect(screen.getByRole("heading", { name: "Sua base em foco" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    1, 5,
+  ])("renders %i recent students and pending invites with labelled lists", async (count) => {
+    const overview = makeOverview({
+      students: {
+        total: count,
+        active: count,
+        inactive: 0,
+        withCurrentAssignment: 0,
+        withoutCurrentAssignment: count,
+      },
+      invites: { pending: count, used: 0, expired: 0, revoked: 0 },
+      recentStudents: Array.from({ length: count }, (_, index) => studentFor(index)),
+      pendingInvites: Array.from({ length: count }, (_, index) => inviteFor(index)),
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return overviewResponse(overview);
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const studentsList = await screen.findByRole("list", { name: "Alunos recentes" });
+    expect(within(studentsList).getAllByRole("listitem")).toHaveLength(count);
+    const studentLinks = within(studentsList).getAllByRole("link");
+    expect(studentLinks).toHaveLength(count);
+    for (const link of studentLinks) {
+      expect(link).toHaveClass(
+        "min-w-0",
+        "focus-visible:outline-2",
+        "focus-visible:outline-focus-ring",
+      );
+      expect(within(link).getByText(/Vinculado em/).tagName).toBe("TIME");
+    }
+
+    const invitesList = screen.getByRole("list", { name: "Convites pendentes" });
+    expect(within(invitesList).getAllByRole("listitem")).toHaveLength(count);
+    const inviteLinks = within(invitesList).getAllByRole("link");
+    expect(inviteLinks).toHaveLength(count);
+    for (const link of inviteLinks) {
+      expect(link).toHaveClass(
+        "min-w-0",
+        "focus-visible:outline-2",
+        "focus-visible:outline-focus-ring",
+      );
+      expect(link).toHaveAttribute("href", "/alunos");
+      expect(within(link).getByText(/Expira em/).tagName).toBe("TIME");
+    }
+  });
+
+  it("contains long student and invite content while preserving accessible names", async () => {
+    const longStudent = {
+      ...studentFor(0),
+      name: "Maria Fernanda de Albuquerque Santos",
+      email: "maria.fernanda.de.albuquerque.santos+personal@example-long-domain.test",
+    };
+    const longInvite = {
+      ...inviteFor(0),
+      email: "convite.para.aluno.com.nome.muito.longo@example-long-domain.test",
+    };
+    const overview = makeOverview({
+      students: {
+        total: 1,
+        active: 1,
+        inactive: 0,
+        withCurrentAssignment: 0,
+        withoutCurrentAssignment: 1,
+      },
+      invites: { pending: 1, used: 0, expired: 0, revoked: 0 },
+      recentStudents: [longStudent],
+      pendingInvites: [longInvite],
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return overviewResponse(overview);
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const studentName = await screen.findByText(longStudent.name);
+    expect(studentName).toHaveClass("truncate");
+    expect(studentName.parentElement).toHaveClass("min-w-0", "flex-1");
+    const studentEmail = screen.getByText(longStudent.email);
+    expect(studentEmail).toHaveClass("truncate");
+    const studentLink = studentName.closest("a") as HTMLAnchorElement;
+    expect(studentLink).not.toBeNull();
+    expect(studentLink).toHaveAttribute("href", `/alunos/${longStudent.id}`);
+    expect(studentLink).toHaveClass(
+      "min-w-0",
+      "focus-visible:outline-2",
+      "focus-visible:outline-focus-ring",
+    );
+    expect(studentLink).toHaveAccessibleName(new RegExp(escapeRegExp(longStudent.name)));
+    expect(studentLink).toHaveAccessibleName(new RegExp(escapeRegExp(longStudent.email)));
+
+    const inviteEmail = screen.getByText(longInvite.email);
+    expect(inviteEmail).toHaveClass("break-words");
+    expect(inviteEmail.parentElement).toHaveClass("min-w-0", "flex-1");
+    const inviteLink = inviteEmail.closest("a") as HTMLAnchorElement;
+    expect(inviteLink).not.toBeNull();
+    expect(inviteLink).toHaveAttribute("href", "/alunos");
+    expect(inviteLink).toHaveClass(
+      "min-w-0",
+      "focus-visible:outline-2",
+      "focus-visible:outline-focus-ring",
+    );
+    expect(inviteLink).toHaveAccessibleName(new RegExp(escapeRegExp(longInvite.email)));
+    const expires = within(inviteLink).getByText(/Expira em/);
+    expect(expires.tagName).toBe("TIME");
+    expect(expires).toHaveAttribute("dateTime", longInvite.expiresAt);
+  });
+
+  it("shows a recoverable overview error and refetches on retry", async () => {
+    let overviewUnavailable = true;
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        return overviewUnavailable ? unavailable() : overviewResponse();
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { name: "Não foi possível carregar o início" }),
+    ).toBeInTheDocument();
+    expect(within(alert).getByText(/OVERVIEW_UNAVAILABLE/)).toBeInTheDocument();
+    const retry = within(alert).getByRole("button", { name: "Tentar novamente" });
+    expect(screen.queryByRole("heading", { name: "Sua base em foco" })).toBeNull();
+
+    overviewUnavailable = false;
+    fireEvent.click(retry);
+
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      requestUrls().filter((url) => url.includes("/v1/personal/overview")),
+    ).toHaveLength(2);
+  });
+
+  it("shows onboarding remediation when the overview requires onboarding", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Onboarding obrigatório",
+            status: 409,
+            detail: "Complete o perfil personal.",
+            code: "ONBOARDING_REQUIRED",
+          },
+          { status: 409 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { name: "Complete seu perfil profissional" }),
+    ).toBeInTheDocument();
+    expect(within(alert).getByRole("link", { name: "Completar perfil" })).toHaveAttribute(
+      "href",
+      "/onboarding",
+    );
+    expect(within(alert).queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+  });
+
+  it("keeps catalog examples recoverable without overriding overview metrics", async () => {
+    let catalogUnavailable = true;
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return overviewResponse();
+      if (isExerciseRequest(input)) {
+        return catalogUnavailable
+          ? unavailable(503, "CATALOG_UNAVAILABLE")
+          : exercisePage([agachamento], 99);
+      }
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
     renderDashboard();
 
     expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
     expect(
       screen.getByText("Não foi possível consultar o catálogo."),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("definition")[0].textContent).toBe("6");
+    expect(metricValues()[3]).toBe("12");
 
     catalogUnavailable = false;
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    expect(await screen.findByText("Exercícios ativos no catálogo")).toBeInTheDocument();
-    expect(
-      screen.getAllByRole("definition").map((definition) => definition.textContent),
-    ).toEqual(["6", "4", "2", "18"]);
-  });
 
-  it("shows a recoverable roster error rather than stale or demo data", async () => {
-    let rosterUnavailable = true;
-    fetchMock.mockImplementation(async (input) =>
-      isExerciseRequest(input) || isTrainingRequest(input) || !rosterUnavailable
-        ? responseFor(input)
-        : unavailable(),
-    );
-    renderDashboard();
-
-    const alert = await screen.findByRole("alert");
-    expect(
-      within(alert).getByText("Não foi possível carregar os alunos"),
-    ).toBeInTheDocument();
-    rosterUnavailable = false;
-    fireEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
-    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
-  });
-
-  it("shows a loading state while the roster is unresolved", () => {
-    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
-    renderDashboard();
-    expect(screen.getByRole("status", { name: "Carregando Início" })).toBeInTheDocument();
+    expect(await screen.findByText("Agachamento", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText("Não foi possível consultar o catálogo.")).toBeNull();
+    expect(metricValues()[3]).toBe("12");
   });
 });

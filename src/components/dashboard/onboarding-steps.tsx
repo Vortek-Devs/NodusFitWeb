@@ -6,15 +6,9 @@ import {
   IconCircleCheck,
   IconUserPlus,
 } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  trainingPlanListOptions,
-  workoutTemplateListOptions,
-} from "@/features/training/training-api";
-import { DEFAULT_TRAINING_FILTER } from "@/features/training/training-query-keys";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 export const ONBOARDING_DISMISSED_STORAGE_KEY = "nodusfit:onboarding-steps-dismissed";
@@ -22,6 +16,7 @@ export const ONBOARDING_DISMISSED_STORAGE_KEY = "nodusfit:onboarding-steps-dismi
 interface OnboardingStepsProps {
   studentCount: number;
   exerciseCount: number | undefined;
+  trainingCount: number;
 }
 
 type StepId = "students" | "exercises" | "training";
@@ -56,7 +51,11 @@ const STEPS: {
   },
 ];
 
-export function OnboardingSteps({ studentCount, exerciseCount }: OnboardingStepsProps) {
+export function OnboardingSteps({
+  studentCount,
+  exerciseCount,
+  trainingCount,
+}: OnboardingStepsProps) {
   const [dismissed, setDismissed] = useState<boolean | null>(null);
 
   useMountEffect(() => {
@@ -83,6 +82,7 @@ export function OnboardingSteps({ studentCount, exerciseCount }: OnboardingSteps
         setDismissed(true);
       }}
       studentCount={studentCount}
+      trainingCount={trainingCount}
     />
   );
 }
@@ -91,22 +91,17 @@ function OnboardingChecklist({
   exerciseCount,
   onDismiss,
   studentCount,
+  trainingCount,
 }: {
   exerciseCount: number | undefined;
   onDismiss: () => void;
   studentCount: number;
+  trainingCount: number;
 }) {
-  const templates = useQuery(workoutTemplateListOptions(DEFAULT_TRAINING_FILTER));
-  const plans = useQuery(trainingPlanListOptions(DEFAULT_TRAINING_FILTER));
-
   const studentDone = studentCount > 0;
   const exerciseDone = (exerciseCount ?? 0) > 0;
-  const trainingDone =
-    (templates.data?.totalCount ?? 0) > 0 || (plans.data?.totalCount ?? 0) > 0;
-  const trainingPending = templates.isPending || plans.isPending;
+  const trainingDone = trainingCount > 0;
 
-  // Enquanto o passo de treinos não resolve, evita exibir o card já completo.
-  if (trainingPending && studentDone && exerciseDone) return null;
   if (studentDone && exerciseDone && trainingDone) return null;
 
   const doneById: Record<StepId, boolean> = {

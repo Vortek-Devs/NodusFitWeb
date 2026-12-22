@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { personalOverviewQueryKeys } from "@/features/personal-overview/personal-overview-query-keys";
 import { TrainingContentEditorClient } from "./training-content-editor-client";
 
 const mockReplace = vi.hoisted(() => vi.fn());
@@ -60,15 +61,18 @@ function renderEditor(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <TrainingContentEditorClient
-        initialStudentId={initialStudentId}
-        kind={kind}
-        resourceId={resourceId}
-      />
-    </QueryClientProvider>,
-  );
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <TrainingContentEditorClient
+          initialStudentId={initialStudentId}
+          kind={kind}
+          resourceId={resourceId}
+        />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 describe("versioned training editor", () => {
@@ -304,7 +308,10 @@ describe("versioned training editor", () => {
       throw new Error(`Unexpected request: ${path}`);
     });
 
-    renderEditor("modelo", fetcher);
+    const { queryClient } = renderEditor("modelo", fetcher);
+    const invalidate = vi
+      .spyOn(queryClient, "invalidateQueries")
+      .mockResolvedValue(undefined);
     fireEvent.change(await screen.findByLabelText("Nome do treino"), {
       target: { value: "Força A" },
     });
@@ -356,6 +363,7 @@ describe("versioned training editor", () => {
       prescription: { sets: 3, repsMin: 8, repsMax: 12, restSeconds: 90 },
     });
     expect(mockReplace).toHaveBeenCalledWith(`/treinos/${ids.template}?tipo=modelo`);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: personalOverviewQueryKeys.all });
   });
 
   it("creates a weekly plan using only published workout versions", async () => {
@@ -393,7 +401,10 @@ describe("versioned training editor", () => {
       throw new Error(`Unexpected request: ${path}`);
     });
 
-    renderEditor("plano", fetcher);
+    const { queryClient } = renderEditor("plano", fetcher);
+    const invalidate = vi
+      .spyOn(queryClient, "invalidateQueries")
+      .mockResolvedValue(undefined);
     fireEvent.change(await screen.findByLabelText("Nome do plano"), {
       target: { value: "Hipertrofia" },
     });
@@ -427,6 +438,7 @@ describe("versioned training editor", () => {
     ]);
     expect(payload).not.toHaveProperty("studentId");
     expect(mockReplace).toHaveBeenCalledWith(`/treinos/${ids.plan}?tipo=plano`);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: personalOverviewQueryKeys.all });
   });
 
   it("opens the saved plan when publishing fails instead of leaving a duplicateable new form", async () => {
@@ -470,6 +482,54 @@ describe("versioned training editor", () => {
           String(path) === "/api/backend/v1/training-plans" && init?.method === "POST",
       ),
     ).toHaveLength(1);
+  });
+
+  it("publishes a plan and invalidates the personal overview", async () => {
+    const createdPlan = createdPlanFixture();
+    const publishedPlan = {
+      ...createdPlan,
+      status: "PUBLISHED",
+      version: 2,
+      currentPublishedVersionId: ids.templateVersion,
+    };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (path.includes("/workout-templates?")) {
+        return Response.json({
+          items: [templateItem],
+          page: 1,
+          pageSize: 20,
+          totalCount: 1,
+        });
+      }
+      if (path === "/api/backend/v1/training-plans" && init?.method === "POST") {
+        return Response.json(createdPlan, { status: 201 });
+      }
+      if (
+        path.endsWith(`/training-plans/${ids.plan}/publish`) &&
+        init?.method === "POST"
+      ) {
+        return Response.json(publishedPlan);
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+
+    const { queryClient } = renderEditor("plano", fetcher);
+    const invalidate = vi
+      .spyOn(queryClient, "invalidateQueries")
+      .mockResolvedValue(undefined);
+    fireEvent.change(await screen.findByLabelText("Nome do plano"), {
+      target: { value: "Hipertrofia" },
+    });
+    fireEvent.change(await screen.findByLabelText("Treino de segunda-feira"), {
+      target: { value: ids.templateVersion },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(`/treinos/${ids.plan}?tipo=plano`),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: personalOverviewQueryKeys.all });
   });
 
   it("keeps the exact historical template version visible in an existing plan", async () => {
@@ -576,12 +636,16 @@ describe("versioned training editor", () => {
     );
 
     expect(await screen.findByLabelText("Aluno")).toHaveValue(student.id);
+    const invalidate = vi
+      .spyOn(queryClient, "invalidateQueries")
+      .mockResolvedValue(undefined);
     fireEvent.change(screen.getByLabelText("Início"), {
       target: { value: "2026-10-01" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Atribuir plano" }));
 
     await screen.findByText("Plano atribuído a Ana Souza · agendado.");
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: personalOverviewQueryKeys.all });
     const [, request] =
       fetcher.mock.calls.find(
         ([path, init]) =>
