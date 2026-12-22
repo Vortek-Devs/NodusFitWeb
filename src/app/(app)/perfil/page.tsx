@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PersonalProfileEditClient } from "@/components/profile/personal-profile-edit-client";
 import { Button } from "@/components/ui/button";
 import { requirePersonalAccess } from "@/lib/auth/personal-access";
 
@@ -38,6 +39,7 @@ export default async function ProfilePage() {
             <h2
               className="truncate text-xl font-bold text-ink-primary"
               id="profile-card-title"
+              title={identity.name}
             >
               {identity.name}
             </h2>
@@ -54,9 +56,26 @@ export default async function ProfilePage() {
             <dd className="mt-1 font-semibold text-ink-primary">Ativo</dd>
           </div>
         </dl>
-        <p className="mt-6 text-sm text-ink-secondary">
-          Este perfil é somente leitura por enquanto.
+      </section>
+      <section
+        aria-labelledby="profile-edit-title"
+        className="max-w-2xl rounded-xl border border-border bg-surface p-5 sm:p-6"
+      >
+        <h2
+          className="font-display text-2xl tracking-normal text-ink-primary"
+          id="profile-edit-title"
+        >
+          Dados profissionais
+        </h2>
+        <p className="mt-1 text-sm leading-6 text-ink-secondary">
+          CPF, CREF, telefone e especialidade usados no seu perfil de personal.
         </p>
+        <div className="mt-5">
+          <PersonalProfileEditClient
+            expectedProfileId={identity.personalProfileId}
+            expectedUserId={identity.userId}
+          />
+        </div>
       </section>
       <Button asChild variant="outline">
         <Link href="/inicio">Voltar para o início</Link>
