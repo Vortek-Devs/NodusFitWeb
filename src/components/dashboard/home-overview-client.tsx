@@ -12,7 +12,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useRef } from "react";
 import { OnboardingSteps } from "@/components/dashboard/onboarding-steps";
 import { StudentStatusBadge } from "@/components/students/student-status-badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,14 @@ export function HomeOverviewClient() {
   }
 
   if (!overview) return <DashboardLoading />;
+
+  if (
+    overviewQuery.isError &&
+    overviewQuery.error instanceof NodusApiError &&
+    overviewQuery.error.status === 401
+  ) {
+    return <SessionExpired />;
+  }
 
   const {
     students,
@@ -689,7 +697,10 @@ function DashboardError({ error, retry }: { error: Error; retry: () => void }) {
 
 function SessionExpired() {
   const router = useRouter();
+  const redirectedRef = useRef(false);
   useMountEffect(() => {
+    if (redirectedRef.current) return;
+    redirectedRef.current = true;
     router.replace("/acesso?perfil=personal", { scroll: false });
   });
   return <p role="status">Sessão encerrada. Voltando ao acesso.</p>;

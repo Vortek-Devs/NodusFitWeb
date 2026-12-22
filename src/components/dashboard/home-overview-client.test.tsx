@@ -9,9 +9,15 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PersonalOverviewResponse } from "@/lib/contracts/personal-overview";
 import { HomeOverviewClient } from "./home-overview-client";
+
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace }),
+}));
 
 const marina = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -135,18 +141,19 @@ function responseFor(input: RequestInfo | URL) {
   throw new Error(`Unexpected request: ${String(input)}`);
 }
 
-function renderDashboard() {
+function renderDashboard(options: { strict?: boolean } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
   clients.push(client);
+  const tree = (
+    <QueryClientProvider client={client}>
+      <HomeOverviewClient />
+    </QueryClientProvider>
+  );
   return {
     client,
-    ...render(
-      <QueryClientProvider client={client}>
-        <HomeOverviewClient />
-      </QueryClientProvider>,
-    ),
+    ...render(options.strict ? <StrictMode>{tree}</StrictMode> : tree),
   };
 }
 
@@ -194,6 +201,7 @@ function escapeRegExp(value: string) {
 beforeEach(() => {
   window.localStorage.clear();
   fetchMock.mockReset();
+  replace.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -468,6 +476,147 @@ describe("HomeOverviewClient", () => {
     await waitFor(() => expect(metricValues()[0]).toBe("8"));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+  });
+
+  it("redirects to access when a refresh fails with 401 without looping", async () => {
+    let refreshFails = false;
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        if (!refreshFails) return overviewResponse();
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Sessão expirada",
+            status: 401,
+            detail: "Entre novamente.",
+            code: "SESSION_EXPIRED",
+          },
+          { status: 401 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard({ strict: true });
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+
+    refreshFails = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/acesso?perfil=personal", {
+        scroll: false,
+      }),
+    );
+    expect(screen.getByText("Sessão encerrada. Voltando ao acesso.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Não foi possível carregar o início" }),
+    ).toBeNull();
+    expect(screen.queryByText("Não foi possível atualizar.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(replace).toHaveBeenCalledOnce();
+  });
+
+  it("keeps inline retry for a non-401 refresh failure", async () => {
+    let calls = 0;
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        calls += 1;
+        if (calls === 1) return overviewResponse();
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Acesso negado",
+            status: 403,
+            detail: "Sem permissão.",
+            code: "PERSONAL_ROLE_REQUIRED",
+          },
+          { status: 403 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard();
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Não foi possível atualizar.");
+    expect(
+      within(alert).getByRole("button", { name: "Tentar novamente" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("preserves the initial 401 session-expired redirect", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Sessão expirada",
+            status: 401,
+            detail: "Entre novamente.",
+            code: "SESSION_EXPIRED",
+          },
+          { status: 401 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard({ strict: true });
+
+    expect(
+      await screen.findByText("Sessão encerrada. Voltando ao acesso."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/acesso?perfil=personal", {
+        scroll: false,
+      }),
+    );
+    expect(replace).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole("heading", { name: "Não foi possível carregar o início" }),
+    ).toBeNull();
+  });
+
+  it("preserves the initial 403 access-denied state without retry or redirect", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Acesso negado",
+            status: 403,
+            detail: "Sem permissão.",
+            code: "PERSONAL_ROLE_REQUIRED",
+          },
+          { status: 403 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { name: "Acesso indisponível" }),
+    ).toBeInTheDocument();
+    expect(within(alert).queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it.each([
