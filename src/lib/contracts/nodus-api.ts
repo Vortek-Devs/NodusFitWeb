@@ -35,10 +35,12 @@ export interface AuthenticatedNodusUser {
   isBanned: boolean;
   personalProfileId: string | null;
   studentProfileId: string | null;
-  /** Contrato proposto VOR-178 (opcional até a API expor). */
-  image?: string | null;
-  /** Capacidade VOR-178: presente somente quando a API suporta foto de perfil. */
-  avatarSource?: AvatarSource;
+  /**
+   * Contrato proposto VOR-178 (opcional até a API expor). Campos opcionais
+   * chegam não confiáveis do provedor; a sanitização acontece na borda de uso.
+   */
+  image?: unknown;
+  avatarSource?: unknown;
 }
 
 export interface MeResponse {
@@ -88,8 +90,6 @@ export function isMeResponse(value: unknown): value is MeResponse {
     typeof user.isBanned === "boolean" &&
     (user.personalProfileId === null || isUuid(user.personalProfileId)) &&
     (user.studentProfileId === null || isUuid(user.studentProfileId)) &&
-    (user.image === undefined || user.image === null || isAvatarImageUrl(user.image)) &&
-    (user.avatarSource === undefined || isAvatarSource(user.avatarSource)) &&
     typeof onboarding.required === "boolean" &&
     Array.isArray(onboarding.missingFields) &&
     onboarding.missingFields.every((field) => typeof field === "string") &&

@@ -2,6 +2,7 @@ import { isAvatarImageUrl } from "@/lib/contracts/nodus-api";
 import { isRecord, isTimestamp } from "@/lib/contracts/students";
 
 export const AVATAR_ENDPOINT = "/api/backend/v1/me/avatar";
+export const AVATAR_REQUEST_TIMEOUT_MS = 30_000;
 export const AVATAR_NETWORK_ERROR =
   "Não foi possível conectar ao serviço. Verifique sua conexão e tente novamente.";
 export const AVATAR_INVALID_RESPONSE_ERROR =
@@ -47,22 +48,27 @@ export function isAvatarDeleteResponse(value: unknown): value is AvatarDeleteRes
   );
 }
 
-function readProblemDetail(payload: unknown): string | null {
-  if (!isRecord(payload)) return null;
-  return typeof payload.detail === "string" && payload.detail.trim()
-    ? payload.detail.trim()
-    : null;
+/**
+ * Sinal de timeout de 30s para upload/remoção. Ambientes sem
+ * AbortSignal.timeout seguem sem sinal (fallback seguro).
+ */
+function avatarRequestSignal(): AbortSignal | undefined {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.timeout(AVATAR_REQUEST_TIMEOUT_MS);
+  }
+  return undefined;
 }
 
-export function mapAvatarFailure(status: number, payload: unknown): AvatarFailure {
-  const detail = readProblemDetail(payload);
+/**
+ * Mensagens pt-BR fixas por status: o `detail` do servidor nunca é exibido na
+ * UI (evita vazar detalhes internos/PII).
+ */
+export function mapAvatarFailure(status: number): AvatarFailure {
   if (status === 400) {
     return {
       ok: false,
       status,
-      message:
-        detail ??
-        "Não foi possível processar a solicitação da foto. Revise o arquivo e tente novamente.",
+      message: "Não foi possível enviar a foto. Verifique o arquivo e tente novamente.",
     };
   }
   if (status === 401) {
@@ -83,9 +89,7 @@ export function mapAvatarFailure(status: number, payload: unknown): AvatarFailur
     return {
       ok: false,
       status,
-      message:
-        detail ??
-        "A foto foi alterada em outra sessão. Recarregue a página e tente novamente.",
+      message: "Conclua seu perfil antes de alterar a foto.",
     };
   }
   if (status === 413) {
@@ -135,12 +139,13 @@ export async function uploadMyAvatar(
       headers: { accept: "application/json" },
       credentials: "include",
       body: formData,
+      signal: avatarRequestSignal(),
     });
   } catch {
     return { ok: false, status: null, message: AVATAR_NETWORK_ERROR };
   }
+  if (!response.ok) return mapAvatarFailure(response.status);
   const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) return mapAvatarFailure(response.status, payload);
   if (!isAvatarUploadResponse(payload)) {
     return {
       ok: false,
@@ -158,12 +163,13 @@ export async function deleteMyAvatar(): Promise<AvatarResult<AvatarDeleteRespons
       method: "DELETE",
       headers: { accept: "application/json" },
       credentials: "include",
+      signal: avatarRequestSignal(),
     });
   } catch {
     return { ok: false, status: null, message: AVATAR_NETWORK_ERROR };
   }
+  if (!response.ok) return mapAvatarFailure(response.status);
   const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) return mapAvatarFailure(response.status, payload);
   if (!isAvatarDeleteResponse(payload)) {
     return {
       ok: false,

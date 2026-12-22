@@ -10,7 +10,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const SESSION_REDIRECT = "/acesso?perfil=personal";
-const AVATAR_HINT = "JPG, PNG ou WebP até 2 MB.";
+const AVATAR_HINT = "JPG, PNG ou WebP até 25 MB. A foto é otimizada automaticamente.";
 const FALLBACK_INITIALS = "NF";
 
 type PhotoPhase = "idle" | "preparing" | "uploading" | "removing";

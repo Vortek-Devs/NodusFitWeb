@@ -71,17 +71,26 @@ describe("isMeResponse — contrato proposto VOR-178 (foto de perfil)", () => {
   });
 
   it.each([
-    ["enum desconhecido", { avatarSource: "FACEBOOK" }],
-    ["tipo errado", { avatarSource: 1 }],
-    ["http sem TLS", { image: "http://cdn.example.test/avatar.webp" }],
-    ["url relativa", { image: "/avatar.webp" }],
-    ["javascript", { image: "javascript:alert(1)" }],
-    ["string vazia", { image: "" }],
-    ["número", { image: 123 }],
-    ["url com credenciais", { image: "https://user:pass@cdn.example.test/a.webp" }],
-  ])("rejects invalid optional photo fields (%s)", (_label, overrides) => {
+    ["avatarSource desconhecido", { avatarSource: "FACEBOOK" }],
+    ["avatarSource numérico", { avatarSource: 1 }],
+    ["image http sem TLS", { image: "http://cdn.example.test/avatar.webp" }],
+    ["image relativa", { image: "/avatar.webp" }],
+    ["image javascript", { image: "javascript:alert(1)" }],
+    ["image vazia", { image: "" }],
+    ["image numérica", { image: 123 }],
+    ["image com credenciais", { image: "https://user:pass@cdn.example.test/a.webp" }],
+  ])("keeps /api/me valid even when the optional photo field is invalid (%s)", (_label, overrides) => {
     const base = canonical();
-    expect(isMeResponse({ ...base, user: { ...base.user, ...overrides } })).toBe(false);
+    expect(isMeResponse({ ...base, user: { ...base.user, ...overrides } })).toBe(true);
+  });
+
+  it("still rejects core /api/me contract violations", () => {
+    const base = canonical();
+    expect(isMeResponse({ ...base, user: { ...base.user, userId: "" } })).toBe(false);
+    expect(isMeResponse({ ...base, user: { ...base.user, role: "OUTRO" } })).toBe(false);
+    expect(
+      isMeResponse({ ...base, onboarding: { required: "não", missingFields: [] } }),
+    ).toBe(false);
   });
 
   it("validates image url and avatarSource helpers strictly", () => {

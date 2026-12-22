@@ -74,8 +74,9 @@ function smallBlob(type: string, bytes = 2048): Blob {
 
 interface CanvasRecord {
   context: {
-    clearRect: ReturnType<typeof vi.fn>;
     drawImage: ReturnType<typeof vi.fn>;
+    fillRect: ReturnType<typeof vi.fn>;
+    fillStyle: string;
     imageSmoothingEnabled: boolean;
     imageSmoothingQuality: string;
   };
@@ -91,8 +92,9 @@ function mockCanvas(
   ) => Blob | null,
 ): CanvasRecord {
   const context = {
-    clearRect: vi.fn(),
     drawImage: vi.fn(),
+    fillRect: vi.fn(),
+    fillStyle: "",
     imageSmoothingEnabled: false,
     imageSmoothingQuality: "low",
   };
@@ -187,6 +189,11 @@ describe("optimizeAvatarImage", () => {
     expect(createImageBitmapMock).toHaveBeenCalledExactlyOnceWith(file, {
       imageOrientation: "from-image",
     });
+    expect(context.fillStyle).toBe("#ffffff");
+    expect(context.fillRect).toHaveBeenCalledExactlyOnceWith(0, 0, 512, 512);
+    expect(context.fillRect.mock.invocationCallOrder[0]).toBeLessThan(
+      context.drawImage.mock.invocationCallOrder[0],
+    );
     expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(
       bitmap,
       100,

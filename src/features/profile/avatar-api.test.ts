@@ -4,6 +4,7 @@ import {
   AVATAR_ENDPOINT,
   AVATAR_INVALID_RESPONSE_ERROR,
   AVATAR_NETWORK_ERROR,
+  AVATAR_REQUEST_TIMEOUT_MS,
   deleteMyAvatar,
   isAvatarDeleteResponse,
   isAvatarUploadResponse,
@@ -11,6 +12,7 @@ import {
   uploadMyAvatar,
 } from "./avatar-api";
 
+const OriginalAbortSignal = AbortSignal;
 const updatedAt = "2026-12-22T01:00:00Z";
 const imageUrl = "https://cdn.example.test/avatar.webp";
 
@@ -80,6 +82,52 @@ describe("avatar-api", () => {
     expect(init?.method).toBe("DELETE");
     expect(init?.credentials).toBe("include");
     expect(init?.body).toBeUndefined();
+  });
+
+  it("attaches a 30s timeout signal to upload and delete requests", async () => {
+    const signals = [new AbortController().signal, new AbortController().signal];
+    let index = 0;
+    const timeout = vi.fn((_ms: number) => signals[index++]);
+    class MockAbortSignal extends OriginalAbortSignal {}
+    Object.defineProperty(MockAbortSignal, "timeout", {
+      configurable: true,
+      value: timeout,
+    });
+    vi.stubGlobal("AbortSignal", MockAbortSignal);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ image: imageUrl, avatarSource: "CUSTOM", updatedAt }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ image: null, avatarSource: "NONE", updatedAt }),
+    );
+
+    await uploadMyAvatar(formFile());
+    await deleteMyAvatar();
+
+    expect(AVATAR_REQUEST_TIMEOUT_MS).toBe(30_000);
+    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([30_000, 30_000]);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(signals[0]);
+    expect(fetchMock.mock.calls[1][1]?.signal).toBe(signals[1]);
+  });
+
+  it("falls back safely when AbortSignal.timeout is unavailable", async () => {
+    class NoTimeoutAbortSignal extends OriginalAbortSignal {}
+    Object.defineProperty(NoTimeoutAbortSignal, "timeout", {
+      configurable: true,
+      value: undefined,
+    });
+    vi.stubGlobal("AbortSignal", NoTimeoutAbortSignal);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ image: imageUrl, avatarSource: "CUSTOM", updatedAt }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ image: null, avatarSource: "NONE", updatedAt }),
+    );
+
+    await expect(uploadMyAvatar(formFile())).resolves.toMatchObject({ ok: true });
+    await expect(deleteMyAvatar()).resolves.toMatchObject({ ok: true });
+    expect(fetchMock.mock.calls[0][1]?.signal).toBeUndefined();
+    expect(fetchMock.mock.calls[1][1]?.signal).toBeUndefined();
   });
 
   it("validates the strict 200 response contracts", () => {
@@ -153,46 +201,48 @@ describe("avatar-api", () => {
   });
 
   it.each([
-    [400, { detail: "Arquivo inválido enviado." }, "Arquivo inválido enviado."],
-    [
-      400,
-      {},
-      "Não foi possível processar a solicitação da foto. Revise o arquivo e tente novamente.",
-    ],
-    [401, {}, "Sua sessão expirou. Entre novamente para alterar a foto."],
-    [403, {}, "Você não tem permissão para alterar a foto deste perfil."],
-    [
-      409,
-      { detail: "Outra alteração de foto aconteceu antes." },
-      "Outra alteração de foto aconteceu antes.",
-    ],
-    [
-      409,
-      {},
-      "A foto foi alterada em outra sessão. Recarregue a página e tente novamente.",
-    ],
-    [413, {}, "A imagem ultrapassa o limite de 2 MB. Escolha uma foto menor."],
-    [415, {}, "Formato de imagem não suportado. Envie um arquivo JPG, PNG ou WebP."],
-    [422, {}, "Não foi possível processar a imagem. Envie outra foto JPG, PNG ou WebP."],
-    [
-      500,
-      { detail: "stack trace secret" },
-      "Não foi possível atualizar a foto agora. Tente novamente em instantes.",
-    ],
-    [
-      503,
-      { detail: "detalhe interno" },
-      "Não foi possível atualizar a foto agora. Tente novamente em instantes.",
-    ],
-    [418, {}, "Não foi possível atualizar a foto. Tente novamente."],
-  ])("maps ProblemDetails %s to a clear pt-BR message (%j)", async (status, body, message) => {
-    const failure = mapAvatarFailure(status, body);
-    expect(failure).toEqual({ ok: false, status, message });
-    expect(failure.message).not.toContain("stack trace secret");
-    expect(failure.message).not.toContain("detalhe interno");
+    [400, "Não foi possível enviar a foto. Verifique o arquivo e tente novamente."],
+    [401, "Sua sessão expirou. Entre novamente para alterar a foto."],
+    [403, "Você não tem permissão para alterar a foto deste perfil."],
+    [409, "Conclua seu perfil antes de alterar a foto."],
+    [413, "A imagem ultrapassa o limite de 2 MB. Escolha uma foto menor."],
+    [415, "Formato de imagem não suportado. Envie um arquivo JPG, PNG ou WebP."],
+    [422, "Não foi possível processar a imagem. Envie outra foto JPG, PNG ou WebP."],
+    [500, "Não foi possível atualizar a foto agora. Tente novamente em instantes."],
+    [503, "Não foi possível atualizar a foto agora. Tente novamente em instantes."],
+    [418, "Não foi possível atualizar a foto. Tente novamente."],
+  ] as [
+    number,
+    string,
+  ][])("maps problem status %s to a fixed pt-BR message", (status, message) => {
+    expect(mapAvatarFailure(status)).toEqual({ ok: false, status, message });
   });
 
-  it("returns the mapped error for non-ok upload and delete responses", async () => {
+  it("never echoes backend detail or PII in non-ok upload and delete responses", async () => {
+    fetchMock.mockResolvedValueOnce(
+      problem(400, { detail: "PII do usuário: 123.456.789-00" }),
+    );
+    const upload = await uploadMyAvatar(formFile());
+    expect(upload).toEqual({
+      ok: false,
+      status: 400,
+      message: "Não foi possível enviar a foto. Verifique o arquivo e tente novamente.",
+    });
+    if (!upload.ok) expect(upload.message).not.toMatch(/PII|123\.456/);
+
+    fetchMock.mockResolvedValueOnce(
+      problem(409, { detail: "stack trace secret de outra sessão" }),
+    );
+    const removal = await deleteMyAvatar();
+    expect(removal).toEqual({
+      ok: false,
+      status: 409,
+      message: "Conclua seu perfil antes de alterar a foto.",
+    });
+    if (!removal.ok) expect(removal.message).not.toMatch(/stack trace|secret/i);
+  });
+
+  it("returns the fixed mapped error for non-ok upload and delete responses", async () => {
     fetchMock.mockResolvedValueOnce(problem(413, {}));
     expect(await uploadMyAvatar(formFile())).toEqual({
       ok: false,
@@ -223,5 +273,25 @@ describe("avatar-api", () => {
     expect(AVATAR_NETWORK_ERROR).toBe(
       "Não foi possível conectar ao serviço. Verifique sua conexão e tente novamente.",
     );
+  });
+
+  it.each([
+    "TimeoutError",
+    "AbortError",
+  ])("maps a %s rejection (30s timeout/abort) to the network message", async (name) => {
+    const error = new Error("timeout secret");
+    error.name = name;
+    fetchMock.mockRejectedValueOnce(error);
+    expect(await uploadMyAvatar(formFile())).toEqual({
+      ok: false,
+      status: null,
+      message: AVATAR_NETWORK_ERROR,
+    });
+    fetchMock.mockRejectedValueOnce(error);
+    expect(await deleteMyAvatar()).toEqual({
+      ok: false,
+      status: null,
+      message: AVATAR_NETWORK_ERROR,
+    });
   });
 });

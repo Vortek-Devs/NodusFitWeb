@@ -31,7 +31,11 @@ import {
   PersonalProfileLoadError,
   savePersonalProfile,
 } from "@/features/profile/profile-api";
-import type { AvatarSource } from "@/lib/contracts/nodus-api";
+import {
+  type AvatarSource,
+  isAvatarImageUrl,
+  isAvatarSource,
+} from "@/lib/contracts/nodus-api";
 import { cn } from "@/lib/utils";
 
 const useSafeLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -132,6 +136,23 @@ interface ProfilePhotoState {
   avatarSource: AvatarSource;
 }
 
+/**
+ * Sanitiza a borda de consumo do contrato proposto VOR-178: só habilita a
+ * foto quando avatarSource é um valor conhecido e image é null/ausente ou URL
+ * https válida. Campo opcional inesperado não pode derrubar o /me inteiro.
+ */
+function readProfilePhotoState(user: {
+  image?: unknown;
+  avatarSource?: unknown;
+}): ProfilePhotoState | null {
+  if (!isAvatarSource(user.avatarSource)) return null;
+  if (user.image === undefined || user.image === null) {
+    return { image: null, avatarSource: user.avatarSource };
+  }
+  if (!isAvatarImageUrl(user.image)) return null;
+  return { image: user.image, avatarSource: user.avatarSource };
+}
+
 export function PersonalProfileEditClient({
   expectedUserId,
   expectedProfileId,
@@ -223,11 +244,7 @@ export function PersonalProfileEditClient({
         }
         hasLoadedRef.current = true;
         setAccountName(me.user.name);
-        setPhoto(
-          typeof me.user.avatarSource === "string"
-            ? { image: me.user.image ?? null, avatarSource: me.user.avatarSource }
-            : null,
-        );
+        setPhoto(readProfilePhotoState(me.user));
         const nextValues = profileToFormValues(profile);
         setValues(nextValues);
         setBaseline(nextValues);

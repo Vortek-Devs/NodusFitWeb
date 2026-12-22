@@ -190,7 +190,9 @@ export async function optimizeAvatarImage(file: File): Promise<OptimizedAvatarIm
       canvas.height = step.size;
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
-      context.clearRect(0, 0, step.size, step.size);
+      // Fundo branco evita que PNG/WebP transparente vire preto no fallback JPEG.
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, step.size, step.size);
       context.drawImage(
         decoded.source,
         crop.sx,

@@ -95,7 +95,9 @@ describe("PersonalProfilePhoto", () => {
     expect(input).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
     expect(input).toHaveAttribute("aria-describedby", "avatar-hint");
     expect(input).toBeEnabled();
-    const hint = screen.getByText("JPG, PNG ou WebP até 2 MB.");
+    const hint = screen.getByText(
+      "JPG, PNG ou WebP até 25 MB. A foto é otimizada automaticamente.",
+    );
     expect(hint).toHaveAttribute("id", "avatar-hint");
     const label = input.closest("label");
     expect(label).not.toBeNull();
@@ -330,15 +332,18 @@ describe("PersonalProfilePhoto", () => {
       () =>
         Promise.resolve(
           Response.json(
-            { status: 409, detail: "Foto alterada em outra aba." },
+            { status: 409, detail: "detalhe interno secreto" },
             { status: 409 },
           ),
         ),
-      "Foto alterada em outra aba.",
+      "Conclua seu perfil antes de alterar a foto.",
     ],
     [
       "500",
-      () => Promise.resolve(Response.json({ status: 500 }, { status: 500 })),
+      () =>
+        Promise.resolve(
+          Response.json({ status: 500, detail: "stack trace secret" }, { status: 500 }),
+        ),
       "Não foi possível atualizar a foto agora. Tente novamente em instantes.",
     ],
     [
@@ -359,6 +364,8 @@ describe("PersonalProfilePhoto", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent("detalhe interno secreto");
+    expect(alert).not.toHaveTextContent("stack trace secret");
     expect(onImageChange).not.toHaveBeenCalled();
     expect(screen.queryByText("Foto de perfil atualizada.")).toBeNull();
     expect(screen.getByLabelText("Alterar foto")).toBeEnabled();

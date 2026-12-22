@@ -985,6 +985,51 @@ describe("PersonalProfileEditClient", () => {
   });
 
   it.each([
+    [
+      "avatarSource desconhecido",
+      { avatarSource: "NOVO", image: "https://cdn.example.test/avatar.webp" },
+    ],
+    ["avatarSource numérico", { avatarSource: 1, image: null }],
+    [
+      "image http com avatarSource válido",
+      { avatarSource: "GOOGLE", image: "http://cdn.example.test/avatar.webp" },
+    ],
+    [
+      "image relativa com avatarSource válido",
+      { avatarSource: "CUSTOM", image: "/avatar.webp" },
+    ],
+    [
+      "image javascript com avatarSource válido",
+      { avatarSource: "CUSTOM", image: "javascript:alert(1)" },
+    ],
+    ["image vazia com avatarSource válido", { avatarSource: "CUSTOM", image: "" }],
+    ["image numérica com avatarSource válido", { avatarSource: "CUSTOM", image: 42 }],
+    ["image https sem avatarSource", { image: "https://cdn.example.test/avatar.webp" }],
+    ["image inválida sem avatarSource", { image: "http://cdn.example.test/avatar.webp" }],
+  ] as [
+    string,
+    Record<string, unknown>,
+  ][])("loads the editor without the photo section when optional /me photo fields are invalid (%s)", async (_label, userOverrides) => {
+    const me = meResponse({ user: userOverrides });
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) === meEndpoint) return Response.json(me);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderEditor();
+    await waitForLoaded();
+
+    expect(screen.queryByRole("region", { name: "Foto de perfil" })).toBeNull();
+    expect(screen.queryByLabelText("Alterar foto")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remover foto" })).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === avatarEndpoint)).toBe(
+      false,
+    );
+    expect(optimizeAvatarImageMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["GOOGLE", "https://lh3.googleusercontent.com/a/avatar.jpg"],
     ["CUSTOM", "https://cdn.example.test/avatar.webp"],
     ["NONE", null],
