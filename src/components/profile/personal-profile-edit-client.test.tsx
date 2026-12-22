@@ -478,7 +478,7 @@ describe("PersonalProfileEditClient", () => {
     expect(button).not.toHaveAttribute("aria-busy");
   });
 
-  it("disables the save button while pending and ignores duplicate submits", async () => {
+  it("disables every control while pending, ignores concurrent edits and duplicate submits, then applies the saved profile", async () => {
     let resolveSave: (response: Response) => void = () => {};
     mockProfileApi(
       () =>
@@ -489,24 +489,83 @@ describe("PersonalProfileEditClient", () => {
     renderEditor();
     await waitForLoaded();
 
+    fireEvent.change(screen.getByLabelText("CREF"), {
+      target: { value: "54321-G/SP" },
+    });
     submitForm();
     await waitFor(() => expect(putCalls()).toHaveLength(1));
     const pendingButton = screen.getByRole("button", { name: "Salvando..." });
     expect(pendingButton).toBeDisabled();
     expect(pendingButton).toHaveAttribute("aria-busy", "true");
 
+    const cpf = screen.getByLabelText("CPF");
+    const cref = screen.getByLabelText("CREF");
+    const telefone = screen.getByLabelText("Telefone");
+    const especialidade = screen.getByLabelText("Especialidade");
+    for (const control of [cpf, cref, telefone, especialidade]) {
+      expect(control).toBeDisabled();
+    }
+    expect(screen.getByRole("button", { name: "Atualizar dados" })).toBeDisabled();
+
+    fireEvent.change(cref, { target: { value: "12345-G/SP" } });
+    fireEvent.change(telefone, { target: { value: "(11) 98888-7777" } });
+    fireEvent.change(especialidade, { target: { value: "Performance" } });
+    expect(cref).toHaveValue("54321-G/SP");
+    expect(telefone).toHaveValue("(11) 99999-9999");
+    expect(especialidade).toHaveValue("Hipertrofia");
+
     const form = pendingButton.closest("form");
     expect(form).not.toBeNull();
     if (form) fireEvent.submit(form);
     expect(putCalls()).toHaveLength(1);
+    const body = JSON.parse(String(putCalls()[0][1]?.body));
+    expect(body.cref).toBe("54321-G/SP");
 
-    await act(async () => resolveSave(savedProfile()));
+    await act(async () => resolveSave(savedProfile({ cref: "54321-G/SP" })));
     const button = await screen.findByRole("button", { name: "Salvar perfil" });
     expect(button).toBeEnabled();
     expect(button).not.toHaveAttribute("aria-busy");
     expect(screen.getByRole("status")).toHaveTextContent(
       "Perfil atualizado com sucesso.",
     );
+    expect(screen.getByLabelText("CREF")).toHaveValue("54321-G/SP");
+    expect(screen.getByLabelText("CREF")).toBeEnabled();
+    expect(screen.getByLabelText("CPF")).toBeEnabled();
+    expect(screen.getByLabelText("Telefone")).toBeEnabled();
+    expect(screen.getByLabelText("Especialidade")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Atualizar dados" })).toBeEnabled();
+  });
+
+  it("refuses a saved profile that belongs to another profile id instead of showing success", async () => {
+    mockProfileApi(() =>
+      savedProfile({
+        id: otherProfileId,
+        cpf: "11144477735",
+        cref: "54321-G/SP",
+        telefone: "+5521988887777",
+        especialidade: "Performance",
+      }),
+    );
+    renderEditor();
+    await waitForLoaded();
+
+    fireEvent.change(screen.getByLabelText("CREF"), {
+      target: { value: "54321-G/SP" },
+    });
+    submitForm();
+
+    expect(
+      await screen.findByText(
+        "Não foi possível confirmar o perfil desta conta. Recarregue a página.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText("Perfil atualizado com sucesso.")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByLabelText("CPF")).toBeNull();
+    expect(screen.queryByDisplayValue("111.444.777-35")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Salvar perfil" })).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("maps 400 ProblemDetails field errors to inputs, preserves typed values and focuses the first invalid field", async () => {
@@ -611,6 +670,8 @@ describe("PersonalProfileEditClient", () => {
 
     const alert = await screen.findByRole("alert");
     await waitFor(() => expect(alert).toHaveTextContent(message));
+    expect(alert).toHaveFocus();
+    expect(alert).toHaveAttribute("tabindex", "-1");
     expect(alert).not.toHaveTextContent("stack trace secret");
     expect(screen.getByLabelText("CPF")).toHaveValue("529.982.247-25");
     expect(screen.getByLabelText("CREF")).toHaveValue("54321-G/SP");
@@ -636,6 +697,7 @@ describe("PersonalProfileEditClient", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Não foi possível salvar o perfil. Tente novamente.");
+    expect(alert).toHaveFocus();
     expect(alert).not.toHaveTextContent("network secret");
     expect(screen.getByLabelText("CPF")).toHaveValue("529.982.247-25");
     expect(screen.getByLabelText("CREF")).toHaveValue("54321-G/SP");
@@ -752,6 +814,46 @@ describe("PersonalProfileEditClient", () => {
     expect(screen.getByLabelText("Telefone")).toHaveValue("(11) 99999-9999");
     expect(gets).toBe(3);
     expect(putCalls()).toHaveLength(0);
+  });
+
+  it("disables the refresh-error retry with an accessible explanation once the user starts editing", async () => {
+    let gets = 0;
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) !== meEndpoint) {
+        throw new Error(`Unexpected request: ${String(input)}`);
+      }
+      gets += 1;
+      if (gets === 1) return Response.json(meResponse());
+      return new Response(null, { status: 503 });
+    });
+    renderEditor();
+    await waitForLoaded();
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar dados" }));
+    const alert = await screen.findByRole("alert");
+    const retry = within(alert).getByRole("button", { name: "Tentar novamente" });
+    expect(retry).toBeEnabled();
+    expect(retry).not.toHaveAttribute("aria-describedby");
+
+    fireEvent.change(screen.getByLabelText("CREF"), {
+      target: { value: "54321-G/SP" },
+    });
+    expect(retry).toBeDisabled();
+    expect(retry).toHaveAttribute("aria-describedby", "refresh-hint");
+    expect(retry).toHaveAttribute(
+      "title",
+      "Salve ou descarte suas alterações para atualizar os dados.",
+    );
+    expect(
+      screen.getByText("Salve ou descarte suas alterações para atualizar os dados."),
+    ).toHaveAttribute("id", "refresh-hint");
+    expect(screen.getByLabelText("CREF")).toHaveValue("54321-G/SP");
+
+    fireEvent.click(retry);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(gets).toBe(2);
   });
 
   it.each([

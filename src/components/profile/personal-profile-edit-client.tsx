@@ -162,7 +162,10 @@ export function PersonalProfileEditClient({
   const selectRef = useRef<HTMLSelectElement | null>(null);
   const pendingCarets = useRef<Partial<Record<PersonalProfileField, number>>>({});
   const summaryRef = useRef<HTMLDivElement>(null);
+  const generalErrorRef = useRef<HTMLParagraphElement>(null);
   const focusSummaryRef = useRef(false);
+  const focusGeneralErrorRef = useRef(false);
+  const pendingFocusFieldRef = useRef<EditableProfileField | null>(null);
   const hasLoadedRef = useRef(false);
   const redirectedToRef = useRef<string | null>(null);
 
@@ -288,9 +291,23 @@ export function PersonalProfileEditClient({
   });
 
   useSafeLayoutEffect(() => {
-    if (!focusSummaryRef.current) return;
-    focusSummaryRef.current = false;
-    summaryRef.current?.focus();
+    if (focusSummaryRef.current) {
+      focusSummaryRef.current = false;
+      summaryRef.current?.focus();
+    }
+    if (focusGeneralErrorRef.current) {
+      focusGeneralErrorRef.current = false;
+      generalErrorRef.current?.focus();
+    }
+    const pendingFocusField = pendingFocusFieldRef.current;
+    if (pendingFocusField) {
+      pendingFocusFieldRef.current = null;
+      if (pendingFocusField === "especialidade") {
+        selectRef.current?.focus();
+      } else {
+        inputRefs.current[pendingFocusField]?.focus();
+      }
+    }
   });
 
   function focusField(field: EditableProfileField) {
@@ -319,6 +336,7 @@ export function PersonalProfileEditClient({
     field: PersonalProfileField,
     event: ChangeEvent<HTMLInputElement>,
   ) {
+    if (pending || refreshing) return;
     const input = event.currentTarget;
     // A máscara reescreve o valor a cada onChange, inclusive durante composição
     // IME; estes campos aceitam apenas ASCII, como no onboarding.
@@ -332,6 +350,7 @@ export function PersonalProfileEditClient({
   }
 
   function handleSpecialtyChange(value: string) {
+    if (pending || refreshing) return;
     setValues((current) => ({ ...current, especialidade: value }));
     clearServerError("especialidade");
     clearFeedback();
@@ -364,8 +383,21 @@ export function PersonalProfileEditClient({
         const firstInvalid = SUMMARY_FIELD_ORDER.find(
           (field) => result.fieldErrors[field] !== undefined,
         );
-        if (firstInvalid) focusField(firstInvalid);
-        else if (result.message) focusSummaryRef.current = true;
+        if (firstInvalid) pendingFocusFieldRef.current = firstInvalid;
+        else if (result.message) focusGeneralErrorRef.current = true;
+        return;
+      }
+      if (result.profile.id !== expectedProfileId) {
+        hasLoadedRef.current = false;
+        setReady(false);
+        setRefreshing(false);
+        setRefreshError(null);
+        setTouched({});
+        setSubmitted(false);
+        setServerErrors({});
+        setGeneralError(null);
+        setNotice(null);
+        setLoadError(ACCOUNT_MISMATCH_MESSAGE);
         return;
       }
       const nextValues = profileToFormValues(result.profile);
@@ -455,9 +487,11 @@ export function PersonalProfileEditClient({
         >
           <p>{refreshError}</p>
           <button
+            aria-describedby={dirty ? "refresh-hint" : undefined}
             className="inline-flex min-h-11 items-center justify-center rounded-lg border border-danger/40 bg-surface px-3 text-sm font-bold text-danger-text transition-colors hover:border-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
             disabled={pending || refreshing || dirty}
             onClick={requestRefresh}
+            title={dirty ? REFRESH_DIRTY_HINT : undefined}
             type="button"
           >
             Tentar novamente
@@ -531,7 +565,7 @@ export function PersonalProfileEditClient({
                     fieldClassName,
                     field === "telefone" && "min-w-0 flex-1 rounded-l-none",
                   )}
-                  disabled={refreshing}
+                  disabled={pending || refreshing}
                   id={field}
                   inputMode={config.inputMode}
                   name={field}
@@ -572,7 +606,7 @@ export function PersonalProfileEditClient({
             }
             aria-invalid={serverErrors.especialidade ? "true" : undefined}
             className={fieldClassName}
-            disabled={refreshing}
+            disabled={pending || refreshing}
             id="especialidade"
             name="especialidade"
             onChange={(event) => handleSpecialtyChange(event.currentTarget.value)}
@@ -609,8 +643,10 @@ export function PersonalProfileEditClient({
 
         {generalError ? (
           <p
-            className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text"
+            className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            ref={generalErrorRef}
             role="alert"
+            tabIndex={-1}
           >
             {generalError}
           </p>
