@@ -3,10 +3,22 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ProfilePage from "./page";
 
-const { requirePersonalAccess } = vi.hoisted(() => ({
+const { requirePersonalAccess, editClient } = vi.hoisted(() => ({
   requirePersonalAccess: vi.fn(),
+  editClient: vi.fn(),
 }));
 vi.mock("@/lib/auth/personal-access", () => ({ requirePersonalAccess }));
+vi.mock("@/components/profile/personal-profile-edit-client", () => ({
+  PersonalProfileEditClient: (props: {
+    expectedUserId: string;
+    expectedProfileId: string;
+  }) => {
+    editClient(props);
+    return (
+      <p data-testid="personal-profile-edit-client">Editor de dados profissionais</p>
+    );
+  },
+}));
 
 const identity = {
   userId: "canonical-user",
@@ -17,7 +29,7 @@ const identity = {
 };
 
 describe("ProfilePage", () => {
-  it("shows the authenticated identity and read-only profile status", async () => {
+  it("shows the authenticated identity and mounts the editable professional profile", async () => {
     requirePersonalAccess.mockResolvedValue(identity);
     render(await ProfilePage());
 
@@ -27,8 +39,16 @@ describe("ProfilePage", () => {
     expect(screen.getByText("Personal")).toBeInTheDocument();
     expect(screen.getByText("Ativo")).toBeInTheDocument();
     expect(
-      screen.getByText("Este perfil é somente leitura por enquanto."),
+      screen.queryByText("Este perfil é somente leitura por enquanto."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Dados profissionais" }),
     ).toBeInTheDocument();
+    expect(screen.getByTestId("personal-profile-edit-client")).toBeInTheDocument();
+    expect(editClient).toHaveBeenCalledExactlyOnceWith({
+      expectedUserId: identity.userId,
+      expectedProfileId: identity.personalProfileId,
+    });
     expect(screen.getByRole("link", { name: "Voltar para o início" })).toHaveAttribute(
       "href",
       "/inicio",
