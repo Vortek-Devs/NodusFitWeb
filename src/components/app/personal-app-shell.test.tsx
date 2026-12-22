@@ -30,13 +30,13 @@ const identity = {
 describe("PersonalAppShell", () => {
   afterEach(cleanup);
   beforeEach(() => {
-    pathname.mockReturnValue("/alunos");
+    pathname.mockReturnValue("/personal/students");
     replace.mockReset();
     signOut.mockReset().mockResolvedValue({ error: null });
   });
 
   it("shows the Sulco FitApp wordmark in the header", () => {
-    pathname.mockReturnValue("/dashboard");
+    pathname.mockReturnValue("/personal/dashboard");
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
 
     const banner = screen.getByRole("banner");
@@ -48,7 +48,7 @@ describe("PersonalAppShell", () => {
   });
 
   it("renders the approved Sulco FitApp logo in the fixed header and a scrollable menu region", () => {
-    pathname.mockReturnValue("/dashboard");
+    pathname.mockReturnValue("/personal/dashboard");
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
 
     const aside = screen.getByRole("complementary", {
@@ -65,7 +65,7 @@ describe("PersonalAppShell", () => {
     expect(aside).not.toHaveClass("overflow-y-auto");
     expect(aside).not.toHaveClass("personal-sidebar-scroll");
     const brandLink = within(aside).getByRole("link", { name: "Sulco FitApp" });
-    expect(brandLink).toHaveAttribute("href", "/inicio");
+    expect(brandLink).toHaveAttribute("href", "/personal");
     const logo = brandLink.querySelector('img[src="/brand/sulco-fitapp-logo.png"]');
     expect(logo).not.toBeNull();
     expect(logo).toHaveAttribute("alt", "");
@@ -108,7 +108,7 @@ describe("PersonalAppShell", () => {
   });
 
   it("keeps clear menu hover, active, keyboard focus states and non-colliding planned badges", () => {
-    pathname.mockReturnValue("/alunos");
+    pathname.mockReturnValue("/personal/students");
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
 
     const aside = screen.getByRole("complementary", {
@@ -173,7 +173,7 @@ describe("PersonalAppShell", () => {
   });
 
   it("preserves mobile navigation, sticky header and safe-area spacing", () => {
-    pathname.mockReturnValue("/alunos");
+    pathname.mockReturnValue("/personal/students");
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
 
     const aside = screen.getByRole("complementary", {
@@ -223,8 +223,8 @@ describe("PersonalAppShell", () => {
   });
 
   it.each([
-    "/alunos",
-    "/alunos/real-student",
+    "/personal/students",
+    "/personal/students/real-student",
   ])("marks only the real students destination active at %s", (path) => {
     pathname.mockReturnValue(path);
     render(
@@ -242,9 +242,9 @@ describe("PersonalAppShell", () => {
       expect(within(nav).getByRole("link", { name: "Início" })).not.toHaveAttribute(
         "aria-current",
       );
-      expect(studentsLink).toHaveAttribute("href", "/alunos");
+      expect(studentsLink).toHaveAttribute("href", "/personal/students");
       expect(studentsLink).toHaveAttribute("aria-current", "page");
-      expect(exercisesLink).toHaveAttribute("href", "/exercicios");
+      expect(exercisesLink).toHaveAttribute("href", "/personal/exercises");
       expect(exercisesLink).not.toHaveAttribute("aria-current");
       expect(dashboardLink).not.toHaveAttribute("aria-current");
       expect(within(nav).getAllByRole("link")).toHaveLength(5);
@@ -262,9 +262,9 @@ describe("PersonalAppShell", () => {
   });
 
   it.each([
-    "/exercicios",
-    "/exercicios/novo",
-    "/exercicios/8b4ce7b0-4f28-4fa4-a3d2-a08d03dd80a5",
+    "/personal/exercises",
+    "/personal/exercises/new",
+    "/personal/exercises/8b4ce7b0-4f28-4fa4-a3d2-a08d03dd80a5",
   ])("marks only the exercises destination active at %s", (path) => {
     pathname.mockReturnValue(path);
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
@@ -285,9 +285,9 @@ describe("PersonalAppShell", () => {
 
   it("does not mark an unrelated prefix active", () => {
     for (const path of [
-      "/alunos-arquivados",
-      "/exercicios-legados",
-      "/treinos-legados",
+      "/personal/students-arquivados",
+      "/personal/exercises-legados",
+      "/personal/workouts-legados",
     ]) {
       pathname.mockReturnValue(path);
       const { unmount } = render(
@@ -306,7 +306,7 @@ describe("PersonalAppShell", () => {
   });
 
   it("renders the richer grouped sidebar and honest analytics topbar", () => {
-    pathname.mockReturnValue("/dashboard");
+    pathname.mockReturnValue("/personal/dashboard");
     render(
       <PersonalAppShell
         identity={identity}
@@ -318,7 +318,7 @@ describe("PersonalAppShell", () => {
 
     for (const nav of screen.getAllByRole("navigation")) {
       const dashboardLink = within(nav).getByRole("link", { name: "Dashboard" });
-      expect(dashboardLink).toHaveAttribute("href", "/dashboard");
+      expect(dashboardLink).toHaveAttribute("href", "/personal/dashboard");
       expect(dashboardLink).toHaveAttribute("aria-current", "page");
       expect(within(nav).getByRole("link", { name: "Início" })).not.toHaveAttribute(
         "aria-current",
@@ -355,7 +355,7 @@ describe("PersonalAppShell", () => {
   });
 
   it("distinguishes operational Home from analytics Dashboard", () => {
-    pathname.mockReturnValue("/inicio");
+    pathname.mockReturnValue("/personal");
     render(
       <PersonalAppShell identity={identity}>
         <h1>Sua base em foco</h1>
@@ -366,7 +366,7 @@ describe("PersonalAppShell", () => {
     expect(within(banner).getByText("Início")).toBeInTheDocument();
     expect(
       within(banner).getByRole("link", { name: "Gerenciar alunos" }),
-    ).toHaveAttribute("href", "/alunos");
+    ).toHaveAttribute("href", "/personal/students");
     for (const nav of screen.getAllByRole("navigation")) {
       expect(within(nav).getByRole("link", { name: "Início" })).toHaveAttribute(
         "aria-current",
@@ -379,9 +379,9 @@ describe("PersonalAppShell", () => {
   });
 
   it.each([
-    "/alunos",
-    "/dashboard",
-    "/exercicios/novo",
+    "/personal/students",
+    "/personal/dashboard",
+    "/personal/exercises/new",
   ])("does not show unrelated header actions on %s", (path) => {
     pathname.mockReturnValue(path);
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
@@ -390,18 +390,18 @@ describe("PersonalAppShell", () => {
   });
 
   it("shows exercise creation from the exercise catalog", () => {
-    pathname.mockReturnValue("/exercicios");
+    pathname.mockReturnValue("/personal/exercises");
     render(<PersonalAppShell identity={identity}>Catálogo</PersonalAppShell>);
     expect(screen.getByRole("link", { name: "Cadastrar exercício" })).toHaveAttribute(
       "href",
-      "/exercicios/novo",
+      "/personal/exercises/new",
     );
   });
 
   it.each([
-    "/treinos",
-    "/treinos/novo",
-    "/treinos/00000000-0000-4000-8000-000000000001",
+    "/personal/workouts",
+    "/personal/workouts/new",
+    "/personal/workouts/00000000-0000-4000-8000-000000000001",
   ])("marks the training plan section active at %s", (path) => {
     pathname.mockReturnValue(path);
     render(<PersonalAppShell identity={identity}>Planos</PersonalAppShell>);
@@ -416,11 +416,11 @@ describe("PersonalAppShell", () => {
   });
 
   it("shows the new plan action from the training plan list", () => {
-    pathname.mockReturnValue("/treinos");
+    pathname.mockReturnValue("/personal/workouts");
     render(<PersonalAppShell identity={identity}>Treinos</PersonalAppShell>);
     expect(screen.getByRole("link", { name: "Novo treino" })).toHaveAttribute(
       "href",
-      "/treinos/novo",
+      "/personal/workouts/new",
     );
   });
 
@@ -430,7 +430,7 @@ describe("PersonalAppShell", () => {
     fireEvent.click(screen.getByLabelText(`Menu da conta de ${identity.name}`));
     expect(screen.getByRole("link", { name: "Ver perfil" })).toHaveAttribute(
       "href",
-      "/perfil",
+      "/personal/profile",
     );
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
 

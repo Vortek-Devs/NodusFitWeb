@@ -57,11 +57,11 @@ describe("student detail", () => {
     expect(screen.getByText(student.email)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Voltar para alunos" })).toHaveAttribute(
       "href",
-      "/alunos",
+      "/personal/students",
     );
     expect(screen.getByRole("link", { name: "Criar plano de treino" })).toHaveAttribute(
       "href",
-      `/treinos/novo?tipo=plano&studentId=${id}`,
+      `/personal/workouts/new?tipo=plano&studentId=${id}`,
     );
   });
   it.each([401, 403, 404, 500])("handles %s safely", async (status) => {

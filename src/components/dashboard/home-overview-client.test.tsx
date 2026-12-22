@@ -224,11 +224,11 @@ describe("HomeOverviewClient", () => {
     ).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toHaveAttribute(
       "href",
-      `/alunos/${marina.id}`,
+      `/personal/students/${marina.id}`,
     );
     expect(screen.getByRole("link", { name: /Caio Almeida/ })).toHaveAttribute(
       "href",
-      `/alunos/${caio.id}`,
+      `/personal/students/${caio.id}`,
     );
     expect(metricValues()).toEqual(["6", "4", "2", "12", "2", "3", "2", "3"]);
     expect(
@@ -266,32 +266,32 @@ describe("HomeOverviewClient", () => {
       screen.getByRole("heading", { name: "Convites pendentes" }),
     ).toBeInTheDocument();
     const inviteLink = screen.getByRole("link", { name: /convite1@example\.test/ });
-    expect(inviteLink).toHaveAttribute("href", "/alunos");
+    expect(inviteLink).toHaveAttribute("href", "/personal/students");
     const expiresAt = within(inviteLink).getByText(/Expira em/);
     expect(expiresAt.tagName).toBe("TIME");
     expect(expiresAt).toHaveAttribute("dateTime", inviteOne.expiresAt);
     expect(expiresAt).toHaveClass("text-ink-secondary");
     expect(screen.getByRole("link", { name: /convite2@example\.test/ })).toHaveAttribute(
       "href",
-      "/alunos",
+      "/personal/students",
     );
 
     expect(screen.getByText("Agachamento", { exact: true })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Gerenciar alunos" })).toHaveAttribute(
       "href",
-      "/alunos",
+      "/personal/students",
     );
     expect(screen.getByRole("link", { name: "Ver convites" })).toHaveAttribute(
       "href",
-      "/alunos",
+      "/personal/students",
     );
     expect(screen.getByRole("link", { name: /Explorar exercícios/ })).toHaveAttribute(
       "href",
-      "/exercicios",
+      "/personal/exercises",
     );
     expect(screen.getByRole("link", { name: /Cadastrar exercício/ })).toHaveAttribute(
       "href",
-      "/exercicios/novo",
+      "/personal/exercises/new",
     );
 
     const urls = requestUrls();
@@ -322,11 +322,11 @@ describe("HomeOverviewClient", () => {
     expect(await screen.findByText("Sua base ainda está vazia.")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Cadastrar ou convidar seu primeiro aluno" }),
-    ).toHaveAttribute("href", "/alunos");
+    ).toHaveAttribute("href", "/personal/students");
     expect(screen.getByText("Nenhum convite pendente.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Convidar aluno" })).toHaveAttribute(
       "href",
-      "/alunos",
+      "/personal/students",
     );
     expect(
       await screen.findByRole("heading", { name: "Primeiros passos" }),
@@ -335,7 +335,7 @@ describe("HomeOverviewClient", () => {
     expect(metricValues()).toEqual(["0", "0", "0", "0", "0", "0", "0", "0"]);
     expect(
       screen.getByRole("link", { name: "Cadastrar primeiro exercício" }),
-    ).toHaveAttribute("href", "/exercicios/novo");
+    ).toHaveAttribute("href", "/personal/exercises/new");
   });
 
   it("feeds OnboardingSteps progress from overview counts without extra training requests", async () => {
@@ -364,7 +364,7 @@ describe("HomeOverviewClient", () => {
     expect(screen.getAllByText("Concluído")).toHaveLength(2);
     expect(
       screen.getByRole("link", { name: /Monte seu catálogo de exercícios/ }),
-    ).toHaveAttribute("href", "/exercicios/novo");
+    ).toHaveAttribute("href", "/personal/exercises/new");
     expect(
       screen.queryByRole("link", { name: /Cadastre seu primeiro aluno/ }),
     ).toBeNull();
@@ -706,7 +706,7 @@ describe("HomeOverviewClient", () => {
         "focus-visible:outline-2",
         "focus-visible:outline-focus-ring",
       );
-      expect(link).toHaveAttribute("href", "/alunos");
+      expect(link).toHaveAttribute("href", "/personal/students");
       expect(within(link).getByText(/Expira em/).tagName).toBe("TIME");
     }
   });
@@ -747,7 +747,7 @@ describe("HomeOverviewClient", () => {
     expect(studentEmail).toHaveClass("truncate");
     const studentLink = studentName.closest("a") as HTMLAnchorElement;
     expect(studentLink).not.toBeNull();
-    expect(studentLink).toHaveAttribute("href", `/alunos/${longStudent.id}`);
+    expect(studentLink).toHaveAttribute("href", `/personal/students/${longStudent.id}`);
     expect(studentLink).toHaveClass(
       "min-w-0",
       "focus-visible:outline-2",
@@ -761,7 +761,7 @@ describe("HomeOverviewClient", () => {
     expect(inviteEmail.parentElement).toHaveClass("min-w-0", "flex-1");
     const inviteLink = inviteEmail.closest("a") as HTMLAnchorElement;
     expect(inviteLink).not.toBeNull();
-    expect(inviteLink).toHaveAttribute("href", "/alunos");
+    expect(inviteLink).toHaveAttribute("href", "/personal/students");
     expect(inviteLink).toHaveClass(
       "min-w-0",
       "focus-visible:outline-2",

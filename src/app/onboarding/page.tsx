@@ -181,7 +181,7 @@ export default function OnboardingPage() {
         return;
       }
 
-      window.location.assign("/alunos");
+      window.location.assign("/personal/students");
     } catch {
       setBackendError("Não foi possível salvar o perfil. Tente novamente.");
     } finally {

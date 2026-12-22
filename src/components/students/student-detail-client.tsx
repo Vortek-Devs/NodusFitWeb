@@ -18,7 +18,7 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
   return (
     <div className="space-y-5">
       <Button variant="outline" asChild>
-        <Link href="/alunos">Voltar para alunos</Link>
+        <Link href="/personal/students">Voltar para alunos</Link>
       </Button>
       {query.isPending ? (
         <StudentLoading detail />
@@ -39,7 +39,7 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
             </h1>
             <Button className="mt-4" asChild>
               <Link
-                href={`/treinos/novo?tipo=plano&studentId=${encodeURIComponent(student.id)}`}
+                href={`/personal/workouts/new?tipo=plano&studentId=${encodeURIComponent(student.id)}`}
               >
                 Criar plano de treino
               </Link>

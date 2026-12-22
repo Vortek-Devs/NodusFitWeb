@@ -18,7 +18,7 @@ const navigation = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => navigation.params,
-  usePathname: () => "/alunos",
+  usePathname: () => "/personal/students",
   useRouter: () => ({ replace: navigation.replace }),
 }));
 const id = "11111111-1111-4111-8111-111111111111";
@@ -83,7 +83,7 @@ function renderRoster(url = "") {
   const view = render(tree());
   navigation.replace.mockImplementation((path: string) => {
     const destination = new URL(path, "http://localhost");
-    if (destination.pathname !== "/alunos") return;
+    if (destination.pathname !== "/personal/students") return;
     navigation.params = destination.searchParams;
     view.rerender(tree());
   });
@@ -265,7 +265,7 @@ describe("students roster", () => {
       expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     expect(within(table).getByRole("link", { name: /Ver aluno/ })).toHaveAttribute(
       "href",
-      `/alunos/${id}`,
+      `/personal/students/${id}`,
     );
     const cards = screen.getByRole("list", { name: "Alunos vinculados" });
     for (const text of ["Ana Ribeiro", "ana@example.test", "Ativo", /08\/09\/2026/])

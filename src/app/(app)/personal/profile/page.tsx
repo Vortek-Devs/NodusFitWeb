@@ -78,7 +78,7 @@ export default async function ProfilePage() {
         </div>
       </section>
       <Button asChild variant="outline">
-        <Link href="/inicio">Voltar para o início</Link>
+        <Link href="/personal">Voltar para o início</Link>
       </Button>
     </div>
   );

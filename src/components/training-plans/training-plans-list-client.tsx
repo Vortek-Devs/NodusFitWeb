@@ -57,13 +57,13 @@ export function TrainingPlansListClient() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
-            <Link href="/treinos/novo?tipo=modelo">
+            <Link href="/personal/workouts/new?tipo=modelo">
               <IconPlus aria-hidden="true" size={18} />
               Novo treino
             </Link>
           </Button>
           <Button asChild>
-            <Link href="/treinos/novo?tipo=plano">
+            <Link href="/personal/workouts/new?tipo=plano">
               <IconPlus aria-hidden="true" size={18} />
               Novo plano
             </Link>
@@ -88,7 +88,7 @@ export function TrainingPlansListClient() {
         <TrainingCollection
           title="Biblioteca de treinos"
           description="Modelos versionados que podem compor diferentes planos."
-          createHref="/treinos/novo?tipo=modelo"
+          createHref="/personal/workouts/new?tipo=modelo"
           items={templates.data?.items ?? EMPTY_ITEMS}
           totalCount={templates.data?.totalCount ?? 0}
           page={templatePage}
@@ -102,7 +102,7 @@ export function TrainingPlansListClient() {
         <TrainingCollection
           title="Planos semanais"
           description="Sequências de treinos organizadas por dia da semana."
-          createHref="/treinos/novo?tipo=plano"
+          createHref="/personal/workouts/new?tipo=plano"
           items={plans.data?.items ?? EMPTY_ITEMS}
           totalCount={plans.data?.totalCount ?? 0}
           page={planPage}
@@ -227,7 +227,7 @@ function TrainingCollection({
                     <TableCell>
                       <Link
                         className="font-semibold text-ink-primary underline-offset-4 hover:text-ink-brand hover:underline"
-                        href={`/treinos/${item.id}?tipo=${kind}`}
+                        href={`/personal/workouts/${item.id}?tipo=${kind}`}
                       >
                         {item.name}
                       </Link>
@@ -248,7 +248,7 @@ function TrainingCollection({
               <li key={item.id}>
                 <Link
                   className="block rounded-lg border border-border p-4 focus-visible:outline-2 focus-visible:outline-focus-ring"
-                  href={`/treinos/${item.id}?tipo=${kind}`}
+                  href={`/personal/workouts/${item.id}?tipo=${kind}`}
                 >
                   <span className="flex items-start justify-between gap-3">
                     <span className="font-semibold text-ink-primary">{item.name}</span>

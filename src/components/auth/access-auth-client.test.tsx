@@ -175,7 +175,7 @@ it("verified callback accepts once in StrictMode and replaces token history", as
       />
     </StrictMode>,
   );
-  await waitFor(() => expect(replace).toHaveBeenCalledWith("/aluno"));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/student"));
   expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
     "/api/backend/me",
     "/api/registration-invites/accept",
@@ -203,7 +203,7 @@ it("finishes a used invite for the same authenticated student after response los
     />,
   );
 
-  await waitFor(() => expect(replace).toHaveBeenCalledWith("/aluno"));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/student"));
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
     "/api/backend/me",
     "/api/registration-invites/accept",
@@ -359,7 +359,7 @@ it("Google student callback uses the same canonical safety and completion", asyn
   render(
     <AccessAuthClient initialRole="aluno" invite={{ status: "valid" }} token="Abc_123" />,
   );
-  await waitFor(() => expect(replace).toHaveBeenCalledWith("/aluno"));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/student"));
   expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
     "/api/backend/me",
     "/api/registration-invites/accept",
@@ -472,7 +472,7 @@ it("retries a lost acceptance response after same identity remount", async () =>
     />,
   );
   await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
-  expect(replace).toHaveBeenCalledWith("/aluno");
+  expect(replace).toHaveBeenCalledWith("/student");
   expect(acceptances).toBe(2);
   expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
     "/api/backend/me",

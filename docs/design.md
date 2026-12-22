@@ -35,10 +35,10 @@ Não forçar todas as telas para o mesmo tema: a LP/Web atual é escura; telas i
 Fluxo Web implementado no preview atual:
 
 1. Personal acessa ou cria conta em `/acesso?perfil=personal`.
-2. Mantém alunos e vínculos em `/alunos`.
-3. Pesquisa ou cadastra exercícios em `/exercicios`.
-4. Cria e publica um modelo em `/treinos/novo?tipo=modelo`, com séries, faixa de repetições, carga sugerida, descanso e orientações.
-5. Monta um plano semanal em `/treinos/novo?tipo=plano` usando modelos publicados.
+2. Mantém alunos e vínculos em `/personal/students`.
+3. Pesquisa ou cadastra exercícios em `/personal/exercises`.
+4. Cria e publica um modelo em `/personal/workouts/new?tipo=modelo`, com séries, faixa de repetições, carga sugerida, descanso e orientações.
+5. Monta um plano semanal em `/personal/workouts/new?tipo=plano` usando modelos publicados.
 6. Atribui uma versão publicada a um aluno ativo.
 7. No Expo, o aluno consulta as atribuições e o plano do dia em `NodusFitApp/app/(aluno)/index.tsx`.
 
@@ -49,10 +49,10 @@ Versões publicadas são imutáveis; uma alteração vira outro rascunho/versão
 | Parte | Captura atual a anexar ao prompt | Fonte do Web | Fonte do Expo |
 | --- | --- | --- | --- |
 | Acesso do personal | `/acesso?perfil=personal` | `src/app/acesso/page.tsx`, `src/components/auth/access-auth-client.tsx` | `NodusFitApp/app/(auth)/sign-in.tsx` |
-| Carteira de alunos | `/alunos` | `src/app/(app)/alunos/page.tsx`, `src/components/students/students-roster-client.tsx` | — |
-| Biblioteca de exercícios | `/exercicios` | `src/app/(app)/exercicios/page.tsx`, `src/components/exercises/exercises-catalog-client.tsx` | — |
-| Editor de modelo | `/treinos/novo?tipo=modelo` | `src/app/(app)/treinos/novo/page.tsx`, `src/components/training/training-content-editor-client.tsx` | — |
-| Editor de plano semanal | `/treinos/novo?tipo=plano` | `src/app/(app)/treinos/novo/page.tsx`, `src/components/training/training-content-editor-client.tsx` | `NodusFitApp/app/(personal)/workouts.tsx` lista modelos/planos pela API |
+| Carteira de alunos | `/personal/students` | `src/app/(app)/personal/students/page.tsx`, `src/components/students/students-roster-client.tsx` | — |
+| Biblioteca de exercícios | `/personal/exercises` | `src/app/(app)/personal/exercises/page.tsx`, `src/components/exercises/exercises-catalog-client.tsx` | — |
+| Editor de modelo | `/personal/workouts/new?tipo=modelo` | `src/app/(app)/personal/workouts/new/page.tsx`, `src/components/training/training-content-editor-client.tsx` | — |
+| Editor de plano semanal | `/personal/workouts/new?tipo=plano` | `src/app/(app)/personal/workouts/new/page.tsx`, `src/components/training/training-content-editor-client.tsx` | `NodusFitApp/app/(personal)/workouts.tsx` lista modelos/planos pela API |
 | Treino atribuído ao aluno | uma atribuição ativa, sem nomes/e-mails visíveis | fluxo de atribuição no editor de planos | `NodusFitApp/app/(aluno)/index.tsx` consome atribuições da API |
 
 No repositório móvel `NodusFitApp`, `app/(personal)/workouts.tsx` e `app/(aluno)/index.tsx` são fontes atuais para modelos/planos e treino atribuído. Não usar como prova as telas demonstrativas em `app/(personal)/index.tsx`, `app/(personal)/students.tsx`, `app/(aluno)/history.tsx` e `app/(aluno)/progress.tsx`.

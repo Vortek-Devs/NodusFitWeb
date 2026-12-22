@@ -127,7 +127,7 @@ export function ExercisesCatalogClient() {
           </p>
         </div>
         <Button asChild>
-          <Link href="/exercicios/novo">
+          <Link href="/personal/exercises/new">
             <IconPlus aria-hidden="true" size={18} />
             Novo exercício
           </Link>
@@ -429,7 +429,7 @@ function ExerciseActions({
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="ghost" asChild>
         <Link
-          href={`/exercicios/${exercise.id}`}
+          href={`/personal/exercises/${exercise.id}`}
           aria-label={
             mutable ? `Editar ${exercise.name}` : `Ver detalhes de ${exercise.name}`
           }
@@ -690,7 +690,7 @@ function CatalogEmpty({
         </Button>
       ) : (
         <Button className="mt-4" asChild>
-          <Link href="/exercicios/novo">Criar exercício</Link>
+          <Link href="/personal/exercises/new">Criar exercício</Link>
         </Button>
       )}
     </section>

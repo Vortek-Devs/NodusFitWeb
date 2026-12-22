@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description:
     "Rota controlada para validar cache PWA, timer local e fila IndexedDB do treino do aluno.",
   alternates: {
-    canonical: "/aluno/treino",
+    canonical: "/student/workout",
   },
   robots: {
     index: false,

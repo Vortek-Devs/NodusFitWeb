@@ -228,7 +228,9 @@ it("keeps typed CREF separators and national phone intact character by character
     telefone: "+5511999999999",
     especialidade: "Hipertrofia",
   });
-  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/personal/students"),
+  );
 });
 
 it("strips pasted +55 without duplicating and keeps local DDD 55 distinct", () => {
@@ -261,7 +263,9 @@ it("pastes a full +55 phone without duplicating and submits the normalized paylo
   await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
   const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
   expect(body.telefone).toBe("+5511999999999");
-  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/personal/students"),
+  );
 });
 
 it("does not turn partial + prefixes into a fake DDD and blocks submit", () => {
@@ -346,7 +350,9 @@ it("keeps a typed local DDD 55 without + and submits the canonical +55 payload",
   await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
   const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
   expect(body.telefone).toBe("+5555999999999");
-  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/personal/students"),
+  );
 });
 
 it("validates on blur and links each field error through aria-describedby/aria-invalid", () => {
@@ -439,7 +445,9 @@ it("blocks submit for invalid CPF check digits or repeated sequences without cal
   await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
   const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
   expect(body.cpf).toBe("52998224725");
-  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/personal/students"),
+  );
 });
 
 it("submits the normalized payload and navigates to the canonical roster", async () => {
@@ -473,7 +481,9 @@ it("submits the normalized payload and navigates to the canonical roster", async
     telefone: "+5511999999999",
     especialidade: "Performance",
   });
-  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/personal/students"),
+  );
 });
 
 it("shows a backend conflict detail, keeps the form usable and allows retry", async () => {
@@ -499,7 +509,9 @@ it("shows a backend conflict detail, keeps the form usable and allows retry", as
   expect(assign).not.toHaveBeenCalled();
 
   submitForm();
-  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/personal/students"),
+  );
 });
 
 it("maps backend field errors to the alert message and hides sensitive details", async () => {
@@ -539,5 +551,7 @@ it("recovers from network failure and navigates to the canonical roster after re
 
   submitForm();
 
-  await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith("/alunos"));
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/personal/students"),
+  );
 });

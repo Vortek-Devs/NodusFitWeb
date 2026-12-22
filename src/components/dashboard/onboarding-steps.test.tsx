@@ -41,16 +41,16 @@ describe("OnboardingSteps", () => {
 
     expect(
       screen.getByRole("link", { name: /Cadastre seu primeiro aluno/ }),
-    ).toHaveAttribute("href", "/alunos");
+    ).toHaveAttribute("href", "/personal/students");
     expect(
       screen.getByRole("link", { name: /Monte seu catálogo de exercícios/ }),
-    ).toHaveAttribute("href", "/exercicios/novo");
+    ).toHaveAttribute("href", "/personal/exercises/new");
     expect(
       screen.getByRole("link", { name: /Crie seu primeiro treino ou modelo/ }),
-    ).toHaveAttribute("href", "/treinos/novo");
+    ).toHaveAttribute("href", "/personal/workouts/new");
     expect(screen.getByRole("link", { name: "Convide um aluno" })).toHaveAttribute(
       "href",
-      "/alunos",
+      "/personal/students",
     );
     expect(screen.getByRole("button", { name: "Dispensar" })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -69,7 +69,7 @@ describe("OnboardingSteps", () => {
     ).toBeNull();
     expect(
       screen.getByRole("link", { name: /Monte seu catálogo de exercícios/ }),
-    ).toHaveAttribute("href", "/exercicios/novo");
+    ).toHaveAttribute("href", "/personal/exercises/new");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

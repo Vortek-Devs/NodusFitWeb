@@ -54,7 +54,7 @@ describe("ProfilePage", () => {
       expectedProfileId: identity.personalProfileId,
     });
     const backLink = screen.getByRole("link", { name: "Voltar para o início" });
-    expect(backLink).toHaveAttribute("href", "/inicio");
+    expect(backLink).toHaveAttribute("href", "/personal");
     expect(backLink).toHaveClass("focus-visible:outline-2");
   });
 

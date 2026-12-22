@@ -362,7 +362,9 @@ describe("versioned training editor", () => {
       notes: "Controlar a descida.",
       prescription: { sets: 3, repsMin: 8, repsMax: 12, restSeconds: 90 },
     });
-    expect(mockReplace).toHaveBeenCalledWith(`/treinos/${ids.template}?tipo=modelo`);
+    expect(mockReplace).toHaveBeenCalledWith(
+      `/personal/workouts/${ids.template}?tipo=modelo`,
+    );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: personalOverviewQueryKeys.all });
   });
 
@@ -437,7 +439,7 @@ describe("versioned training editor", () => {
       }),
     ]);
     expect(payload).not.toHaveProperty("studentId");
-    expect(mockReplace).toHaveBeenCalledWith(`/treinos/${ids.plan}?tipo=plano`);
+    expect(mockReplace).toHaveBeenCalledWith(`/personal/workouts/${ids.plan}?tipo=plano`);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: personalOverviewQueryKeys.all });
   });
 
@@ -473,7 +475,7 @@ describe("versioned training editor", () => {
 
     await waitFor(() =>
       expect(mockReplace).toHaveBeenCalledWith(
-        `/treinos/${ids.plan}?tipo=plano&publicacao=pendente`,
+        `/personal/workouts/${ids.plan}?tipo=plano&publicacao=pendente`,
       ),
     );
     expect(
@@ -527,7 +529,9 @@ describe("versioned training editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
 
     await waitFor(() =>
-      expect(mockReplace).toHaveBeenCalledWith(`/treinos/${ids.plan}?tipo=plano`),
+      expect(mockReplace).toHaveBeenCalledWith(
+        `/personal/workouts/${ids.plan}?tipo=plano`,
+      ),
     );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: personalOverviewQueryKeys.all });
   });

@@ -39,11 +39,11 @@ const focus =
 const navigationGroups = [
   {
     items: [
-      { href: "/inicio", icon: IconHome, label: "Início" },
-      { href: "/dashboard", icon: IconLayoutDashboard, label: "Dashboard" },
-      { href: "/alunos", icon: IconUsers, label: "Alunos" },
-      { href: "/exercicios", icon: IconBarbell, label: "Exercícios" },
-      { href: "/treinos", icon: IconBarbell, label: "Treinos" },
+      { href: "/personal", icon: IconHome, label: "Início" },
+      { href: "/personal/dashboard", icon: IconLayoutDashboard, label: "Dashboard" },
+      { href: "/personal/students", icon: IconUsers, label: "Alunos" },
+      { href: "/personal/exercises", icon: IconBarbell, label: "Exercícios" },
+      { href: "/personal/workouts", icon: IconBarbell, label: "Treinos" },
       { icon: IconChartBar, label: "Relatórios", planned: true },
     ],
     label: "Principal",
@@ -66,11 +66,11 @@ const navigationGroups = [
 ] as const;
 
 const mobileNavigation = [
-  { href: "/inicio", icon: IconHome, label: "Início" },
-  { href: "/dashboard", icon: IconLayoutDashboard, label: "Dashboard" },
-  { href: "/alunos", icon: IconUsers, label: "Alunos" },
-  { href: "/exercicios", icon: IconBarbell, label: "Exercícios" },
-  { href: "/treinos", icon: IconBarbell, label: "Treinos" },
+  { href: "/personal", icon: IconHome, label: "Início" },
+  { href: "/personal/dashboard", icon: IconLayoutDashboard, label: "Dashboard" },
+  { href: "/personal/students", icon: IconUsers, label: "Alunos" },
+  { href: "/personal/exercises", icon: IconBarbell, label: "Exercícios" },
+  { href: "/personal/workouts", icon: IconBarbell, label: "Treinos" },
 ] as const;
 
 interface PersonalAppShellProps {
@@ -90,9 +90,9 @@ export function PersonalAppShell({
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
   const pageTitle = getPageTitle(pathname);
-  const isInicio = pathname === "/inicio";
-  const isExercises = pathname === "/exercicios";
-  const isTrainingPlans = pathname === "/treinos";
+  const isInicio = pathname === "/personal";
+  const isExercises = pathname === "/personal/exercises";
+  const isTrainingPlans = pathname === "/personal/workouts";
 
   async function signOut() {
     setSigningOut(true);
@@ -130,7 +130,7 @@ export function PersonalAppShell({
           <Link
             aria-label="Sulco FitApp"
             className={cn("flex min-h-11 shrink-0 items-center rounded-lg", focus)}
-            href="/inicio"
+            href="/personal"
           >
             <span className="inline-flex shrink-0 items-center rounded-md bg-black p-1.5">
               {/* biome-ignore lint/performance/noImgElement: brand mark loads without the next/image loader, which breaks without a configured image pipeline */}
@@ -203,7 +203,7 @@ export function PersonalAppShell({
               ) : null}
               {isInicio ? (
                 <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
-                  <Link href="/alunos">
+                  <Link href="/personal/students">
                     <IconPlus aria-hidden="true" size={17} stroke={1.8} />
                     Gerenciar alunos
                   </Link>
@@ -211,7 +211,7 @@ export function PersonalAppShell({
               ) : null}
               {isExercises ? (
                 <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
-                  <Link href="/exercicios/novo">
+                  <Link href="/personal/exercises/new">
                     <IconPlus aria-hidden="true" size={17} stroke={1.8} />
                     Cadastrar exercício
                   </Link>
@@ -219,7 +219,7 @@ export function PersonalAppShell({
               ) : null}
               {isTrainingPlans ? (
                 <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
-                  <Link href="/treinos/novo">
+                  <Link href="/personal/workouts/new">
                     <IconPlus aria-hidden="true" size={17} stroke={1.8} />
                     Novo treino
                   </Link>
@@ -266,7 +266,7 @@ export function PersonalAppShell({
                       "flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-ink-primary hover:bg-hover",
                       focus,
                     )}
-                    href="/perfil"
+                    href="/personal/profile"
                     onClick={() => accountMenuRef.current?.removeAttribute("open")}
                   >
                     <IconUserCircle aria-hidden="true" size={18} />
@@ -389,18 +389,22 @@ function IdentityCard({ identity }: { identity: AuthenticatedPersonal }) {
 }
 
 function isRouteActive(pathname: string, href: string) {
+  // /personal é a raiz da área autenticada: só fica ativa nela mesma, não nas filhas.
+  if (href === "/personal") return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function getPageTitle(pathname: string) {
-  if (pathname === "/inicio") return "Início";
-  if (pathname === "/dashboard") return "Dashboard";
-  if (pathname === "/perfil") return "Meu perfil";
-  if (pathname === "/alunos" || pathname.startsWith("/alunos/")) return "Alunos";
-  if (pathname === "/exercicios" || pathname.startsWith("/exercicios/")) {
+  if (pathname === "/personal") return "Início";
+  if (pathname === "/personal/dashboard") return "Dashboard";
+  if (pathname === "/personal/profile") return "Meu perfil";
+  if (pathname === "/personal/students" || pathname.startsWith("/personal/students/"))
+    return "Alunos";
+  if (pathname === "/personal/exercises" || pathname.startsWith("/personal/exercises/")) {
     return "Exercícios";
   }
-  if (pathname === "/treinos" || pathname.startsWith("/treinos/")) return "Treinos";
+  if (pathname === "/personal/workouts" || pathname.startsWith("/personal/workouts/"))
+    return "Treinos";
   return "Sulco FitApp";
 }
 

@@ -21,7 +21,7 @@ export type GoogleRedirectResult = { status: "redirecting"; message: string };
 export type AuthActionResult = AuthResult | GoogleRedirectResult;
 export type InvitePreparationResult = { status: "prepared" } | AuthErrorResult;
 export type InviteCompletionResult =
-  | { status: "accepted"; redirectTo: "/aluno" }
+  | { status: "accepted"; redirectTo: "/student" }
   | { status: "cancelled" }
   | AuthErrorResult;
 

@@ -1,7 +1,7 @@
-const CACHE_VERSION = "nodusfit-offline-spike-v1";
+const CACHE_VERSION = "nodusfit-offline-spike-v2";
 const TRAINING_CACHE = `${CACHE_VERSION}-training`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
-const TRAINING_PATH = "/aluno/treino";
+const TRAINING_PATH = "/student/workout";
 const APP_SHELL_URLS = [TRAINING_PATH, "/manifest.webmanifest", "/favicon.ico"];
 
 self.addEventListener("install", (event) => {

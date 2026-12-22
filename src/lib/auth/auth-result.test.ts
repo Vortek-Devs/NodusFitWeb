@@ -40,7 +40,7 @@ describe("email actions", () => {
 
     await expect(completeVerifiedStudentInvite("Abc_123")).resolves.toEqual({
       status: "accepted",
-      redirectTo: "/aluno",
+      redirectTo: "/student",
     });
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "/api/registration-invites/accept",
@@ -77,7 +77,7 @@ describe("email actions", () => {
 
     await expect(
       studentLogin("student@example.com", "Password1", "Abc_123-xyz"),
-    ).resolves.toMatchObject({ status: "authenticated", redirectTo: "/aluno" });
+    ).resolves.toMatchObject({ status: "authenticated", redirectTo: "/student" });
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "/api/backend/me",
       "/api/registration-invites/accept",
@@ -332,7 +332,7 @@ describe("email actions", () => {
 
     await expect(resolveAuthenticatedAccess("person-1", method)).resolves.toMatchObject({
       status: "authenticated",
-      redirectTo: "/inicio",
+      redirectTo: "/personal",
       authMethod: method,
     });
   });
@@ -385,7 +385,7 @@ describe("email actions", () => {
     );
     await expect(resolveAuthenticatedAccess("person-1", "email")).resolves.toMatchObject({
       status: "authenticated",
-      redirectTo: "/aluno",
+      redirectTo: "/student",
       user: { role: "aluno" },
     });
 

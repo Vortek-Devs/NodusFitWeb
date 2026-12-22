@@ -53,7 +53,7 @@ export function ExerciseForm({ exerciseId, initialAnnouncement }: ExerciseFormPr
 
   useMountEffect(() => {
     if (exerciseId && initialAnnouncement) {
-      router.replace(`/exercicios/${exerciseId}`, { scroll: false });
+      router.replace(`/personal/exercises/${exerciseId}`, { scroll: false });
     }
   });
 
@@ -73,7 +73,7 @@ export function ExerciseForm({ exerciseId, initialAnnouncement }: ExerciseFormPr
   return (
     <div className="space-y-5">
       <Button variant="outline" asChild>
-        <Link href="/exercicios">Voltar para exercícios</Link>
+        <Link href="/personal/exercises">Voltar para exercícios</Link>
       </Button>
 
       {announcement ? (
@@ -180,7 +180,7 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
           clientEntityId: clientEntityId ?? globalThis.crypto.randomUUID(),
         });
         onAnnouncement("Exercício criado com sucesso.");
-        router.replace(`/exercicios/${response.id}?saved=created`);
+        router.replace(`/personal/exercises/${response.id}?saved=created`);
         return;
       }
 
@@ -413,7 +413,7 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button variant="outline" asChild>
-            <Link href="/exercicios">Cancelar</Link>
+            <Link href="/personal/exercises">Cancelar</Link>
           </Button>
           <Button type="submit" disabled={submitting}>
             {submitting

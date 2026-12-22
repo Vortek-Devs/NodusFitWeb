@@ -43,7 +43,7 @@ export default function DashboardPage() {
           Início — sem números de demonstração.
         </p>
         <Button asChild className="mt-5">
-          <Link href="/inicio">Ir para Início</Link>
+          <Link href="/personal">Ir para Início</Link>
         </Button>
       </section>
     </section>

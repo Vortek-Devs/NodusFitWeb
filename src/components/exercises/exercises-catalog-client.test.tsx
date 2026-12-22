@@ -10,7 +10,7 @@ const navigation = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/exercicios",
+  usePathname: () => "/personal/exercises",
   useRouter: () => ({ replace: navigation.replace }),
   useSearchParams: () => navigation.params,
 }));
@@ -108,7 +108,7 @@ function renderCatalog(url = "") {
   const view = render(tree());
   navigation.replace.mockImplementation((path: string) => {
     const destination = new URL(path, "http://localhost");
-    if (destination.pathname !== "/exercicios") return;
+    if (destination.pathname !== "/personal/exercises") return;
     navigation.params = destination.searchParams;
     view.rerender(tree());
   });
@@ -148,10 +148,10 @@ describe("exercise catalog", () => {
     expect(within(table).getByText("Sistema")).toBeVisible();
     expect(
       within(table).getByRole("link", { name: `Editar ${mine.name}` }),
-    ).toHaveAttribute("href", `/exercicios/${ownId}`);
+    ).toHaveAttribute("href", `/personal/exercises/${ownId}`);
     expect(
       within(table).getByRole("link", { name: `Ver detalhes de ${system.name}` }),
-    ).toHaveAttribute("href", `/exercicios/${systemId}`);
+    ).toHaveAttribute("href", `/personal/exercises/${systemId}`);
     expect(
       within(table).queryByRole("button", { name: `Arquivar ${system.name}` }),
     ).toBeNull();

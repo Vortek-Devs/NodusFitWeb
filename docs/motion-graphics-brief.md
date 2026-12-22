@@ -20,9 +20,9 @@ Brief para gerar um vídeo curto do produto e incorporá-lo à landing page. Est
 | Tempo | Tela-fonte | Ação visual | Texto na tela |
 | --- | --- | --- | --- |
 | 0–2s | Logo `public/brand/nodus-fit-logo.png` | Marca entra por traço mint; fundo pinho; título aparece em duas batidas | Do seu catálogo à semana do aluno. |
-| 2–4.5s | Web `/alunos` e `/exercicios` | Linha conecta carteira e catálogo; usar capturas reais, dados pessoais ocultos | Alunos e exercícios, organizados. |
-| 4.5–8s | Web `/treinos/novo?tipo=modelo` | Foco nos campos reais da prescrição; mover o destaque por séries, repetições, carga e descanso | Prescreva com seu método. |
-| 8–11s | Web `/treinos/novo?tipo=plano` | Modelos publicados entram nos dias da semana; transição indica nova versão sem sobrescrever a anterior | Organize a semana. Preserve cada versão. |
+| 2–4.5s | Web `/personal/students` e `/personal/exercises` | Linha conecta carteira e catálogo; usar capturas reais, dados pessoais ocultos | Alunos e exercícios, organizados. |
+| 4.5–8s | Web `/personal/workouts/new?tipo=modelo` | Foco nos campos reais da prescrição; mover o destaque por séries, repetições, carga e descanso | Prescreva com seu método. |
+| 8–11s | Web `/personal/workouts/new?tipo=plano` | Modelos publicados entram nos dias da semana; transição indica nova versão sem sobrescrever a anterior | Organize a semana. Preserve cada versão. |
 | 11–13s | Expo `app/(aluno)/index.tsx` | Mostrar o plano atribuído chegando à tela “Treino de hoje”; ocultar nome e dados da conta de teste | O aluno consulta o plano recebido. |
 | 13–15s | Logo original + LP | Fecho limpo; CTA aparece com espaço para leitura | Organize meu próximo treino. |
 

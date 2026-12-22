@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrainingPlansListClient } from "./training-plans-list-client";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/treinos",
+  usePathname: () => "/personal/workouts",
   useRouter: () => ({ replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -69,11 +69,11 @@ describe("training hub", () => {
 
     expect(await screen.findByRole("link", { name: "Novo treino" })).toHaveAttribute(
       "href",
-      "/treinos/novo?tipo=modelo",
+      "/personal/workouts/new?tipo=modelo",
     );
     expect(await screen.findByRole("link", { name: "Novo plano" })).toHaveAttribute(
       "href",
-      "/treinos/novo?tipo=plano",
+      "/personal/workouts/new?tipo=plano",
     );
     expect(await screen.findByRole("link", { name: "Treino A" })).toBeInTheDocument();
     expect(

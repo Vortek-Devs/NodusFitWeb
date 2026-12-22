@@ -33,10 +33,10 @@ it("defaults buttons to non-submit and preserves explicit submit", () => {
 it("composes a link without leaking the button type", () => {
   render(
     <Button asChild>
-      <a href="/alunos">Alunos</a>
+      <a href="/personal/students">Alunos</a>
     </Button>,
   );
-  expect(screen.getByRole("link")).toHaveAttribute("href", "/alunos");
+  expect(screen.getByRole("link")).toHaveAttribute("href", "/personal/students");
   expect(screen.getByRole("link")).not.toHaveAttribute("type");
 });
 it("forwards input ref and accessible native attributes", () => {
