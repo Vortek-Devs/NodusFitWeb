@@ -53,7 +53,7 @@ type AccessAuthClientProps = {
   oauthFlow?: "login" | "signup";
 };
 
-const ALLOWED_POST_AUTH_DESTINATIONS = new Set(["/inicio", "/onboarding", "/aluno"]);
+const ALLOWED_POST_AUTH_DESTINATIONS = new Set(["/personal", "/onboarding", "/student"]);
 const ACCESS_CONFIRMATION_FAILURE =
   "Não foi possível confirmar seu acesso. Tente novamente.";
 

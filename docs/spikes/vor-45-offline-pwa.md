@@ -2,7 +2,7 @@
 
 ## Escopo validado
 
-Este spike adiciona uma prova controlada em `/aluno/treino` para validar o
+Este spike adiciona uma prova controlada em `/student/workout` para validar o
 comportamento offline antes da tela real de treino do aluno. A rota usa dados
 mockados, cache via service worker, timer client-side e fila local em IndexedDB.
 
@@ -13,7 +13,7 @@ mockados, cache via service worker, timer client-side e fila local em IndexedDB.
   cita Serwist como opcao para offline, com a ressalva de configuracao webpack.
 - `next-pwa` nao esta instalado no repo e nao foi adotado neste spike para evitar
   acoplar a base do MVP a um plugin antes de validar o comportamento minimo.
-- A implementacao atual usa service worker manual para cachear `/aluno/treino` e
+- A implementacao atual usa service worker manual para cachear `/student/workout` e
   assets de `/_next/static/`.
 
 ## Resultado por hipotese
@@ -48,7 +48,7 @@ mockados, cache via service worker, timer client-side e fila local em IndexedDB.
 
 ## Proximos passos
 
-1. Testar `/aluno/treino` em Chrome com DevTools offline.
+1. Testar `/student/workout` em Chrome com DevTools offline.
 2. Testar no iOS Safari instalado na tela inicial.
 3. Definir contrato real de sync com idempotencia.
 4. Decidir entre service worker manual, Serwist ou plugin PWA antes de VOR-21.

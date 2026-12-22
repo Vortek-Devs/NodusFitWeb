@@ -80,7 +80,7 @@ const columns: ColumnDef<typeof features, StudentListItem>[] = [
     cell: ({ row }) => (
       <Button variant="ghost" asChild>
         <Link
-          href={`/alunos/${row.original.id}`}
+          href={`/personal/students/${row.original.id}`}
           aria-label={`Ver aluno ${row.original.name}`}
         >
           Ver aluno
@@ -410,7 +410,7 @@ export function StudentsRosterClient() {
                         >
                           <Link
                             className="block min-h-11 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
-                            href={`/alunos/${student.id}`}
+                            href={`/personal/students/${student.id}`}
                           >
                             <span className="break-words font-semibold text-ink-primary">
                               {student.name}

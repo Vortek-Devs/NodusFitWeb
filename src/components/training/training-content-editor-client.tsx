@@ -1416,7 +1416,7 @@ function TrainingPlanEditor({
                 Publique um treino antes de montar o plano semanal.
               </p>
               <Button asChild className="mt-4" variant="outline">
-                <Link href="/treinos/novo?tipo=modelo">Criar treino</Link>
+                <Link href="/personal/workouts/new?tipo=modelo">Criar treino</Link>
               </Button>
             </div>
           ) : (
@@ -1486,7 +1486,7 @@ function EditorHeader({
           className="size-11 shrink-0 px-0"
           aria-label="Voltar aos treinos"
         >
-          <Link href="/treinos">
+          <Link href="/personal/workouts">
             <IconArrowLeft aria-hidden="true" size={18} />
           </Link>
         </Button>
@@ -1663,10 +1663,10 @@ function PublishedContent({
       </p>
       <div className="flex flex-wrap gap-3">
         <Button asChild variant="outline">
-          <Link href="/treinos">Voltar aos treinos</Link>
+          <Link href="/personal/workouts">Voltar aos treinos</Link>
         </Button>
         <Button asChild>
-          <Link href={`/treinos/novo?tipo=${kind}`}>
+          <Link href={`/personal/workouts/new?tipo=${kind}`}>
             Criar outro {kind === "modelo" ? "treino" : "plano"}
           </Link>
         </Button>
@@ -1684,7 +1684,7 @@ function trainingDetailHref(
   const params = new URLSearchParams({ tipo: kind });
   if (kind === "plano" && isUuid(studentId)) params.set("studentId", studentId);
   if (publishPending) params.set("publicacao", "pendente");
-  return `/treinos/${id}?${params.toString()}`;
+  return `/personal/workouts/${id}?${params.toString()}`;
 }
 
 function WorkoutAssignmentForm({
@@ -1795,7 +1795,7 @@ function WorkoutAssignmentForm({
             Nenhum aluno ativo para receber este plano.
           </p>
           <Button asChild className="mt-3" variant="outline">
-            <Link href="/alunos">Gerenciar alunos</Link>
+            <Link href="/personal/students">Gerenciar alunos</Link>
           </Button>
         </div>
       ) : (
@@ -1926,7 +1926,7 @@ function EditorError({
         </Button>
       ) : null}
       <Button asChild className="mt-4" variant="ghost">
-        <Link href="/treinos">Voltar aos treinos</Link>
+        <Link href="/personal/workouts">Voltar aos treinos</Link>
       </Button>
     </section>
   );

@@ -35,13 +35,13 @@ interface IconProps {
 const quickActions = [
   {
     description: "Encontre movimentos por modalidade e grupo muscular.",
-    href: "/exercicios",
+    href: "/personal/exercises",
     label: "Explorar exercícios",
     number: "01",
   },
   {
     description: "Adicione um movimento ao catálogo do seu espaço.",
-    href: "/exercicios/novo",
+    href: "/personal/exercises/new",
     label: "Cadastrar exercício",
     number: "02",
   },
@@ -173,7 +173,7 @@ export function HomeOverviewClient() {
           </p>
         </div>
         <Button asChild className="shrink-0 self-start sm:self-auto">
-          <Link href="/alunos">Gerenciar alunos</Link>
+          <Link href="/personal/students">Gerenciar alunos</Link>
         </Button>
       </header>
 
@@ -271,7 +271,7 @@ export function HomeOverviewClient() {
             {exercisesQuery.data && exercisesQuery.data.items.length === 0 ? (
               <Link
                 className="mt-3 inline-flex min-h-11 items-center text-xs font-semibold text-ink-brand underline decoration-brand-400/50 underline-offset-4 hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                href="/exercicios/novo"
+                href="/personal/exercises/new"
               >
                 Cadastrar primeiro exercício
               </Link>
@@ -350,7 +350,7 @@ export function HomeOverviewClient() {
                 </p>
               </div>
               <Button variant="ghost" className="shrink-0" asChild>
-                <Link href="/alunos">Ver todos</Link>
+                <Link href="/personal/students">Ver todos</Link>
               </Button>
             </header>
 
@@ -370,7 +370,9 @@ export function HomeOverviewClient() {
                 </div>
                 {students.total === 0 ? (
                   <Button variant="outline" asChild>
-                    <Link href="/alunos">Cadastrar ou convidar seu primeiro aluno</Link>
+                    <Link href="/personal/students">
+                      Cadastrar ou convidar seu primeiro aluno
+                    </Link>
                   </Button>
                 ) : null}
               </div>
@@ -380,7 +382,7 @@ export function HomeOverviewClient() {
                   <li key={student.id}>
                     <Link
                       className="group grid min-h-20 min-w-0 gap-3 px-5 py-4 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6"
-                      href={`/alunos/${student.id}`}
+                      href={`/personal/students/${student.id}`}
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         <span
@@ -433,7 +435,7 @@ export function HomeOverviewClient() {
                 </p>
               </div>
               <Button variant="ghost" className="shrink-0" asChild>
-                <Link href="/alunos">Ver convites</Link>
+                <Link href="/personal/students">Ver convites</Link>
               </Button>
             </header>
 
@@ -453,7 +455,7 @@ export function HomeOverviewClient() {
                 </div>
                 {invites.pending === 0 ? (
                   <Button variant="outline" asChild>
-                    <Link href="/alunos">Convidar aluno</Link>
+                    <Link href="/personal/students">Convidar aluno</Link>
                   </Button>
                 ) : null}
               </div>
@@ -466,7 +468,7 @@ export function HomeOverviewClient() {
                   <li key={invite.id}>
                     <Link
                       className="group flex min-h-16 min-w-0 items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring sm:px-6"
-                      href="/alunos"
+                      href="/personal/students"
                     >
                       <span className="flex min-w-0 flex-1 items-center gap-3">
                         <span

@@ -13,7 +13,7 @@ describe("analytics dashboard page", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir para Início" })).toHaveAttribute(
       "href",
-      "/inicio",
+      "/personal",
     );
     expect(screen.queryByText(/84%|R\$3\.360|dados ilustrativos/i)).toBeNull();
   });

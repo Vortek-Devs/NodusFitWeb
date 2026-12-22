@@ -109,8 +109,8 @@ autenticação real ponta a ponta, envio real de e-mail e deploy seguem sem prov
 
 Estado local da Fatia 1 em 21/09/2026: 396 testes em 24 arquivos, TypeScript e
 Biome em 108 arquivos passaram. O build de produção do Next.js 16 compilou,
-validou tipos e gerou 20/20 páginas, incluindo `/exercicios`,
-`/exercicios/novo` e `/exercicios/[exerciseId]`. A primeira execução no sandbox
+validou tipos e gerou 20/20 páginas, incluindo `/personal/exercises`,
+`/personal/exercises/new` e `/personal/exercises/[exerciseId]`. A primeira execução no sandbox
 ficou aguardando o download de `next/font/google`; a repetição autorizada com
 rede terminou com exit `0`. O smoke autenticado contra a NodusAPI/Supabase local
 continua pendente e não é substituído pelos testes de componentes.
@@ -153,7 +153,7 @@ redirecionamento manual.
 
 ## Alunos
 
-`/alunos` lista os vínculos reais do personal autenticado; `/alunos/[studentId]`
+`/personal/students` lista os vínculos reais do personal autenticado; `/personal/students/[studentId]`
 mostra os campos canônicos disponíveis do aluno. A API aplica ownership. O acesso
 exige conta verificada, ativa, não banida e papel adequado.
 
@@ -169,13 +169,13 @@ nem botão de criação de convite sem fluxo implementado nessa rota.
 
 ## Exercícios
 
-`/exercicios` reúne itens do sistema e exercícios do personal autenticado. A URL
+`/personal/exercises` reúne itens do sistema e exercícios do personal autenticado. A URL
 controla `page`, `search`, `status`, `ownership`, `equipmentId`, `muscleGroupId`,
 `sortBy` e `sortDirection`; `pageSize` permanece 20. TanStack Query cancela
 consultas obsoletas e TanStack Table mantém paginação, ordenação e filtros no
 servidor. A interface usa tabela no desktop e cards equivalentes no mobile web.
 
-`/exercicios/novo` cria conteúdo próprio. `/exercicios/[exerciseId]` permite editar
+`/personal/exercises/new` cria conteúdo próprio. `/personal/exercises/[exerciseId]` permite editar
 e arquivar apenas item customizado do usuário; exercícios do sistema e arquivados
 são exibidos em modo somente leitura. As mutações geram UUID de operação, enviam a
 versão esperada quando necessária, invalidam cache somente após resposta canônica e

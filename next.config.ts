@@ -1,8 +1,12 @@
 import type { NextConfig } from "next";
+import { legacyRedirects } from "./src/lib/routes/legacy-redirects";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
   allowedDevOrigins: ["127.0.0.1"],
+  async redirects() {
+    return [...legacyRedirects];
+  },
   async headers() {
     return [
       {

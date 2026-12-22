@@ -267,7 +267,7 @@ export async function completeVerifiedStudentInvite(
       credentials: "include",
       body: JSON.stringify({ token }),
     });
-    if (response.ok) return { status: "accepted", redirectTo: "/aluno" };
+    if (response.ok) return { status: "accepted", redirectTo: "/student" };
     if (isInviteServiceUnavailableStatus(response.status)) return inviteUnavailable();
     return readResponseError(response, "Não foi possível aceitar o convite.");
   } catch {
@@ -317,10 +317,10 @@ export async function resolveAuthenticatedAccess(
       },
       redirectTo:
         user.role === "ALUNO"
-          ? "/aluno"
+          ? "/student"
           : me.onboarding.required
             ? "/onboarding"
-            : "/inicio",
+            : "/personal",
       message: "Login confirmado.",
       authMethod,
     };

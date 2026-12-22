@@ -137,7 +137,7 @@ describe("exercise form", () => {
       secondaryMuscleGroupIds: [secondaryId],
     });
     expect(navigation.replace).toHaveBeenCalledWith(
-      `/exercicios/${exerciseId}?saved=created`,
+      `/personal/exercises/${exerciseId}?saved=created`,
     );
     expect(screen.getByRole("status")).toHaveTextContent("Exercício criado com sucesso.");
   });
@@ -288,9 +288,12 @@ describe("exercise form", () => {
       "Exercício criado com sucesso.",
     );
     await waitFor(() =>
-      expect(navigation.replace).toHaveBeenCalledWith(`/exercicios/${exerciseId}`, {
-        scroll: false,
-      }),
+      expect(navigation.replace).toHaveBeenCalledWith(
+        `/personal/exercises/${exerciseId}`,
+        {
+          scroll: false,
+        },
+      ),
     );
   });
 });

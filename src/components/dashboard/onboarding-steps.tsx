@@ -32,21 +32,21 @@ const STEPS: {
     id: "students",
     title: "Cadastre seu primeiro aluno",
     description: "Adicione um aluno à sua carteira para começar a montar os treinos.",
-    href: "/alunos",
+    href: "/personal/students",
     cta: "Ir para alunos",
   },
   {
     id: "exercises",
     title: "Monte seu catálogo de exercícios",
     description: "Cadastre os movimentos que você usa nos treinos do seu espaço.",
-    href: "/exercicios/novo",
+    href: "/personal/exercises/new",
     cta: "Cadastrar exercício",
   },
   {
     id: "training",
     title: "Crie seu primeiro treino ou modelo",
     description: "Monte um modelo reutilizável ou um plano semanal para seus alunos.",
-    href: "/treinos/novo",
+    href: "/personal/workouts/new",
     cta: "Criar treino",
   },
 ];
@@ -199,7 +199,7 @@ function OnboardingChecklist({
           Dica: para vincular um aluno,{" "}
           <Link
             className="font-semibold text-ink-brand underline decoration-brand-400/50 underline-offset-4 hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-            href="/alunos"
+            href="/personal/students"
           >
             Convide um aluno
           </Link>{" "}

@@ -88,7 +88,7 @@ browser envie `role: "ADMIN"` ou `role: "ALUNO"`, o campo BetterAuth possui
 
 No web, o login Google comum iniciado por link de convite usa
 `requestSignUp: false`, mas preserva o token na URL de callback. Após validar
-`/me`, a tela aceita o convite antes de navegar para `/aluno`. Login por
+`/me`, a tela aceita o convite antes de navegar para `/student`. Login por
 e-mail/senha com o mesmo link faz a mesma aceitação após confirmar a role canônica.
 Se o aceite falhar, nenhum dos fluxos redireciona para a área do aluno.
 
