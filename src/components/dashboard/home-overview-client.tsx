@@ -52,8 +52,12 @@ export function HomeOverviewClient() {
     personalOverviewQueryOptions(DEFAULT_PERSONAL_OVERVIEW_LIMITS),
   );
   const exercisesQuery = useQuery(exerciseListQueryOptions(DEFAULT_EXERCISE_FILTERS));
+  const overview = overviewQuery.data;
+  const hasOverview = overview !== undefined;
+  const refreshing = overviewQuery.isFetching;
+  const refreshFailed = overviewQuery.isError && hasOverview && !refreshing;
 
-  if (overviewQuery.isError) {
+  if (overviewQuery.isError && !hasOverview) {
     const error =
       overviewQuery.error instanceof Error
         ? overviewQuery.error
@@ -68,9 +72,8 @@ export function HomeOverviewClient() {
     );
   }
 
-  if (overviewQuery.isPending || !overviewQuery.data) return <DashboardLoading />;
+  if (!overview) return <DashboardLoading />;
 
-  const overview = overviewQuery.data;
   const {
     students,
     invites,
@@ -85,6 +88,33 @@ export function HomeOverviewClient() {
 
   return (
     <div className="space-y-6">
+      {refreshing ? (
+        <p
+          aria-live="polite"
+          className="text-sm font-medium text-ink-secondary"
+          role="status"
+        >
+          Atualizando…
+        </p>
+      ) : null}
+      {refreshFailed ? (
+        <section
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3"
+          role="alert"
+        >
+          <p className="text-sm font-semibold text-ink-primary">
+            Não foi possível atualizar.
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void overviewQuery.refetch();
+            }}
+          >
+            Tentar novamente
+          </Button>
+        </section>
+      ) : null}
       <OnboardingSteps
         exerciseCount={exerciseSummary.activeTotal}
         studentCount={students.total}
@@ -305,7 +335,7 @@ export function HomeOverviewClient() {
                 ) : null}
               </div>
             ) : (
-              <ul className="divide-y divide-border-muted">
+              <ul aria-label="Alunos recentes" className="divide-y divide-border-muted">
                 {recentStudents.slice(0, 5).map((student) => (
                   <li key={student.id}>
                     <Link
@@ -319,7 +349,7 @@ export function HomeOverviewClient() {
                         >
                           {getInitials(student.name)}
                         </span>
-                        <span className="min-w-0">
+                        <span className="min-w-0 flex-1">
                           <span className="block truncate font-semibold text-ink-primary group-hover:text-ink-brand">
                             {student.name}
                           </span>
@@ -398,15 +428,15 @@ export function HomeOverviewClient() {
                       className="group flex min-h-16 min-w-0 items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring sm:px-6"
                       href="/alunos"
                     >
-                      <span className="flex min-w-0 items-center gap-3">
+                      <span className="flex min-w-0 flex-1 items-center gap-3">
                         <span
                           aria-hidden="true"
                           className="grid size-10 shrink-0 place-items-center rounded-full border border-border-muted bg-page text-ink-brand"
                         >
                           <IconMail aria-hidden="true" size={18} stroke={1.8} />
                         </span>
-                        <span className="min-w-0">
-                          <span className="block break-all font-semibold text-ink-primary group-hover:text-ink-brand">
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words font-semibold text-ink-primary group-hover:text-ink-brand">
                             {invite.email}
                           </span>
                           <time

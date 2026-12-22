@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PersonalOverviewResponse } from "@/lib/contracts/personal-overview";
 import { HomeOverviewClient } from "./home-overview-client";
@@ -132,11 +140,14 @@ function renderDashboard() {
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
   clients.push(client);
-  return render(
-    <QueryClientProvider client={client}>
-      <HomeOverviewClient />
-    </QueryClientProvider>,
-  );
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <HomeOverviewClient />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 function metricValues() {
@@ -145,6 +156,39 @@ function metricValues() {
 
 function requestUrls() {
   return fetchMock.mock.calls.map(([input]) => String(input));
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function studentFor(index: number) {
+  return {
+    id: `11111111-1111-4111-8111-${String(100000000000 + index)}`,
+    name: `Aluno ${index + 1}`,
+    email: `aluno${index + 1}@example.test`,
+    status: index % 2 === 0 ? ("ACTIVE" as const) : ("INACTIVE" as const),
+    linkedAt: "2026-09-23T11:30:00Z",
+  };
+}
+
+function inviteFor(index: number) {
+  return {
+    id: `22222222-2222-4222-8222-${String(200000000000 + index)}`,
+    email: `convite${index + 1}@example.test`,
+    createdAt: "2026-09-21T12:00:00Z",
+    expiresAt: "2026-09-28T12:00:00Z",
+  };
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 beforeEach(() => {
@@ -207,6 +251,7 @@ describe("HomeOverviewClient", () => {
       expect(linkedAt).toHaveClass("text-ink-secondary");
     }
     expect(linkedDates[0]).toHaveAttribute("dateTime", marina.linkedAt);
+    expect(screen.getByRole("list", { name: "Alunos recentes" })).toBeInTheDocument();
     expect(screen.getByText("com vínculo ativo")).toHaveClass("text-ink-secondary");
 
     expect(
@@ -329,7 +374,212 @@ describe("HomeOverviewClient", () => {
     renderDashboard();
 
     expect(screen.getByRole("status", { name: "Carregando Início" })).toBeInTheDocument();
+    expect(screen.queryByText("Atualizando…")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Sua base em foco" })).toBeNull();
+  });
+
+  it("keeps data visible and announces Atualizando during a refresh", async () => {
+    let calls = 0;
+    const pending = deferred<Response>();
+    const updated = makeOverview({
+      students: {
+        total: 8,
+        active: 6,
+        inactive: 2,
+        withCurrentAssignment: 4,
+        withoutCurrentAssignment: 2,
+      },
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        calls += 1;
+        return calls === 1 ? overviewResponse() : pending.promise;
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard();
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(metricValues()[0]).toBe("6");
+
+    let refetch!: Promise<unknown>;
+    act(() => {
+      refetch = client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Atualizando…");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("heading", { name: "Sua base em foco" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Carregando Início" })).toBeNull();
+    expect(metricValues()[0]).toBe("6");
+
+    pending.resolve(overviewResponse(updated));
+    await act(async () => {
+      await refetch;
+    });
+    await waitFor(() => expect(metricValues()[0]).toBe("8"));
+    expect(screen.queryByText("Atualizando…")).toBeNull();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+  });
+
+  it("keeps last data and shows inline retry when a refresh fails", async () => {
+    let calls = 0;
+    let refreshFails = true;
+    const updated = makeOverview({
+      students: {
+        total: 8,
+        active: 6,
+        inactive: 2,
+        withCurrentAssignment: 4,
+        withoutCurrentAssignment: 2,
+      },
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        calls += 1;
+        if (calls === 1) return overviewResponse();
+        return refreshFails ? unavailable() : overviewResponse(updated);
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard();
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Não foi possível atualizar.");
+    expect(
+      within(alert).getByRole("button", { name: "Tentar novamente" }),
+    ).toBeInTheDocument();
+    expect(alert).not.toHaveTextContent("Não foi possível carregar o início");
+    expect(screen.getByRole("heading", { name: "Sua base em foco" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(metricValues()[0]).toBe("6");
+    expect(screen.queryByRole("status", { name: "Carregando Início" })).toBeNull();
+
+    refreshFails = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(metricValues()[0]).toBe("8"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    1, 5,
+  ])("renders %i recent students and pending invites with labelled lists", async (count) => {
+    const overview = makeOverview({
+      students: {
+        total: count,
+        active: count,
+        inactive: 0,
+        withCurrentAssignment: 0,
+        withoutCurrentAssignment: count,
+      },
+      invites: { pending: count, used: 0, expired: 0, revoked: 0 },
+      recentStudents: Array.from({ length: count }, (_, index) => studentFor(index)),
+      pendingInvites: Array.from({ length: count }, (_, index) => inviteFor(index)),
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return overviewResponse(overview);
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const studentsList = await screen.findByRole("list", { name: "Alunos recentes" });
+    expect(within(studentsList).getAllByRole("listitem")).toHaveLength(count);
+    const studentLinks = within(studentsList).getAllByRole("link");
+    expect(studentLinks).toHaveLength(count);
+    for (const link of studentLinks) {
+      expect(link).toHaveClass(
+        "min-w-0",
+        "focus-visible:outline-2",
+        "focus-visible:outline-focus-ring",
+      );
+      expect(within(link).getByText(/Vinculado em/).tagName).toBe("TIME");
+    }
+
+    const invitesList = screen.getByRole("list", { name: "Convites pendentes" });
+    expect(within(invitesList).getAllByRole("listitem")).toHaveLength(count);
+    const inviteLinks = within(invitesList).getAllByRole("link");
+    expect(inviteLinks).toHaveLength(count);
+    for (const link of inviteLinks) {
+      expect(link).toHaveClass(
+        "min-w-0",
+        "focus-visible:outline-2",
+        "focus-visible:outline-focus-ring",
+      );
+      expect(link).toHaveAttribute("href", "/alunos");
+      expect(within(link).getByText(/Expira em/).tagName).toBe("TIME");
+    }
+  });
+
+  it("contains long student and invite content while preserving accessible names", async () => {
+    const longStudent = {
+      ...studentFor(0),
+      name: "Maria Fernanda de Albuquerque Santos",
+      email: "maria.fernanda.de.albuquerque.santos+personal@example-long-domain.test",
+    };
+    const longInvite = {
+      ...inviteFor(0),
+      email: "convite.para.aluno.com.nome.muito.longo@example-long-domain.test",
+    };
+    const overview = makeOverview({
+      students: {
+        total: 1,
+        active: 1,
+        inactive: 0,
+        withCurrentAssignment: 0,
+        withoutCurrentAssignment: 1,
+      },
+      invites: { pending: 1, used: 0, expired: 0, revoked: 0 },
+      recentStudents: [longStudent],
+      pendingInvites: [longInvite],
+    });
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return overviewResponse(overview);
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const studentName = await screen.findByText(longStudent.name);
+    expect(studentName).toHaveClass("truncate");
+    expect(studentName.parentElement).toHaveClass("min-w-0", "flex-1");
+    const studentEmail = screen.getByText(longStudent.email);
+    expect(studentEmail).toHaveClass("truncate");
+    const studentLink = studentName.closest("a") as HTMLAnchorElement;
+    expect(studentLink).not.toBeNull();
+    expect(studentLink).toHaveAttribute("href", `/alunos/${longStudent.id}`);
+    expect(studentLink).toHaveClass(
+      "min-w-0",
+      "focus-visible:outline-2",
+      "focus-visible:outline-focus-ring",
+    );
+    expect(studentLink).toHaveAccessibleName(new RegExp(escapeRegExp(longStudent.name)));
+    expect(studentLink).toHaveAccessibleName(new RegExp(escapeRegExp(longStudent.email)));
+
+    const inviteEmail = screen.getByText(longInvite.email);
+    expect(inviteEmail).toHaveClass("break-words");
+    expect(inviteEmail.parentElement).toHaveClass("min-w-0", "flex-1");
+    const inviteLink = inviteEmail.closest("a") as HTMLAnchorElement;
+    expect(inviteLink).not.toBeNull();
+    expect(inviteLink).toHaveAttribute("href", "/alunos");
+    expect(inviteLink).toHaveClass(
+      "min-w-0",
+      "focus-visible:outline-2",
+      "focus-visible:outline-focus-ring",
+    );
+    expect(inviteLink).toHaveAccessibleName(new RegExp(escapeRegExp(longInvite.email)));
+    const expires = within(inviteLink).getByText(/Expira em/);
+    expect(expires.tagName).toBe("TIME");
+    expect(expires).toHaveAttribute("dateTime", longInvite.expiresAt);
   });
 
   it("shows a recoverable overview error and refetches on retry", async () => {
