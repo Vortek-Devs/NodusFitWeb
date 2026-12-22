@@ -12,17 +12,25 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersonalProfileEditClient } from "./personal-profile-edit-client";
 
-const { refresh, replace } = vi.hoisted(() => ({
+const { refresh, replace, optimizeAvatarImageMock } = vi.hoisted(() => ({
   refresh: vi.fn(),
   replace: vi.fn(),
+  optimizeAvatarImageMock: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace }) }));
+vi.mock("@/lib/images/avatar-image-optimizer", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/images/avatar-image-optimizer")>();
+  return { ...actual, optimizeAvatarImage: optimizeAvatarImageMock };
+});
 
 const userId = "user-1";
 const profileId = "11111111-1111-4111-8111-111111111111";
 const otherProfileId = "22222222-2222-4222-8222-222222222222";
 const endpoint = "/api/backend/v1/me/personal-profile";
 const meEndpoint = "/api/backend/me";
+const avatarEndpoint = "/api/backend/v1/me/avatar";
+const avatarUpdatedAt = "2026-12-22T01:00:00Z";
 
 const profile = {
   id: profileId,
@@ -135,6 +143,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   refresh.mockReset();
   replace.mockReset();
+  optimizeAvatarImageMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -956,4 +965,142 @@ describe("PersonalProfileEditClient", () => {
 
     expect(screen.getByLabelText("Especialidade")).toHaveValue("Corrida");
   });
+
+  it("does not render photo controls or call avatar endpoints when /api/me omits avatarSource", async () => {
+    mockProfileApi(() => savedProfile());
+    renderEditor();
+    await waitForLoaded();
+
+    expect(screen.queryByRole("region", { name: "Foto de perfil" })).toBeNull();
+    expect(screen.queryByLabelText("Alterar foto")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remover foto" })).toBeNull();
+    expect(screen.queryByText("Foto de perfil")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([meEndpoint]);
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === avatarEndpoint)).toBe(
+      false,
+    );
+    expect(optimizeAvatarImageMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["GOOGLE", "https://lh3.googleusercontent.com/a/avatar.jpg"],
+    ["CUSTOM", "https://cdn.example.test/avatar.webp"],
+    ["NONE", null],
+  ] as const)("renders the photo section when /api/me exposes avatarSource %s", async (avatarSource, image) => {
+    const withPhoto = meResponse({ user: { avatarSource, image } });
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) === meEndpoint) return Response.json(withPhoto);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderEditor();
+    await waitForLoaded();
+
+    const region = screen.getByRole("region", { name: "Foto de perfil" });
+    expect(region).toHaveAttribute("data-avatar-source", avatarSource);
+    if (image) {
+      const img = screen.getByRole("img", { name: "Foto de perfil de Personal Nodus" });
+      expect(img).toHaveAttribute("src", image);
+      expect(img).toHaveAttribute("referrerpolicy", "no-referrer");
+      expect(screen.getByRole("button", { name: "Remover foto" })).toBeEnabled();
+    } else {
+      expect(screen.queryByRole("img")).toBeNull();
+      expect(within(region).getByText("PN")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Remover foto" })).toBeNull();
+    }
+    expect(screen.getByLabelText("Alterar foto")).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === avatarEndpoint)).toBe(
+      false,
+    );
+    expect(optimizeAvatarImageMock).not.toHaveBeenCalled();
+  });
+
+  it("uploads and removes the photo in the editor, updating the avatar and refreshing the router", async () => {
+    const optimizedFile = new File([new Uint8Array(24)], "avatar.webp", {
+      type: "image/webp",
+    });
+    optimizeAvatarImageMock.mockResolvedValue({
+      file: optimizedFile,
+      width: 512,
+      height: 512,
+      bytes: 24,
+      type: "image/webp",
+      originalBytes: 16,
+    });
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === meEndpoint && (!init?.method || init.method === "GET")) {
+        return Response.json(
+          meResponse({ user: { avatarSource: "CUSTOM", image: null } }),
+        );
+      }
+      if (url === avatarEndpoint && init?.method === "PUT") {
+        return Response.json({
+          image: "https://cdn.example.test/avatar.webp",
+          avatarSource: "CUSTOM",
+          updatedAt: avatarUpdatedAt,
+        });
+      }
+      if (url === avatarEndpoint && init?.method === "DELETE") {
+        return Response.json({
+          image: null,
+          avatarSource: "NONE",
+          updatedAt: avatarUpdatedAt,
+        });
+      }
+      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${url}`);
+    });
+    renderEditor();
+    await waitForLoaded();
+    expect(photoRegion()).toHaveAttribute("data-avatar-source", "CUSTOM");
+    expect(screen.getByText("PN")).toBeInTheDocument();
+
+    const input = screen.getByLabelText("Alterar foto");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "foto.png", { type: "image/png" })] },
+    });
+
+    expect(await screen.findByText("Foto de perfil atualizada.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    const img = await screen.findByRole("img", {
+      name: "Foto de perfil de Personal Nodus",
+    });
+    expect(img).toHaveAttribute("src", "https://cdn.example.test/avatar.webp");
+    expect(photoRegion()).toHaveAttribute("data-avatar-source", "CUSTOM");
+    expect(screen.getByRole("button", { name: "Remover foto" })).toBeEnabled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(optimizeAvatarImageMock).toHaveBeenCalledTimes(1);
+    const avatarPut = fetchMock.mock.calls.find(
+      ([url, init]) => String(url) === avatarEndpoint && init?.method === "PUT",
+    );
+    expect(avatarPut).toBeDefined();
+    expect(avatarPut?.[1]?.body).toBeInstanceOf(FormData);
+    expect((avatarPut?.[1]?.body as FormData).get("file")).toBeInstanceOf(File);
+    expect(putCalls()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remover foto" }));
+
+    expect(await screen.findByText("Foto de perfil removida.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    await waitFor(() => expect(screen.queryByRole("img")).toBeNull());
+    expect(screen.getByText("PN")).toBeInTheDocument();
+    expect(photoRegion()).toHaveAttribute("data-avatar-source", "NONE");
+    expect(screen.queryByRole("button", { name: "Remover foto" })).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    const avatarDelete = fetchMock.mock.calls.find(
+      ([url, init]) => String(url) === avatarEndpoint && init?.method === "DELETE",
+    );
+    expect(avatarDelete).toBeDefined();
+    expect(putCalls()).toHaveLength(0);
+  });
 });
+
+function photoRegion() {
+  return screen.getByRole("region", { name: "Foto de perfil" });
+}

@@ -9,6 +9,21 @@ import {
 } from "./students";
 
 export type NodusRole = "PERSONAL" | "ALUNO" | "ADMIN";
+export type AvatarSource = "NONE" | "GOOGLE" | "CUSTOM";
+
+export function isAvatarSource(value: unknown): value is AvatarSource {
+  return value === "NONE" || value === "GOOGLE" || value === "CUSTOM";
+}
+
+export function isAvatarImageUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !value.startsWith("https://")) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
 
 export interface AuthenticatedNodusUser {
   userId: string;
@@ -20,6 +35,10 @@ export interface AuthenticatedNodusUser {
   isBanned: boolean;
   personalProfileId: string | null;
   studentProfileId: string | null;
+  /** Contrato proposto VOR-178 (opcional até a API expor). */
+  image?: string | null;
+  /** Capacidade VOR-178: presente somente quando a API suporta foto de perfil. */
+  avatarSource?: AvatarSource;
 }
 
 export interface MeResponse {
@@ -69,6 +88,8 @@ export function isMeResponse(value: unknown): value is MeResponse {
     typeof user.isBanned === "boolean" &&
     (user.personalProfileId === null || isUuid(user.personalProfileId)) &&
     (user.studentProfileId === null || isUuid(user.studentProfileId)) &&
+    (user.image === undefined || user.image === null || isAvatarImageUrl(user.image)) &&
+    (user.avatarSource === undefined || isAvatarSource(user.avatarSource)) &&
     typeof onboarding.required === "boolean" &&
     Array.isArray(onboarding.missingFields) &&
     onboarding.missingFields.every((field) => typeof field === "string") &&
