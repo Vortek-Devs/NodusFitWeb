@@ -666,9 +666,6 @@ describe("PersonalProfileEditClient", () => {
     renderEditor();
     await waitForLoaded();
 
-    fireEvent.change(screen.getByLabelText("CREF"), {
-      target: { value: "12345-G/SP" },
-    });
     const refreshButton = screen.getByRole("button", { name: "Atualizar dados" });
     expect(refreshButton).toHaveClass("focus-visible:outline-2");
     fireEvent.click(refreshButton);
@@ -677,7 +674,10 @@ describe("PersonalProfileEditClient", () => {
     expect(updating).toHaveAttribute("role", "status");
     expect(updating).toHaveAttribute("aria-live", "polite");
     expect(screen.getByLabelText("CPF")).toHaveValue("529.982.247-25");
-    expect(screen.getByLabelText("CREF")).toHaveValue("12345-G/SP");
+    expect(screen.getByLabelText("CPF")).toBeDisabled();
+    expect(screen.getByLabelText("CREF")).toHaveValue("123456-G/SP");
+    expect(screen.getByLabelText("Telefone")).toBeDisabled();
+    expect(screen.getByLabelText("Especialidade")).toBeDisabled();
     expect(screen.queryByText("Carregando dados profissionais…")).toBeNull();
     expect(refreshButton).toBeDisabled();
     const form = screen.getByLabelText("CPF").closest("form");
@@ -729,12 +729,6 @@ describe("PersonalProfileEditClient", () => {
     renderEditor();
     await waitForLoaded();
 
-    fireEvent.change(screen.getByLabelText("CREF"), {
-      target: { value: "12345-G/SP" },
-    });
-    fireEvent.change(screen.getByLabelText("Telefone"), {
-      target: { value: "(11) 98888-7777" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "Atualizar dados" }));
 
     const alert = await screen.findByRole("alert");
@@ -742,8 +736,8 @@ describe("PersonalProfileEditClient", () => {
       "Não foi possível atualizar os dados profissionais. Tente novamente.",
     );
     expect(screen.getByLabelText("CPF")).toHaveValue("529.982.247-25");
-    expect(screen.getByLabelText("CREF")).toHaveValue("12345-G/SP");
-    expect(screen.getByLabelText("Telefone")).toHaveValue("(11) 98888-7777");
+    expect(screen.getByLabelText("CREF")).toHaveValue("123456-G/SP");
+    expect(screen.getByLabelText("Telefone")).toHaveValue("(11) 99999-9999");
     expect(screen.queryByText("Atualizando…")).toBeNull();
     expect(screen.queryByText("Carregando dados profissionais…")).toBeNull();
     expect(screen.getByRole("button", { name: "Salvar perfil" })).toBeEnabled();
@@ -758,6 +752,96 @@ describe("PersonalProfileEditClient", () => {
     expect(screen.getByLabelText("Telefone")).toHaveValue("(11) 99999-9999");
     expect(gets).toBe(3);
     expect(putCalls()).toHaveLength(0);
+  });
+
+  it.each([
+    ["CPF", "111.444.777-35", "529.982.247-25"],
+    ["CREF", "54321-G/SP", "123456-G/SP"],
+    ["Telefone", "(11) 98888-7777", "(11) 99999-9999"],
+    ["Especialidade", "Performance", "Hipertrofia"],
+  ])("disables Atualizar dados with an accessible explanation while %s has unsaved edits", async (label, changedValue, originalValue) => {
+    mockProfileApi(() => savedProfile());
+    renderEditor();
+    await waitForLoaded();
+
+    const refreshButton = screen.getByRole("button", { name: "Atualizar dados" });
+    expect(refreshButton).toBeEnabled();
+    expect(
+      screen.queryByText("Salve ou descarte suas alterações para atualizar os dados."),
+    ).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: changedValue },
+    });
+
+    expect(refreshButton).toBeDisabled();
+    expect(refreshButton).toHaveAttribute("aria-describedby", "refresh-hint");
+    expect(refreshButton).toHaveAttribute(
+      "title",
+      "Salve ou descarte suas alterações para atualizar os dados.",
+    );
+    const hint = screen.getByText(
+      "Salve ou descarte suas alterações para atualizar os dados.",
+    );
+    expect(hint).toHaveAttribute("id", "refresh-hint");
+    expect(hint).toBeVisible();
+    expect(screen.getByLabelText(label)).toHaveValue(changedValue);
+
+    fireEvent.click(refreshButton);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Atualizando…")).toBeNull();
+    expect(screen.getByRole("button", { name: "Salvar perfil" })).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: originalValue },
+    });
+    expect(refreshButton).toBeEnabled();
+    expect(refreshButton).not.toHaveAttribute("aria-describedby");
+    expect(
+      screen.queryByText("Salve ou descarte suas alterações para atualizar os dados."),
+    ).toBeNull();
+    expect(putCalls()).toHaveLength(0);
+  });
+
+  it("re-enables Atualizar dados after a successful save and disables it again on a new edit", async () => {
+    mockProfileApi(() => savedProfile({ cref: "54321-G/SP" }));
+    renderEditor();
+    await waitForLoaded();
+
+    const refreshButton = screen.getByRole("button", { name: "Atualizar dados" });
+    fireEvent.change(screen.getByLabelText("CREF"), {
+      target: { value: "54321-G/SP" },
+    });
+    expect(refreshButton).toBeDisabled();
+    fireEvent.click(refreshButton);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    submitForm();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Perfil atualizado com sucesso.",
+    );
+    expect(screen.getByLabelText("CREF")).toHaveValue("54321-G/SP");
+    expect(screen.getByRole("button", { name: "Atualizar dados" })).toBeEnabled();
+    expect(
+      screen.queryByText("Salve ou descarte suas alterações para atualizar os dados."),
+    ).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("CREF"), {
+      target: { value: "12345-G/SP" },
+    });
+    const dirtyButton = screen.getByRole("button", { name: "Atualizar dados" });
+    expect(dirtyButton).toBeDisabled();
+    expect(
+      screen.getByText("Salve ou descarte suas alterações para atualizar os dados."),
+    ).toBeVisible();
+    fireEvent.click(dirtyButton);
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url) === meEndpoint),
+    ).toHaveLength(1);
+    expect(putCalls()).toHaveLength(1);
   });
 
   it("keeps a stored specialty outside the onboarding options instead of dropping it", async () => {

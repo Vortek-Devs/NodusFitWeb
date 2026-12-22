@@ -93,6 +93,7 @@ const SESSION_REDIRECT = "/acesso?perfil=personal";
 const ONBOARDING_REDIRECT = "/onboarding";
 const ACCOUNT_MISMATCH_MESSAGE =
   "Não foi possível confirmar o perfil desta conta. Recarregue a página.";
+const REFRESH_DIRTY_HINT = "Salve ou descarte suas alterações para atualizar os dados.";
 
 function profileToFormValues(profile: PersonalProfile): PersonalProfileFormValues {
   return {
@@ -101,6 +102,18 @@ function profileToFormValues(profile: PersonalProfile): PersonalProfileFormValue
     telefone: formatPersonalProfileField("telefone", profile.telefone),
     especialidade: profile.especialidade ?? "",
   };
+}
+
+function sameProfileValues(
+  left: PersonalProfileFormValues,
+  right: PersonalProfileFormValues,
+): boolean {
+  return (
+    left.cpf === right.cpf &&
+    left.cref === right.cref &&
+    left.telefone === right.telefone &&
+    left.especialidade === right.especialidade
+  );
 }
 
 function hasFieldErrors(errors: EditableProfileFieldErrors): boolean {
@@ -118,6 +131,12 @@ export function PersonalProfileEditClient({
 }: PersonalProfileEditClientProps) {
   const router = useRouter();
   const [values, setValues] = useState<PersonalProfileFormValues>({
+    cpf: "",
+    cref: "",
+    telefone: "",
+    especialidade: "",
+  });
+  const [baseline, setBaseline] = useState<PersonalProfileFormValues>({
     cpf: "",
     cref: "",
     telefone: "",
@@ -191,7 +210,9 @@ export function PersonalProfileEditClient({
           return;
         }
         hasLoadedRef.current = true;
-        setValues(profileToFormValues(profile));
+        const nextValues = profileToFormValues(profile);
+        setValues(nextValues);
+        setBaseline(nextValues);
         setTouched({});
         setSubmitted(false);
         setServerErrors({});
@@ -234,7 +255,7 @@ export function PersonalProfileEditClient({
   }, [redirectTarget, router]);
 
   function requestRefresh() {
-    if (pending || refreshing || redirectTarget) return;
+    if (pending || refreshing || dirty || redirectTarget) return;
     setRefreshError(null);
     if (hasLoadedRef.current) setRefreshing(true);
     else setLoadError(null);
@@ -242,6 +263,7 @@ export function PersonalProfileEditClient({
   }
 
   const clientErrors = validatePersonalProfileValues(values);
+  const dirty = ready && !sameProfileValues(values, baseline);
   const displayedErrors: EditableProfileFieldErrors = {
     ...(submitted ? clientErrors : {}),
     ...serverErrors,
@@ -346,7 +368,9 @@ export function PersonalProfileEditClient({
         else if (result.message) focusSummaryRef.current = true;
         return;
       }
-      setValues(profileToFormValues(result.profile));
+      const nextValues = profileToFormValues(result.profile);
+      setValues(nextValues);
+      setBaseline(nextValues);
       setTouched({});
       setSubmitted(false);
       setServerErrors({});
@@ -400,14 +424,21 @@ export function PersonalProfileEditClient({
           Perfil profissional
         </p>
         <button
+          aria-describedby={dirty ? "refresh-hint" : undefined}
           className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-ink-primary transition-colors hover:border-brand-400/40 hover:text-ink-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={pending || refreshing}
+          disabled={pending || refreshing || dirty}
           onClick={requestRefresh}
+          title={dirty ? REFRESH_DIRTY_HINT : undefined}
           type="button"
         >
           Atualizar dados
         </button>
       </div>
+      {dirty ? (
+        <p className="text-xs leading-5 text-ink-secondary" id="refresh-hint">
+          {REFRESH_DIRTY_HINT}
+        </p>
+      ) : null}
       {refreshing ? (
         <p
           aria-live="polite"
@@ -425,7 +456,7 @@ export function PersonalProfileEditClient({
           <p>{refreshError}</p>
           <button
             className="inline-flex min-h-11 items-center justify-center rounded-lg border border-danger/40 bg-surface px-3 text-sm font-bold text-danger-text transition-colors hover:border-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={pending || refreshing}
+            disabled={pending || refreshing || dirty}
             onClick={requestRefresh}
             type="button"
           >
@@ -500,6 +531,7 @@ export function PersonalProfileEditClient({
                     fieldClassName,
                     field === "telefone" && "min-w-0 flex-1 rounded-l-none",
                   )}
+                  disabled={refreshing}
                   id={field}
                   inputMode={config.inputMode}
                   name={field}
@@ -540,6 +572,7 @@ export function PersonalProfileEditClient({
             }
             aria-invalid={serverErrors.especialidade ? "true" : undefined}
             className={fieldClassName}
+            disabled={refreshing}
             id="especialidade"
             name="especialidade"
             onChange={(event) => handleSpecialtyChange(event.currentTarget.value)}
