@@ -9,6 +9,21 @@ import {
 } from "./students";
 
 export type NodusRole = "PERSONAL" | "ALUNO" | "ADMIN";
+export type AvatarSource = "NONE" | "GOOGLE" | "CUSTOM";
+
+export function isAvatarSource(value: unknown): value is AvatarSource {
+  return value === "NONE" || value === "GOOGLE" || value === "CUSTOM";
+}
+
+export function isAvatarImageUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !value.startsWith("https://")) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
 
 export interface AuthenticatedNodusUser {
   userId: string;
@@ -20,6 +35,12 @@ export interface AuthenticatedNodusUser {
   isBanned: boolean;
   personalProfileId: string | null;
   studentProfileId: string | null;
+  /**
+   * Contrato proposto VOR-178 (opcional até a API expor). Campos opcionais
+   * chegam não confiáveis do provedor; a sanitização acontece na borda de uso.
+   */
+  image?: unknown;
+  avatarSource?: unknown;
 }
 
 export interface MeResponse {

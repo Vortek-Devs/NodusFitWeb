@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { PersonalProfilePhoto } from "@/components/profile/personal-profile-photo";
 import {
   buildPersonalProfilePayload,
   formatFieldWithCaret,
@@ -30,6 +31,11 @@ import {
   PersonalProfileLoadError,
   savePersonalProfile,
 } from "@/features/profile/profile-api";
+import {
+  type AvatarSource,
+  isAvatarImageUrl,
+  isAvatarSource,
+} from "@/lib/contracts/nodus-api";
 import { cn } from "@/lib/utils";
 
 const useSafeLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -125,6 +131,30 @@ interface PersonalProfileEditClientProps {
   expectedProfileId: string;
 }
 
+interface ProfilePhotoState {
+  image: string | null;
+  avatarSource: AvatarSource;
+}
+
+/**
+ * Sanitiza a borda de consumo do contrato proposto VOR-178: só habilita a
+ * foto quando avatarSource é um valor conhecido. Com avatarSource válido, uma
+ * image inválida degrada apenas a imagem para o fallback de iniciais (mantendo
+ * os controles para trocar a foto); avatarSource ausente/inválido desabilita a
+ * seção inteira (tela como hoje).
+ */
+function readProfilePhotoState(user: {
+  image?: unknown;
+  avatarSource?: unknown;
+}): ProfilePhotoState | null {
+  if (!isAvatarSource(user.avatarSource)) return null;
+  const { avatarSource } = user;
+  if (user.image === undefined || user.image === null || !isAvatarImageUrl(user.image)) {
+    return { image: null, avatarSource };
+  }
+  return { image: user.image, avatarSource };
+}
+
 export function PersonalProfileEditClient({
   expectedUserId,
   expectedProfileId,
@@ -148,6 +178,8 @@ export function PersonalProfileEditClient({
   const [redirectTarget, setRedirectTarget] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<ProfilePhotoState | null>(null);
+  const [accountName, setAccountName] = useState("");
   const [touched, setTouched] = useState<Partial<Record<PersonalProfileField, boolean>>>(
     {},
   );
@@ -213,6 +245,8 @@ export function PersonalProfileEditClient({
           return;
         }
         hasLoadedRef.current = true;
+        setAccountName(me.user.name);
+        setPhoto(readProfilePhotoState(me.user));
         const nextValues = profileToFormValues(profile);
         setValues(nextValues);
         setBaseline(nextValues);
@@ -256,6 +290,18 @@ export function PersonalProfileEditClient({
     redirectedToRef.current = redirectTarget;
     router.replace(redirectTarget, { scroll: false });
   }, [redirectTarget, router]);
+
+  function handlePhotoChange(next: {
+    image: string | null;
+    avatarSource: "NONE" | "CUSTOM";
+  }) {
+    setPhoto((current) =>
+      current
+        ? { ...current, image: next.image, avatarSource: next.avatarSource }
+        : current,
+    );
+    router.refresh();
+  }
 
   function requestRefresh() {
     if (pending || refreshing || dirty || redirectTarget) return;
@@ -451,6 +497,14 @@ export function PersonalProfileEditClient({
 
   return (
     <div className="flex flex-col gap-3">
+      {photo ? (
+        <PersonalProfilePhoto
+          avatarSource={photo.avatarSource}
+          image={photo.image}
+          name={accountName}
+          onImageChange={handlePhotoChange}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-brand">
           Perfil profissional
