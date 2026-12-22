@@ -1,5 +1,6 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { personalOverviewQueryKeys } from "@/features/personal-overview/personal-overview-query-keys";
 import type {
   ArchiveExerciseInput,
   CreateExerciseInput,
@@ -212,7 +213,7 @@ describe("exercise transport", () => {
 });
 
 describe("exercise mutation cache", () => {
-  it("invalidates list and canonical detail for every validated mutation", async () => {
+  it("invalidates list, canonical detail and personal overview for every validated mutation", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation(() => Promise.resolve(Response.json(canonical))),
@@ -243,13 +244,16 @@ describe("exercise mutation cache", () => {
       archiveExerciseMutationOptions(client, exerciseId),
     ).mutate(archiveInput);
 
-    expect(invalidate).toHaveBeenCalledTimes(6);
+    expect(invalidate).toHaveBeenCalledTimes(9);
     for (let index = 0; index < 3; index += 1) {
-      expect(invalidate).toHaveBeenNthCalledWith(index * 2 + 1, {
+      expect(invalidate).toHaveBeenNthCalledWith(index * 3 + 1, {
         queryKey: exerciseQueryKeys.lists(),
       });
-      expect(invalidate).toHaveBeenNthCalledWith(index * 2 + 2, {
+      expect(invalidate).toHaveBeenNthCalledWith(index * 3 + 2, {
         queryKey: exerciseQueryKeys.detail(exerciseId),
+      });
+      expect(invalidate).toHaveBeenNthCalledWith(index * 3 + 3, {
+        queryKey: personalOverviewQueryKeys.all,
       });
     }
   });

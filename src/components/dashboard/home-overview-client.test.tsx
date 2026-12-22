@@ -619,6 +619,48 @@ describe("HomeOverviewClient", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("shows onboarding remediation when a refresh fails with 409 ONBOARDING_REQUIRED and keeps data", async () => {
+    let refreshFails = false;
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) {
+        if (!refreshFails) return overviewResponse();
+        return Response.json(
+          {
+            type: "about:blank",
+            title: "Onboarding obrigatório",
+            status: 409,
+            detail: "Complete o perfil personal.",
+            code: "ONBOARDING_REQUIRED",
+          },
+          { status: 409 },
+        );
+      }
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const { client } = renderDashboard();
+    expect(await screen.findByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+
+    refreshFails = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["personal-overview"] });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { name: "Complete seu perfil profissional" }),
+    ).toBeInTheDocument();
+    expect(within(alert).getByRole("link", { name: "Completar perfil" })).toHaveAttribute(
+      "href",
+      "/onboarding",
+    );
+    expect(within(alert).queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    expect(alert).not.toHaveTextContent("Não foi possível atualizar.");
+    expect(screen.getByRole("heading", { name: "Sua base em foco" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Marina Lopes/ })).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it.each([
     1, 5,
   ])("renders %i recent students and pending invites with labelled lists", async (count) => {

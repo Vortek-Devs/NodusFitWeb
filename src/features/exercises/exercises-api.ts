@@ -1,4 +1,5 @@
 import { mutationOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { personalOverviewQueryKeys } from "@/features/personal-overview/personal-overview-query-keys";
 import { nodusApiRequest } from "@/lib/api/nodus-api-client";
 import {
   type ArchiveExerciseInput,
@@ -177,5 +178,6 @@ async function invalidateAfterMutation(
     queryClient.invalidateQueries({
       queryKey: exerciseQueryKeys.detail(response.id),
     }),
+    queryClient.invalidateQueries({ queryKey: personalOverviewQueryKeys.all }),
   ]);
 }

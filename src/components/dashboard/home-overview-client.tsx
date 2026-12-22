@@ -93,6 +93,12 @@ export function HomeOverviewClient() {
     pendingInvites,
   } = overview;
   const trainingCount = workoutTemplates.total + trainingPlans.total;
+  const refreshApiError =
+    overviewQuery.isError && !refreshing && overviewQuery.error instanceof NodusApiError
+      ? overviewQuery.error
+      : null;
+  const refreshOnboardingRequired =
+    refreshApiError?.status === 409 && refreshApiError.code === "ONBOARDING_REQUIRED";
 
   return (
     <div className="space-y-6">
@@ -110,17 +116,43 @@ export function HomeOverviewClient() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3"
           role="alert"
         >
-          <p className="text-sm font-semibold text-ink-primary">
-            Não foi possível atualizar.
-          </p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void overviewQuery.refetch();
-            }}
-          >
-            Tentar novamente
-          </Button>
+          {refreshOnboardingRequired ? (
+            <>
+              <div>
+                <h2 className="text-sm font-bold text-ink-primary">
+                  Complete seu perfil profissional
+                </h2>
+                <p className="mt-1 text-sm text-ink-secondary">
+                  Finalize os dados obrigatórios antes de acessar seus alunos.
+                </p>
+                {refreshApiError ? (
+                  <p className="mt-1 break-all text-xs text-ink-tertiary">
+                    Código: {refreshApiError.code}
+                    {refreshApiError.traceId
+                      ? ` · Correlação: ${refreshApiError.traceId}`
+                      : ""}
+                  </p>
+                ) : null}
+              </div>
+              <Button variant="outline" asChild>
+                <Link href="/onboarding">Completar perfil</Link>
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-ink-primary">
+                Não foi possível atualizar.
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void overviewQuery.refetch();
+                }}
+              >
+                Tentar novamente
+              </Button>
+            </>
+          )}
         </section>
       ) : null}
       <OnboardingSteps

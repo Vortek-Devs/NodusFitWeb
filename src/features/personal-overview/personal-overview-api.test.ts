@@ -63,6 +63,33 @@ describe("personal overview API", () => {
     ]);
   });
 
+  it.each([
+    [0, 1],
+    [21, 20],
+    [2.5, 5],
+    [Number.NaN, 5],
+    [-3, 1],
+    [5, 5],
+    [20, 20],
+  ])("normalizes overview limit %s to %i", async (value, expected) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(overview));
+    vi.stubGlobal("fetch", fetcher);
+
+    expect(
+      personalOverviewLimitsToSearchParams({
+        recentStudentsLimit: value,
+        pendingInvitesLimit: value,
+      }).toString(),
+    ).toBe(`recentStudentsLimit=${expected}&pendingInvitesLimit=${expected}`);
+    await getPersonalOverview({
+      recentStudentsLimit: value,
+      pendingInvitesLimit: value,
+    });
+    expect(fetcher.mock.calls[0][0]).toBe(
+      `/api/backend/v1/personal/overview?recentStudentsLimit=${expected}&pendingInvitesLimit=${expected}`,
+    );
+  });
+
   it("rejects malformed overview responses through the real fetcher", async () => {
     const fetcher = vi
       .fn<typeof fetch>()

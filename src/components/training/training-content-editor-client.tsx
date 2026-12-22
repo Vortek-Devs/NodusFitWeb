@@ -21,6 +21,7 @@ import {
   exerciseListQueryOptions,
   exerciseOptionsQueryOptions,
 } from "@/features/exercises/exercises-api";
+import { personalOverviewQueryKeys } from "@/features/personal-overview/personal-overview-query-keys";
 import {
   DEFAULT_STUDENT_FILTERS,
   studentQueryKeys,
@@ -1693,6 +1694,7 @@ function WorkoutAssignmentForm({
   planVersionId: string;
   initialStudentId?: string;
 }) {
+  const queryClient = useQueryClient();
   const [studentSearch, setStudentSearch] = useState("");
   const [studentId, setStudentId] = useState(initialStudentId ?? "");
   const [startsOn, setStartsOn] = useState(localCalendarDate);
@@ -1751,6 +1753,7 @@ function WorkoutAssignmentForm({
         replacesAssignmentId: null,
         replacementReason: null,
       });
+      await queryClient.invalidateQueries({ queryKey: personalOverviewQueryKeys.all });
       const student = activeStudents.find((item) => item.id === studentId);
       setCompletedPayloadKey(payloadKey);
       operationRef.current = null;
@@ -1987,6 +1990,7 @@ async function invalidateTrainingQueries(
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: listKey }),
     queryClient.invalidateQueries({ queryKey: detailOptions.queryKey }),
+    queryClient.invalidateQueries({ queryKey: personalOverviewQueryKeys.all }),
   ]);
 }
 
