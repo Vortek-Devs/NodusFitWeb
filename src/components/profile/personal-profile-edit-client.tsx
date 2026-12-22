@@ -27,6 +27,7 @@ import {
   type EditableProfileFieldErrors,
   fetchPersonalProfile,
   type PersonalProfile,
+  PersonalProfileLoadError,
   savePersonalProfile,
 } from "@/features/profile/profile-api";
 import { cn } from "@/lib/utils";
@@ -88,6 +89,11 @@ const FIELD_LABELS: Record<EditableProfileField, string> = {
   especialidade: "Especialidade",
 };
 
+const SESSION_REDIRECT = "/acesso?perfil=personal";
+const ONBOARDING_REDIRECT = "/onboarding";
+const ACCOUNT_MISMATCH_MESSAGE =
+  "Não foi possível confirmar o perfil desta conta. Recarregue a página.";
+
 function profileToFormValues(profile: PersonalProfile): PersonalProfileFormValues {
   return {
     cpf: formatPersonalProfileField("cpf", profile.cpf),
@@ -120,6 +126,9 @@ export function PersonalProfileEditClient({
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [redirectTarget, setRedirectTarget] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [touched, setTouched] = useState<Partial<Record<PersonalProfileField, boolean>>>(
     {},
   );
@@ -135,40 +144,79 @@ export function PersonalProfileEditClient({
   const pendingCarets = useRef<Partial<Record<PersonalProfileField, number>>>({});
   const summaryRef = useRef<HTMLDivElement>(null);
   const focusSummaryRef = useRef(false);
+  const hasLoadedRef = useRef(false);
+  const redirectedToRef = useRef<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: loadAttempt re-dispara o carregamento ao tentar novamente.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loadAttempt re-dispara o carregamento/atualização manual.
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    setReady(false);
-    setLoadError(null);
+    if (hasLoadedRef.current) {
+      setRefreshing(true);
+      setRefreshError(null);
+    } else {
+      setLoadError(null);
+    }
 
     fetchPersonalProfile(controller.signal)
       .then((me) => {
         if (!active) return;
-        const profile = me.personalProfile;
-        const matches =
-          me.user.userId === expectedUserId &&
-          me.user.role === "PERSONAL" &&
-          profile !== null &&
-          me.user.personalProfileId === profile.id &&
-          profile.id === expectedProfileId;
-        if (!matches) {
-          setLoadError(
-            "Não foi possível confirmar o perfil desta conta. Recarregue a página.",
-          );
+        if (me.user.userId !== expectedUserId || me.user.role !== "PERSONAL") {
+          hasLoadedRef.current = false;
+          setReady(false);
+          setRefreshing(false);
+          setRefreshError(null);
+          setLoadError(ACCOUNT_MISMATCH_MESSAGE);
           return;
         }
+        if (
+          me.onboarding.required ||
+          me.personalProfile === null ||
+          me.user.personalProfileId === null
+        ) {
+          setRefreshing(false);
+          setRedirectTarget(ONBOARDING_REDIRECT);
+          return;
+        }
+        const profile = me.personalProfile;
+        if (
+          me.user.personalProfileId !== profile.id ||
+          profile.id !== expectedProfileId
+        ) {
+          hasLoadedRef.current = false;
+          setReady(false);
+          setRefreshing(false);
+          setRefreshError(null);
+          setLoadError(ACCOUNT_MISMATCH_MESSAGE);
+          return;
+        }
+        hasLoadedRef.current = true;
         setValues(profileToFormValues(profile));
         setTouched({});
         setSubmitted(false);
         setServerErrors({});
         setGeneralError(null);
         setNotice(null);
+        setRefreshError(null);
+        setLoadError(null);
         setReady(true);
+        setRefreshing(false);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!active) return;
+        if (error instanceof Error && error.name === "AbortError") return;
+        if (error instanceof PersonalProfileLoadError && error.status === 401) {
+          setRefreshing(false);
+          setRedirectTarget(SESSION_REDIRECT);
+          return;
+        }
+        if (hasLoadedRef.current) {
+          setRefreshing(false);
+          setRefreshError(
+            "Não foi possível atualizar os dados profissionais. Tente novamente.",
+          );
+          return;
+        }
         setLoadError("Não foi possível carregar seus dados profissionais.");
       });
 
@@ -177,6 +225,21 @@ export function PersonalProfileEditClient({
       controller.abort();
     };
   }, [expectedUserId, expectedProfileId, loadAttempt]);
+
+  useEffect(() => {
+    if (!redirectTarget) return;
+    if (redirectedToRef.current === redirectTarget) return;
+    redirectedToRef.current = redirectTarget;
+    router.replace(redirectTarget, { scroll: false });
+  }, [redirectTarget, router]);
+
+  function requestRefresh() {
+    if (pending || refreshing || redirectTarget) return;
+    setRefreshError(null);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoadError(null);
+    setLoadAttempt((current) => current + 1);
+  }
 
   const clientErrors = validatePersonalProfileValues(values);
   const displayedErrors: EditableProfileFieldErrors = {
@@ -258,7 +321,7 @@ export function PersonalProfileEditClient({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || refreshing) return;
 
     const errors = validatePersonalProfileValues(values);
     setSubmitted(true);
@@ -294,6 +357,16 @@ export function PersonalProfileEditClient({
     }
   }
 
+  if (redirectTarget) {
+    return (
+      <p className="text-sm text-ink-secondary" role="status">
+        {redirectTarget === SESSION_REDIRECT
+          ? "Sessão encerrada. Voltando ao acesso."
+          : "Complete seu perfil profissional. Redirecionando para o onboarding."}
+      </p>
+    );
+  }
+
   if (loadError) {
     return (
       <div
@@ -303,7 +376,7 @@ export function PersonalProfileEditClient({
         <p className="font-semibold">{loadError}</p>
         <button
           className="mt-2 inline-flex min-h-11 items-center justify-center rounded-lg border border-danger/40 bg-surface px-4 text-sm font-bold text-danger-text transition-colors hover:border-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          onClick={() => setLoadAttempt((current) => current + 1)}
+          onClick={requestRefresh}
           type="button"
         >
           Tentar novamente
@@ -321,156 +394,204 @@ export function PersonalProfileEditClient({
   }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={submit}>
-      {summaryVisible ? (
-        <div
-          className="rounded-lg border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          ref={summaryRef}
-          role="alert"
-          tabIndex={-1}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-brand">
+          Perfil profissional
+        </p>
+        <button
+          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-ink-primary transition-colors hover:border-brand-400/40 hover:text-ink-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={pending || refreshing}
+          onClick={requestRefresh}
+          type="button"
         >
-          <p className="font-semibold">Revise os campos para continuar:</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5">
-            {invalidSummaryFields.map((field) => (
-              <li key={field}>
-                <a
-                  className="underline underline-offset-2 hover:text-ink-primary"
-                  href={`#${field}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    focusField(field);
-                  }}
-                >
-                  {FIELD_LABELS[field]}: {displayedErrors[field]}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {PERSONAL_PROFILE_FIELD_ORDER.map((field) => {
-        const config = fieldConfig[field];
-        const showClientError = submitted || touched[field];
-        const errorMessage =
-          serverErrors[field] ??
-          (showClientError ? validatePersonalProfileField(field, values[field]) : null);
-        const hintId = `${field}-hint`;
-        const errorId = `${field}-error`;
-        const describedBy = errorMessage ? `${hintId} ${errorId}` : hintId;
-
-        return (
-          <div className="flex flex-col gap-1.5" key={field}>
-            <label className={labelClassName} htmlFor={field}>
-              {PERSONAL_PROFILE_FIELD_LABELS[field]}
-            </label>
-            <div className="flex items-stretch">
-              {field === "telefone" ? (
-                <span
-                  aria-hidden="true"
-                  className="inline-flex min-h-11 shrink-0 select-none items-center rounded-l-lg border border-r-0 border-border bg-surface px-3 text-base font-semibold text-ink-secondary"
-                >
-                  +55
-                </span>
-              ) : null}
-              <input
-                aria-describedby={describedBy}
-                aria-errormessage={errorMessage ? errorId : undefined}
-                aria-invalid={errorMessage ? "true" : undefined}
-                autoCapitalize={config.autoCapitalize}
-                autoComplete={config.autoComplete}
-                className={cn(
-                  fieldClassName,
-                  field === "telefone" && "min-w-0 flex-1 rounded-l-none",
-                )}
-                id={field}
-                inputMode={config.inputMode}
-                name={field}
-                onBlur={() => handleFieldBlur(field)}
-                onChange={(event) => handleFieldChange(field, event)}
-                placeholder={config.placeholder}
-                ref={(node) => {
-                  inputRefs.current[field] = node;
-                }}
-                required
-                spellCheck={false}
-                type={config.type}
-                value={values[field]}
-              />
-            </div>
-            <p className="text-xs leading-5 text-ink-tertiary" id={hintId}>
-              {PERSONAL_PROFILE_FIELD_HINTS[field]}
-            </p>
-            {errorMessage ? (
-              <p className="text-xs font-semibold text-danger-text" id={errorId}>
-                {errorMessage}
-              </p>
-            ) : null}
-          </div>
-        );
-      })}
-
-      <div className="flex flex-col gap-1.5">
-        <label className={labelClassName} htmlFor="especialidade">
-          Especialidade
-        </label>
-        <select
-          aria-describedby={
-            serverErrors.especialidade ? "especialidade-error" : undefined
-          }
-          aria-errormessage={
-            serverErrors.especialidade ? "especialidade-error" : undefined
-          }
-          aria-invalid={serverErrors.especialidade ? "true" : undefined}
-          className={fieldClassName}
-          id="especialidade"
-          name="especialidade"
-          onChange={(event) => handleSpecialtyChange(event.currentTarget.value)}
-          ref={selectRef}
-          value={values.especialidade}
-        >
-          {values.especialidade === "" ? (
-            <option value="">Selecione a especialidade</option>
-          ) : null}
-          {specialtyOptions.map((specialty) => (
-            <option key={specialty} value={specialty}>
-              {specialty}
-            </option>
-          ))}
-        </select>
-        {serverErrors.especialidade ? (
-          <p className="text-xs font-semibold text-danger-text" id="especialidade-error">
-            {serverErrors.especialidade}
-          </p>
-        ) : null}
+          Atualizar dados
+        </button>
       </div>
-
-      {notice ? (
+      {refreshing ? (
         <p
-          className="rounded-lg border border-brand-400/40 bg-brand-400/10 px-3 py-2 text-sm font-semibold text-ink-brand"
+          aria-live="polite"
+          className="text-xs font-medium text-ink-secondary"
           role="status"
         >
-          {notice}
+          Atualizando…
         </p>
       ) : null}
-
-      {generalError ? (
-        <p
-          className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text"
+      {refreshError ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text"
           role="alert"
         >
-          {generalError}
-        </p>
+          <p>{refreshError}</p>
+          <button
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-danger/40 bg-surface px-3 text-sm font-bold text-danger-text transition-colors hover:border-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={pending || refreshing}
+            onClick={requestRefresh}
+            type="button"
+          >
+            Tentar novamente
+          </button>
+        </div>
       ) : null}
-
-      <button
-        aria-busy={pending || undefined}
-        className="inline-flex min-h-12 items-center justify-center rounded-lg bg-brand-400 px-5 text-sm font-bold text-on-brand transition-colors hover:bg-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50"
-        disabled={pending}
-        type="submit"
+      <form
+        aria-busy={pending || refreshing ? "true" : undefined}
+        className="flex flex-col gap-4"
+        noValidate
+        onSubmit={submit}
       >
-        {pending ? "Salvando..." : "Salvar perfil"}
-      </button>
-    </form>
+        {summaryVisible ? (
+          <div
+            className="rounded-lg border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            ref={summaryRef}
+            role="alert"
+            tabIndex={-1}
+          >
+            <p className="font-semibold">Revise os campos para continuar:</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              {invalidSummaryFields.map((field) => (
+                <li key={field}>
+                  <a
+                    className="rounded-sm underline underline-offset-2 hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                    href={`#${field}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      focusField(field);
+                    }}
+                  >
+                    {FIELD_LABELS[field]}: {displayedErrors[field]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {PERSONAL_PROFILE_FIELD_ORDER.map((field) => {
+          const config = fieldConfig[field];
+          const showClientError = submitted || touched[field];
+          const errorMessage =
+            serverErrors[field] ??
+            (showClientError ? validatePersonalProfileField(field, values[field]) : null);
+          const hintId = `${field}-hint`;
+          const errorId = `${field}-error`;
+          const describedBy = errorMessage ? `${hintId} ${errorId}` : hintId;
+
+          return (
+            <div className="flex flex-col gap-1.5" key={field}>
+              <label className={labelClassName} htmlFor={field}>
+                {PERSONAL_PROFILE_FIELD_LABELS[field]}
+              </label>
+              <div className="flex items-stretch">
+                {field === "telefone" ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex min-h-11 shrink-0 select-none items-center rounded-l-lg border border-r-0 border-border bg-surface px-3 text-base font-semibold text-ink-secondary"
+                  >
+                    +55
+                  </span>
+                ) : null}
+                <input
+                  aria-describedby={describedBy}
+                  aria-errormessage={errorMessage ? errorId : undefined}
+                  aria-invalid={errorMessage ? "true" : undefined}
+                  autoCapitalize={config.autoCapitalize}
+                  autoComplete={config.autoComplete}
+                  className={cn(
+                    fieldClassName,
+                    field === "telefone" && "min-w-0 flex-1 rounded-l-none",
+                  )}
+                  id={field}
+                  inputMode={config.inputMode}
+                  name={field}
+                  onBlur={() => handleFieldBlur(field)}
+                  onChange={(event) => handleFieldChange(field, event)}
+                  placeholder={config.placeholder}
+                  ref={(node) => {
+                    inputRefs.current[field] = node;
+                  }}
+                  required
+                  spellCheck={false}
+                  type={config.type}
+                  value={values[field]}
+                />
+              </div>
+              <p className="text-xs leading-5 text-ink-tertiary" id={hintId}>
+                {PERSONAL_PROFILE_FIELD_HINTS[field]}
+              </p>
+              {errorMessage ? (
+                <p className="text-xs font-semibold text-danger-text" id={errorId}>
+                  {errorMessage}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+
+        <div className="flex flex-col gap-1.5">
+          <label className={labelClassName} htmlFor="especialidade">
+            Especialidade
+          </label>
+          <select
+            aria-describedby={
+              serverErrors.especialidade ? "especialidade-error" : undefined
+            }
+            aria-errormessage={
+              serverErrors.especialidade ? "especialidade-error" : undefined
+            }
+            aria-invalid={serverErrors.especialidade ? "true" : undefined}
+            className={fieldClassName}
+            id="especialidade"
+            name="especialidade"
+            onChange={(event) => handleSpecialtyChange(event.currentTarget.value)}
+            ref={selectRef}
+            value={values.especialidade}
+          >
+            {values.especialidade === "" ? (
+              <option value="">Selecione a especialidade</option>
+            ) : null}
+            {specialtyOptions.map((specialty) => (
+              <option key={specialty} value={specialty}>
+                {specialty}
+              </option>
+            ))}
+          </select>
+          {serverErrors.especialidade ? (
+            <p
+              className="text-xs font-semibold text-danger-text"
+              id="especialidade-error"
+            >
+              {serverErrors.especialidade}
+            </p>
+          ) : null}
+        </div>
+
+        {notice ? (
+          <p
+            className="rounded-lg border border-brand-400/40 bg-brand-400/10 px-3 py-2 text-sm font-semibold text-ink-brand"
+            role="status"
+          >
+            {notice}
+          </p>
+        ) : null}
+
+        {generalError ? (
+          <p
+            className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text"
+            role="alert"
+          >
+            {generalError}
+          </p>
+        ) : null}
+
+        <button
+          aria-busy={pending || undefined}
+          className="inline-flex min-h-12 items-center justify-center rounded-lg bg-brand-400 px-5 text-sm font-bold text-on-brand transition-colors hover:bg-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50"
+          disabled={pending || refreshing}
+          type="submit"
+        >
+          {pending ? "Salvando..." : "Salvar perfil"}
+        </button>
+      </form>
+    </div>
   );
 }

@@ -47,19 +47,49 @@ export function isPersonalProfileResponse(value: unknown): value is PersonalProf
 }
 
 /**
+ * Erro de carregamento do perfil com o status preservado para o cliente
+ * distinguir sessão expirada (401) de indisponibilidade/contrato inválido.
+ */
+export class PersonalProfileLoadError extends Error {
+  readonly status: number | null;
+
+  constructor(
+    message: "PROFILE_UNAUTHORIZED" | "PROFILE_LOAD_FAILED" | "PROFILE_INVALID_RESPONSE",
+    status: number | null,
+  ) {
+    super(message);
+    this.name = "PersonalProfileLoadError";
+    this.status = status;
+  }
+}
+
+/**
  * Busca o ator canônico autenticado (GET /api/me via BFF). Nunca aceita
  * identidade vinda do cliente; o chamador confere o usuário esperado.
  */
 export async function fetchPersonalProfile(signal?: AbortSignal): Promise<MeResponse> {
-  const response = await fetch(PERSONAL_ME_ENDPOINT, {
-    headers: { accept: "application/json" },
-    credentials: "include",
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok) throw new Error("PROFILE_LOAD_FAILED");
+  let response: Response;
+  try {
+    response = await fetch(PERSONAL_ME_ENDPOINT, {
+      headers: { accept: "application/json" },
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
+    throw new PersonalProfileLoadError("PROFILE_LOAD_FAILED", null);
+  }
+  if (response.status === 401) {
+    throw new PersonalProfileLoadError("PROFILE_UNAUTHORIZED", 401);
+  }
+  if (!response.ok) {
+    throw new PersonalProfileLoadError("PROFILE_LOAD_FAILED", response.status);
+  }
   const payload: unknown = await response.json().catch(() => null);
-  if (!isMeResponse(payload)) throw new Error("PROFILE_INVALID_RESPONSE");
+  if (!isMeResponse(payload)) {
+    throw new PersonalProfileLoadError("PROFILE_INVALID_RESPONSE", response.status);
+  }
   return payload;
 }
 

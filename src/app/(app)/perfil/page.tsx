@@ -39,6 +39,7 @@ export default async function ProfilePage() {
             <h2
               className="truncate text-xl font-bold text-ink-primary"
               id="profile-card-title"
+              title={identity.name}
             >
               {identity.name}
             </h2>

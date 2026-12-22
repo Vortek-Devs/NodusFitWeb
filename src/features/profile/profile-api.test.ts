@@ -114,8 +114,26 @@ describe("profile-api", () => {
     fetchMock.mockResolvedValueOnce(Response.json({ user: {} }));
     await expect(fetchPersonalProfile()).rejects.toThrow("PROFILE_INVALID_RESPONSE");
 
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await expect(fetchPersonalProfile()).rejects.toMatchObject({
+      name: "PersonalProfileLoadError",
+      message: "PROFILE_LOAD_FAILED",
+      status: 503,
+    });
+
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
-    await expect(fetchPersonalProfile()).rejects.toThrow("PROFILE_LOAD_FAILED");
+    await expect(fetchPersonalProfile()).rejects.toMatchObject({
+      name: "PersonalProfileLoadError",
+      message: "PROFILE_UNAUTHORIZED",
+      status: 401,
+    });
+
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    await expect(fetchPersonalProfile()).rejects.toMatchObject({
+      name: "PersonalProfileLoadError",
+      message: "PROFILE_LOAD_FAILED",
+      status: null,
+    });
 
     expect(fetchMock.mock.calls[0][0]).toBe(PERSONAL_ME_ENDPOINT);
     expect(fetchMock.mock.calls[0][1]?.credentials).toBe("include");

@@ -8,11 +8,15 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersonalProfileEditClient } from "./personal-profile-edit-client";
 
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const { refresh, replace } = vi.hoisted(() => ({
+  refresh: vi.fn(),
+  replace: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace }) }));
 
 const userId = "user-1";
 const profileId = "11111111-1111-4111-8111-111111111111";
@@ -31,6 +35,7 @@ const profile = {
 type MeOverrides = {
   user?: Record<string, unknown>;
   personalProfile?: Record<string, unknown> | null;
+  onboarding?: { required: boolean; missingFields: string[] };
 };
 
 function meResponse(overrides: MeOverrides = {}) {
@@ -52,7 +57,7 @@ function meResponse(overrides: MeOverrides = {}) {
         ? null
         : { ...profile, ...overrides.personalProfile },
     studentProfile: null,
-    onboarding: { required: false, missingFields: [] },
+    onboarding: overrides.onboarding ?? { required: false, missingFields: [] },
   };
 }
 
@@ -129,6 +134,7 @@ function typeInto(input: HTMLInputElement, text: string) {
 beforeEach(() => {
   fetchMock.mockReset();
   refresh.mockReset();
+  replace.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -195,6 +201,7 @@ describe("PersonalProfileEditClient", () => {
 
   it.each([
     ["outro usuário", { user: { userId: "other-user" } }],
+    ["papel não personal", { user: { role: "ALUNO" } }],
     [
       "outro perfil",
       {
@@ -203,7 +210,6 @@ describe("PersonalProfileEditClient", () => {
       },
     ],
     ["perfil divergente do ator", { personalProfile: { id: otherProfileId } }],
-    ["perfil ausente", { user: { personalProfileId: null }, personalProfile: null }],
   ] as [
     string,
     MeOverrides,
@@ -220,6 +226,98 @@ describe("PersonalProfileEditClient", () => {
     expect(screen.queryByRole("button", { name: "Salvar perfil" })).toBeNull();
     expect(putCalls()).toHaveLength(0);
     expect(refresh).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("redirects to the access page once when /api/me returns 401, without form or save", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) === meEndpoint) return new Response(null, { status: 401 });
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    const view = renderEditor();
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/acesso?perfil=personal", {
+        scroll: false,
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Sessão encerrada. Voltando ao acesso.",
+    );
+    expect(screen.queryByLabelText("CPF")).toBeNull();
+    expect(document.querySelector("form")).toBeNull();
+    expect(putCalls()).toHaveLength(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <PersonalProfileEditClient expectedUserId={userId} expectedProfileId={profileId} />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("does not loop the 401 redirect under StrictMode", async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+    render(
+      <StrictMode>
+        <PersonalProfileEditClient
+          expectedUserId={userId}
+          expectedProfileId={profileId}
+        />
+      </StrictMode>,
+    );
+
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/acesso?perfil=personal", {
+      scroll: false,
+    });
+    expect(screen.queryByLabelText("CPF")).toBeNull();
+    expect(document.querySelector("form")).toBeNull();
+    expect(putCalls()).toHaveLength(0);
+  });
+
+  it.each([
+    ["onboarding.required", { onboarding: { required: true, missingFields: ["cpf"] } }],
+    ["personalProfile null", { personalProfile: null }],
+    ["user.personalProfileId null", { user: { personalProfileId: null } }],
+  ] as [
+    string,
+    MeOverrides,
+  ][])("redirects to /onboarding once when /api/me reports a missing profile (%s), without form or save", async (_label, overrides) => {
+    fetchMock.mockImplementation(async () => Response.json(meResponse(overrides)));
+    renderEditor();
+
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/onboarding", {
+        scroll: false,
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Complete seu perfil profissional. Redirecionando para o onboarding.",
+    );
+    expect(screen.queryByLabelText("CPF")).toBeNull();
+    expect(document.querySelector("form")).toBeNull();
+    expect(putCalls()).toHaveLength(0);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a GET /api/me 403 as an inline load error without redirecting", async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 403 }));
+    renderEditor();
+
+    expect(
+      await screen.findByText("Não foi possível carregar seus dados profissionais."),
+    ).toBeVisible();
+    expect(screen.queryByLabelText("CPF")).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    expect(putCalls()).toHaveLength(0);
   });
 
   it("applies onboarding masks while typing and pasting", async () => {
@@ -309,7 +407,9 @@ describe("PersonalProfileEditClient", () => {
     expect(cref).toHaveValue("AB");
     expect(telefone).toHaveValue("(11) 9999");
 
-    fireEvent.click(within(summary).getByRole("link", { name: /CPF/ }));
+    const summaryLink = within(summary).getByRole("link", { name: /CPF/ });
+    expect(summaryLink).toHaveClass("focus-visible:outline-2");
+    fireEvent.click(summaryLink);
     expect(cpf).toHaveFocus();
 
     fireEvent.change(cpf, { target: { value: "11111111111" } });
@@ -548,6 +648,116 @@ describe("PersonalProfileEditClient", () => {
     );
     expect(putCalls()).toHaveLength(2);
     expect(refresh).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("keeps the form and announces Atualizando… during a manual refresh, then applies refreshed data", async () => {
+    let gets = 0;
+    let resolveRefresh: (response: Response) => void = () => {};
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) !== meEndpoint) {
+        throw new Error(`Unexpected request: ${String(input)}`);
+      }
+      gets += 1;
+      if (gets === 1) return Response.json(meResponse());
+      return new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    });
+    renderEditor();
+    await waitForLoaded();
+
+    fireEvent.change(screen.getByLabelText("CREF"), {
+      target: { value: "12345-G/SP" },
+    });
+    const refreshButton = screen.getByRole("button", { name: "Atualizar dados" });
+    expect(refreshButton).toHaveClass("focus-visible:outline-2");
+    fireEvent.click(refreshButton);
+
+    const updating = await screen.findByText("Atualizando…");
+    expect(updating).toHaveAttribute("role", "status");
+    expect(updating).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByLabelText("CPF")).toHaveValue("529.982.247-25");
+    expect(screen.getByLabelText("CREF")).toHaveValue("12345-G/SP");
+    expect(screen.queryByText("Carregando dados profissionais…")).toBeNull();
+    expect(refreshButton).toBeDisabled();
+    const form = screen.getByLabelText("CPF").closest("form");
+    expect(form).not.toBeNull();
+    expect(form).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Salvar perfil" })).toBeDisabled();
+    expect(replace).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveRefresh(
+        Response.json(
+          meResponse({
+            personalProfile: {
+              cpf: "11144477735",
+              cref: "54321-G/SP",
+              telefone: "+5521988887777",
+              especialidade: "Performance",
+            },
+          }),
+        ),
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("CPF")).toHaveValue("111.444.777-35"),
+    );
+    expect(screen.getByLabelText("CREF")).toHaveValue("54321-G/SP");
+    expect(screen.getByLabelText("Telefone")).toHaveValue("(21) 98888-7777");
+    expect(screen.getByLabelText("Especialidade")).toHaveValue("Performance");
+    expect(screen.queryByText("Atualizando…")).toBeNull();
+    expect(screen.getByRole("button", { name: "Atualizar dados" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Salvar perfil" })).toBeEnabled();
+    expect(form).not.toHaveAttribute("aria-busy");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(putCalls()).toHaveLength(0);
+  });
+
+  it("preserves the form and typed values when a manual refresh fails, with inline retry", async () => {
+    let gets = 0;
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) !== meEndpoint) {
+        throw new Error(`Unexpected request: ${String(input)}`);
+      }
+      gets += 1;
+      if (gets === 1) return Response.json(meResponse());
+      if (gets === 2) return new Response(null, { status: 503 });
+      return Response.json(meResponse({ personalProfile: { cref: "54321-G/SP" } }));
+    });
+    renderEditor();
+    await waitForLoaded();
+
+    fireEvent.change(screen.getByLabelText("CREF"), {
+      target: { value: "12345-G/SP" },
+    });
+    fireEvent.change(screen.getByLabelText("Telefone"), {
+      target: { value: "(11) 98888-7777" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar dados" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Não foi possível atualizar os dados profissionais. Tente novamente.",
+    );
+    expect(screen.getByLabelText("CPF")).toHaveValue("529.982.247-25");
+    expect(screen.getByLabelText("CREF")).toHaveValue("12345-G/SP");
+    expect(screen.getByLabelText("Telefone")).toHaveValue("(11) 98888-7777");
+    expect(screen.queryByText("Atualizando…")).toBeNull();
+    expect(screen.queryByText("Carregando dados profissionais…")).toBeNull();
+    expect(screen.getByRole("button", { name: "Salvar perfil" })).toBeEnabled();
+    expect(replace).not.toHaveBeenCalled();
+    const retry = within(alert).getByRole("button", { name: "Tentar novamente" });
+    expect(retry).toHaveClass("focus-visible:outline-2");
+
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByLabelText("CREF")).toHaveValue("54321-G/SP"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("CPF")).toHaveValue("529.982.247-25");
+    expect(screen.getByLabelText("Telefone")).toHaveValue("(11) 99999-9999");
+    expect(gets).toBe(3);
+    expect(putCalls()).toHaveLength(0);
   });
 
   it("keeps a stored specialty outside the onboarding options instead of dropping it", async () => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProfilePage from "./page";
 
 const { requirePersonalAccess, editClient } = vi.hoisted(() => ({
@@ -29,6 +29,10 @@ const identity = {
 };
 
 describe("ProfilePage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("shows the authenticated identity and mounts the editable professional profile", async () => {
     requirePersonalAccess.mockResolvedValue(identity);
     render(await ProfilePage());
@@ -49,9 +53,31 @@ describe("ProfilePage", () => {
       expectedUserId: identity.userId,
       expectedProfileId: identity.personalProfileId,
     });
-    expect(screen.getByRole("link", { name: "Voltar para o início" })).toHaveAttribute(
-      "href",
-      "/inicio",
-    );
+    const backLink = screen.getByRole("link", { name: "Voltar para o início" });
+    expect(backLink).toHaveAttribute("href", "/inicio");
+    expect(backLink).toHaveClass("focus-visible:outline-2");
+  });
+
+  it("keeps long names and emails inside the identity card without overflowing", async () => {
+    const longIdentity = {
+      ...identity,
+      name: "Maria Fernanda de Albuquerque Santos",
+      email: "maria.fernanda.albuquerque.santos@personal.exemplo.com.br",
+    };
+    requirePersonalAccess.mockResolvedValue(longIdentity);
+    render(await ProfilePage());
+
+    const name = screen.getByRole("heading", { name: longIdentity.name });
+    expect(name).toHaveClass("truncate");
+    expect(name).toHaveAttribute("title", longIdentity.name);
+    expect(name.parentElement).toHaveClass("min-w-0");
+    expect(name.parentElement?.parentElement).toHaveClass("min-w-0");
+    const email = screen.getByText(longIdentity.email);
+    expect(email).toHaveClass("break-all");
+    expect(screen.getByText("MF")).toBeInTheDocument();
+    expect(editClient).toHaveBeenCalledExactlyOnceWith({
+      expectedUserId: longIdentity.userId,
+      expectedProfileId: longIdentity.personalProfileId,
+    });
   });
 });
