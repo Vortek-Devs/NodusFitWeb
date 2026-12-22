@@ -990,26 +990,19 @@ describe("PersonalProfileEditClient", () => {
       { avatarSource: "NOVO", image: "https://cdn.example.test/avatar.webp" },
     ],
     ["avatarSource numérico", { avatarSource: 1, image: null }],
+    ["avatarSource nulo", { avatarSource: null, image: null }],
     [
-      "image http com avatarSource válido",
-      { avatarSource: "GOOGLE", image: "http://cdn.example.test/avatar.webp" },
+      "avatarSource ausente com image https",
+      { image: "https://cdn.example.test/avatar.webp" },
     ],
     [
-      "image relativa com avatarSource válido",
-      { avatarSource: "CUSTOM", image: "/avatar.webp" },
+      "avatarSource ausente com image inválida",
+      { image: "http://cdn.example.test/avatar.webp" },
     ],
-    [
-      "image javascript com avatarSource válido",
-      { avatarSource: "CUSTOM", image: "javascript:alert(1)" },
-    ],
-    ["image vazia com avatarSource válido", { avatarSource: "CUSTOM", image: "" }],
-    ["image numérica com avatarSource válido", { avatarSource: "CUSTOM", image: 42 }],
-    ["image https sem avatarSource", { image: "https://cdn.example.test/avatar.webp" }],
-    ["image inválida sem avatarSource", { image: "http://cdn.example.test/avatar.webp" }],
   ] as [
     string,
     Record<string, unknown>,
-  ][])("loads the editor without the photo section when optional /me photo fields are invalid (%s)", async (_label, userOverrides) => {
+  ][])("loads the editor without the photo section when avatarSource is invalid/missing (%s)", async (_label, userOverrides) => {
     const me = meResponse({ user: userOverrides });
     fetchMock.mockImplementation(async (input) => {
       if (String(input) === meEndpoint) return Response.json(me);
@@ -1022,6 +1015,48 @@ describe("PersonalProfileEditClient", () => {
     expect(screen.queryByLabelText("Alterar foto")).toBeNull();
     expect(screen.queryByRole("button", { name: "Remover foto" })).toBeNull();
     expect(screen.queryByRole("img")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === avatarEndpoint)).toBe(
+      false,
+    );
+    expect(optimizeAvatarImageMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "http",
+      { avatarSource: "GOOGLE", image: "http://cdn.example.test/avatar.webp" },
+      "GOOGLE",
+    ],
+    ["relativa", { avatarSource: "CUSTOM", image: "/avatar.webp" }, "CUSTOM"],
+    ["javascript", { avatarSource: "CUSTOM", image: "javascript:alert(1)" }, "CUSTOM"],
+    ["vazia", { avatarSource: "CUSTOM", image: "" }, "CUSTOM"],
+    ["numérica", { avatarSource: "CUSTOM", image: 42 }, "CUSTOM"],
+    [
+      "NONE com http",
+      { avatarSource: "NONE", image: "http://cdn.example.test/avatar.webp" },
+      "NONE",
+    ],
+  ] as [
+    string,
+    Record<string, unknown>,
+    string,
+  ][])("shows the photo section with initials fallback and controls when avatarSource is valid but image is invalid (%s)", async (_label, userOverrides, avatarSource) => {
+    const me = meResponse({ user: userOverrides });
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) === meEndpoint) return Response.json(me);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderEditor();
+    await waitForLoaded();
+
+    const region = screen.getByRole("region", { name: "Foto de perfil" });
+    expect(region).toHaveAttribute("data-avatar-source", avatarSource);
+    expect(within(region).getByText("PN")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByLabelText("Alterar foto")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Remover foto" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.some(([url]) => String(url) === avatarEndpoint)).toBe(
       false,

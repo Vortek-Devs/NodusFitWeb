@@ -138,19 +138,21 @@ interface ProfilePhotoState {
 
 /**
  * Sanitiza a borda de consumo do contrato proposto VOR-178: só habilita a
- * foto quando avatarSource é um valor conhecido e image é null/ausente ou URL
- * https válida. Campo opcional inesperado não pode derrubar o /me inteiro.
+ * foto quando avatarSource é um valor conhecido. Com avatarSource válido, uma
+ * image inválida degrada apenas a imagem para o fallback de iniciais (mantendo
+ * os controles para trocar a foto); avatarSource ausente/inválido desabilita a
+ * seção inteira (tela como hoje).
  */
 function readProfilePhotoState(user: {
   image?: unknown;
   avatarSource?: unknown;
 }): ProfilePhotoState | null {
   if (!isAvatarSource(user.avatarSource)) return null;
-  if (user.image === undefined || user.image === null) {
-    return { image: null, avatarSource: user.avatarSource };
+  const { avatarSource } = user;
+  if (user.image === undefined || user.image === null || !isAvatarImageUrl(user.image)) {
+    return { image: null, avatarSource };
   }
-  if (!isAvatarImageUrl(user.image)) return null;
-  return { image: user.image, avatarSource: user.avatarSource };
+  return { image: user.image, avatarSource };
 }
 
 export function PersonalProfileEditClient({
