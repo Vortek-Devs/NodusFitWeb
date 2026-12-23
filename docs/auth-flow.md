@@ -118,6 +118,34 @@ Após verificação e login nativo, o app aceita o convite pelo BFF mobile, reca
 O header existe apenas no request de criação da conta e não representa sessão ou
 autorização permanente. O token nunca é gravado como identidade do usuário.
 
+## Recuperacao de senha (web)
+
+- `POST /api/auth/request-password-reset` recebe somente `{ email }`; a tela
+  `/recuperar-senha` chama a acao sem `redirectTo` e mostra sempre a mesma
+  confirmacao generica. Conta existente e conta inexistente recebem o mesmo
+  JSON do Better Auth; o envio ao Resend roda em `after()` (depois da resposta)
+  para o tempo de requisicao nao denunciar a existencia da conta.
+- O link enviado e montado no servidor a partir de `BETTER_AUTH_URL`:
+  `/redefinir-senha?perfil=<papel>#token=<token>`. O token fica no fragmento
+  da URL e nao e enviado ao servidor em requisicoes, logs de acesso ou Referer.
+- A tela `/redefinir-senha` usa `authClient.resetPassword({ token, newPassword })`.
+  O token vale por 1 hora, e de uso unico e e consumido no banco; a troca
+  revoga todas as sessoes da conta (nao ha sessao "atual" nesse endpoint).
+- Conta so-Google recebe o link e a troca cria uma conta `credential` para a
+  mesma pessoa. Conta banida (`is_banned`) nao recebe o link; a checagem roda
+  dentro do `after()`, depois da resposta, e a resposta continua a mesma de uma
+  conta inexistente. Conta inativa (`is_active=false`) continua recebendo,
+  porque trocar a senha nao libera o acesso na web (o BFF segue negando pelo
+  `/me`).
+- Se o envio falhar dentro do `after()`, o app registra somente um codigo fixo
+  em log, sem e-mail, token, link, URL ou detalhe do provedor:
+  `password-reset-email-not-configured` quando faltam `RESEND_API_KEY`,
+  `AUTH_EMAIL_FROM` ou `BETTER_AUTH_URL`, e `password-reset-email-failed` nas
+  demais falhas de entrega.
+- O limite de tentativas embutido e por IP+rota (3 por minuto em
+  `/request-password-reset`), habilitado por padrao em producao com
+  armazenamento em memoria do processo; ver limitacoes em serverless no PR.
+
 ## Proxy BFF
 
 A rota `/api/backend/[...path]` executa quatro passos:

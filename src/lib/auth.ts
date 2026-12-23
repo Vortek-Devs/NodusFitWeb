@@ -2,6 +2,7 @@ import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { getOAuthState } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
+import { after } from "next/server";
 import { Pool } from "pg";
 import {
   inviteMatchesSignup,
@@ -10,6 +11,7 @@ import {
   type SignupInviteValidation,
 } from "@/lib/auth/invite-context";
 import { isInviteServiceUnavailableStatus } from "@/lib/auth/invite-validation";
+import { deliverPasswordResetEmail } from "@/lib/auth/password-reset-delivery";
 import { getTrustedOrigins } from "@/lib/auth/trusted-origins";
 import { sendNodusVerificationEmail } from "@/lib/auth/verification-email";
 
@@ -86,6 +88,25 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    // Link de uso unico valido por 1 hora; a troca encerra as sessoes abertas.
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, token }) => {
+      // A entrega roda depois da resposta: a checagem de conta banida e o
+      // envio ao provedor nao podem mudar a resposta nem o tempo dela
+      // (o Better Auth equilibra a busca no banco para conta inexistente).
+      after(async () => {
+        await deliverPasswordResetEmail({
+          token,
+          user: user as {
+            email: string;
+            isActive?: unknown;
+            isBanned?: unknown;
+            role?: unknown;
+          },
+        });
+      });
+    },
   },
   emailVerification: {
     sendOnSignUp: true,

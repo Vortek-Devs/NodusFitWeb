@@ -1168,6 +1168,31 @@ select {
   cursor: pointer;
 }
 
+.auth-recovery-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.auth-recovery-links .auth-forgot {
+  margin-top: 0;
+}
+
+.auth-recovery-state {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.auth-recovery-state .auth-result {
+  margin-top: 0;
+}
+
+.auth-recovery-state .auth-submit {
+  width: 100%;
+}
+
 .invite-blocked .auth-result-action {
   align-self: flex-start;
   color: var(--auth-accent-strong);
@@ -3705,4 +3730,39 @@ select {
     transform: none;
     translate: none;
   }
+}
+
+/* Contraste do tema claro apenas nas telas de recuperacao de senha.
+   O html do app mantem .dark; o painel claro remapeia os tokens que usa,
+   sem alterar as regras compartilhadas com /acesso nem o tema escuro. */
+.auth-recovery .auth-form-panel.light {
+  --color-danger-text: color-mix(in srgb, var(--color-danger) 70%, var(--auth-bg));
+}
+
+.auth-recovery .auth-form-panel.light .auth-result.error,
+.auth-recovery .auth-form-panel.light .auth-helper.error,
+.auth-recovery .auth-form-panel.light .password-strength.score-1 small {
+  color: var(--color-danger-text);
+}
+
+.auth-recovery .auth-form-panel.light .auth-result.success {
+  color: var(--auth-accent-strong);
+}
+
+.auth-recovery .auth-form-panel.light .password-strength.score-2 small {
+  color: var(--brand-700);
+}
+
+.auth-recovery .auth-form-panel.light .password-strength.score-3 small {
+  color: var(--brand-800);
+}
+
+.auth-recovery .auth-form-panel.light .auth-label,
+.auth-recovery .auth-form-panel.light .auth-helper.light,
+.auth-recovery .auth-form-panel.light .auth-input-icon {
+  color: var(--auth-light-muted);
+}
+
+.auth-recovery .auth-form-panel.light .auth-input::placeholder {
+  color: var(--auth-light-muted);
 }
