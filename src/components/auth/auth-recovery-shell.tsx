@@ -53,7 +53,7 @@ export function AuthRecoveryShell({
   const copy = VISUAL_COPY[role];
 
   return (
-    <main className="auth-vor70" data-role={role}>
+    <main className="auth-vor70 auth-recovery" data-role={role}>
       <section
         className="auth-split-shell"
         aria-label="Recuperação de senha Sulco FitApp"
