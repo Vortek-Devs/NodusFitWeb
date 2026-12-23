@@ -45,6 +45,9 @@ describe("password reset delivery decision", () => {
     const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
     expect(body.to).toEqual([email]);
     expect(body.subject).toBe("Redefina sua senha no Nodus Fit");
+    expect(body.text).toContain(
+      `https://auth.example.com/redefinir-senha?perfil=aluno#token=${token}`,
+    );
   });
 
   it("sends to an active, unbanned account", async () => {
@@ -55,6 +58,10 @@ describe("password reset delivery decision", () => {
       }),
     ).resolves.toBe("sent");
     expect(fetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(body.text).toContain(
+      `https://auth.example.com/redefinir-senha?perfil=personal#token=${token}`,
+    );
   });
 
   it("logs only the fixed delivery failure code and never sensitive data", async () => {

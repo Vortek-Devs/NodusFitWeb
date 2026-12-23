@@ -75,8 +75,12 @@ export function PasswordResetRequestClient({
   return (
     <AuthRecoveryShell
       role={role}
-      title="Recupere sua senha."
-      description="Informe o e-mail da sua conta. Se ele estiver cadastrado, você recebe um link para criar uma nova senha."
+      title={received ? "Confira seu e-mail." : "Recupere sua senha."}
+      description={
+        received
+          ? undefined
+          : "Informe o e-mail da sua conta. Se ele estiver cadastrado, você recebe um link para criar uma nova senha."
+      }
       roleSwitch={
         received ? undefined : (
           <fieldset className="auth-role-toggle">
@@ -110,10 +114,7 @@ export function PasswordResetRequestClient({
             <IconCheck aria-hidden="true" />
             <span>{PASSWORD_RESET_REQUEST_RECEIVED_MESSAGE}</span>
           </div>
-          <p className={`auth-helper ${tone}`}>
-            Confira também a caixa de spam. O link vale por 1 hora e só pode ser usado uma
-            vez.
-          </p>
+          <p className={`auth-helper ${tone}`}>Confira também a caixa de spam.</p>
           <Link className={`auth-submit ${tone}`} href={loginPath}>
             <span>Voltar ao login</span>
           </Link>

@@ -1193,10 +1193,6 @@ select {
   width: 100%;
 }
 
-.auth-recovery-state .auth-recovery-links {
-  justify-content: flex-start;
-}
-
 .invite-blocked .auth-result-action {
   align-self: flex-start;
   color: var(--auth-accent-strong);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const client = vi.hoisted(() => ({
@@ -11,8 +11,6 @@ vi.mock("@/lib/auth-client", () => ({ authClient: client }));
 
 import {
   PASSWORD_RESET_CONFIRM_ERROR_MESSAGE,
-  PASSWORD_RESET_INVALID_LINK_MESSAGE,
-  PASSWORD_RESET_SUCCESS_MESSAGE,
   PASSWORD_RESET_WEAK_PASSWORD_MESSAGE,
 } from "@/lib/auth/password-recovery-actions";
 import { PasswordResetConfirmClient } from "./password-reset-confirm-client";
@@ -34,11 +32,22 @@ afterEach(() => {
 });
 
 describe("PasswordResetConfirmClient", () => {
-  it("shows the expired or invalid link state when the fragment has no token", async () => {
+  it("shows the expired link state with its own title and centered login link", async () => {
     setUrl("/redefinir-senha?perfil=aluno");
     const { container } = render(<PasswordResetConfirmClient initialRole="aluno" />);
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(PASSWORD_RESET_INVALID_LINK_MESSAGE);
+    expect(
+      await screen.findByRole("heading", { name: "Este link não vale mais." }),
+    ).toBeVisible();
+    expect(screen.queryByRole("heading", { name: /Crie uma nova senha/ })).toBeNull();
+    expect(screen.queryByText(/A nova senha precisa/)).toBeNull();
+    const formPanel = container.querySelector<HTMLElement>(".auth-form-panel");
+    expect(formPanel).not.toBeNull();
+    expect(
+      within(formPanel as HTMLElement).queryByText(/Link vencido ou inválido/),
+    ).toBeNull();
+    expect(
+      within(formPanel as HTMLElement).queryByText(/O link vale por 1 hora/),
+    ).toBeNull();
     expect(screen.queryByLabelText("Nova senha")).toBeNull();
     expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute(
       "href",
@@ -52,9 +61,23 @@ describe("PasswordResetConfirmClient", () => {
     expect(container.querySelector(".auth-form-panel")).toHaveClass("light");
   });
 
-  it("reads the token from the fragment, never renders it and keeps it out of the query", async () => {
+  it("reads the token from the fragment, hides the empty meter and keeps the token out of the DOM", async () => {
     const { container } = render(<PasswordResetConfirmClient initialRole="personal" />);
     await screen.findByLabelText("Nova senha");
+    expect(screen.getByRole("heading", { name: "Crie uma nova senha." })).toBeVisible();
+    expect(
+      screen.getByText(/A nova senha precisa de ao menos 8 caracteres/),
+    ).toBeVisible();
+    expect(screen.getByLabelText("Nova senha")).toHaveAttribute(
+      "placeholder",
+      "Mínimo 8 caracteres",
+    );
+    expect(screen.getByLabelText("Confirmar nova senha")).toHaveAttribute(
+      "placeholder",
+      "Mínimo 8 caracteres",
+    );
+    expect(container.querySelector(".password-strength")).toBeNull();
+    expect(screen.queryByText("Fraca")).toBeNull();
     expect(container.innerHTML).not.toContain(token);
     expect(window.location.search).not.toContain(token);
     expect(screen.getByRole("link", { name: "Voltar ao login" })).toHaveAttribute(
@@ -64,12 +87,14 @@ describe("PasswordResetConfirmClient", () => {
   });
 
   it("rejects weak and mismatched passwords without calling the server", async () => {
-    render(<PasswordResetConfirmClient initialRole="personal" />);
+    const { container } = render(<PasswordResetConfirmClient initialRole="personal" />);
     const password = await screen.findByLabelText("Nova senha");
     const confirmation = screen.getByLabelText("Confirmar nova senha");
 
     fireEvent.change(password, { target: { value: "1234567" } });
     fireEvent.change(confirmation, { target: { value: "1234567" } });
+    expect(container.querySelector(".password-strength")).not.toBeNull();
+    expect(screen.getByText("Fraca")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Criar nova senha" }));
     expect(await screen.findByText(PASSWORD_RESET_WEAK_PASSWORD_MESSAGE)).toBeVisible();
     expect(client.resetPassword).not.toHaveBeenCalled();
@@ -109,9 +134,13 @@ describe("PasswordResetConfirmClient", () => {
       finish({ data: { status: true }, error: null });
     });
 
-    const success = await screen.findByRole("status");
-    expect(success).toHaveTextContent(PASSWORD_RESET_SUCCESS_MESSAGE);
-    expect(success).toHaveTextContent("sessões abertas foram encerradas");
+    expect(await screen.findByRole("heading", { name: "Senha trocada." })).toBeVisible();
+    const success = screen.getByRole("status");
+    expect(success).toHaveTextContent(
+      "Todas as sessões abertas foram encerradas. Entre novamente com a nova senha.",
+    );
+    expect(success).not.toHaveTextContent("Senha trocada.");
+    expect(screen.queryByText(/A nova senha precisa/)).toBeNull();
     expect(screen.queryByLabelText("Nova senha")).toBeNull();
     expect(screen.getByRole("link", { name: "Entrar com a nova senha" })).toHaveAttribute(
       "href",
@@ -119,7 +148,29 @@ describe("PasswordResetConfirmClient", () => {
     );
   });
 
-  it("shows the invalid link state when the server rejects a consumed or expired token", async () => {
+  it("shows the password changed state in the light theme for aluno", async () => {
+    client.resetPassword.mockResolvedValue({ data: { status: true }, error: null });
+    const { container } = render(<PasswordResetConfirmClient initialRole="aluno" />);
+    fireEvent.change(await screen.findByLabelText("Nova senha"), {
+      target: { value: "SenhaForte123" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirmar nova senha"), {
+      target: { value: "SenhaForte123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar nova senha" }));
+
+    expect(await screen.findByRole("heading", { name: "Senha trocada." })).toBeVisible();
+    expect(container.querySelector(".auth-form-panel")).toHaveClass("light");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Entre novamente com a nova senha.",
+    );
+    expect(screen.getByRole("link", { name: "Entrar com a nova senha" })).toHaveAttribute(
+      "href",
+      "/acesso?perfil=aluno",
+    );
+  });
+
+  it("shows the expired link state when the server rejects a consumed or expired token", async () => {
     client.resetPassword.mockResolvedValue({
       data: null,
       error: { code: "INVALID_TOKEN", message: `Invalid token ${token}` },
@@ -133,9 +184,20 @@ describe("PasswordResetConfirmClient", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar nova senha" }));
 
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(PASSWORD_RESET_INVALID_LINK_MESSAGE);
-    expect(alert).not.toHaveTextContent(token);
+    expect(
+      await screen.findByRole("heading", { name: "Este link não vale mais." }),
+    ).toBeVisible();
+    const formPanel = container.querySelector<HTMLElement>(".auth-form-panel");
+    expect(formPanel).not.toBeNull();
+    expect(
+      within(formPanel as HTMLElement).queryByText(/A nova senha precisa/),
+    ).toBeNull();
+    expect(
+      within(formPanel as HTMLElement).queryByText(/Link vencido ou inválido/),
+    ).toBeNull();
+    expect(
+      within(formPanel as HTMLElement).queryByText(/O link vale por 1 hora/),
+    ).toBeNull();
     expect(screen.queryByLabelText("Nova senha")).toBeNull();
     expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute(
       "href",
@@ -164,9 +226,9 @@ describe("PasswordResetConfirmClient", () => {
     expect(screen.getByLabelText(/^Nova senha/)).toBeEnabled();
   });
 
-  it("shows a retryable network error without leaking the token or exception", async () => {
+  it("shows a retryable network error in the light theme without leaking the token or exception", async () => {
     client.resetPassword.mockRejectedValue(new Error(`network token=${token}`));
-    render(<PasswordResetConfirmClient initialRole="aluno" />);
+    const { container } = render(<PasswordResetConfirmClient initialRole="aluno" />);
     fireEvent.change(await screen.findByLabelText("Nova senha"), {
       target: { value: "SenhaForte123" },
     });
@@ -178,6 +240,8 @@ describe("PasswordResetConfirmClient", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(PASSWORD_RESET_CONFIRM_ERROR_MESSAGE);
     expect(alert).not.toHaveTextContent(token);
+    expect(container.querySelector(".auth-form-panel")).toHaveClass("light");
+    expect(screen.getByRole("heading", { name: "Crie uma nova senha." })).toBeVisible();
     expect(screen.getByRole("button", { name: "Criar nova senha" })).toBeEnabled();
     expect(screen.getByLabelText("Nova senha")).toBeEnabled();
   });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const client = vi.hoisted(() => ({
@@ -68,7 +68,7 @@ describe("PasswordResetRequestClient", () => {
         finish = resolve;
       }),
     );
-    render(<PasswordResetRequestClient initialRole="personal" />);
+    const { container } = render(<PasswordResetRequestClient initialRole="personal" />);
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "pessoa@exemplo.com" },
     });
@@ -89,6 +89,17 @@ describe("PasswordResetRequestClient", () => {
     const received = await screen.findByRole("status");
     expect(received).toHaveTextContent(PASSWORD_RESET_REQUEST_RECEIVED_MESSAGE);
     expect(received).toHaveTextContent("Se este e-mail estiver cadastrado");
+    expect(screen.getByRole("heading", { name: "Confira seu e-mail." })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Recupere sua senha." })).toBeNull();
+    const formPanel = container.querySelector<HTMLElement>(".auth-form-panel");
+    expect(formPanel).not.toBeNull();
+    expect(
+      within(formPanel as HTMLElement).queryByText(/Informe o e-mail da sua conta/),
+    ).toBeNull();
+    expect(
+      within(formPanel as HTMLElement).queryByText(/só pode ser usado uma vez/),
+    ).toBeNull();
+    expect(screen.getByText("Confira também a caixa de spam.")).toBeVisible();
     expect(screen.queryByLabelText("Email")).toBeNull();
     expect(screen.getByRole("link", { name: "Voltar ao login" })).toHaveAttribute(
       "href",

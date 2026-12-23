@@ -19,11 +19,7 @@ import {
   passwordResetRequestPathForRole,
   type RecoveryRole,
 } from "@/lib/auth/password-recovery";
-import {
-  confirmNodusPasswordReset,
-  PASSWORD_RESET_INVALID_LINK_MESSAGE,
-  PASSWORD_RESET_SUCCESS_MESSAGE,
-} from "@/lib/auth/password-recovery-actions";
+import { confirmNodusPasswordReset } from "@/lib/auth/password-recovery-actions";
 
 type ConfirmPhase = "form" | "success" | "invalid-link";
 
@@ -101,13 +97,19 @@ export function PasswordResetConfirmClient({
   }
 
   const invalidLink = tokenRead && (phase === "invalid-link" || !token);
+  const title =
+    phase === "success"
+      ? "Senha trocada."
+      : invalidLink
+        ? "Este link não vale mais."
+        : "Crie uma nova senha.";
+  const description =
+    phase === "success" || invalidLink
+      ? undefined
+      : "A nova senha precisa de ao menos 8 caracteres. O link vale por 1 hora e só pode ser usado uma vez.";
 
   return (
-    <AuthRecoveryShell
-      role={role}
-      title="Crie uma nova senha."
-      description="A nova senha precisa de ao menos 8 caracteres. O link vale por 1 hora e só pode ser usado uma vez."
-    >
+    <AuthRecoveryShell role={role} title={title} description={description}>
       {!tokenRead ? (
         <p className={`auth-helper ${tone}`} role="status">
           Verificando o link...
@@ -116,18 +118,16 @@ export function PasswordResetConfirmClient({
         <section className="auth-recovery-state" aria-live="polite">
           <div className="auth-result success" role="status">
             <IconCheck aria-hidden="true" />
-            <span>{PASSWORD_RESET_SUCCESS_MESSAGE}</span>
+            <span>
+              Todas as sessões abertas foram encerradas. Entre novamente com a nova senha.
+            </span>
           </div>
           <Link className={`auth-submit ${tone}`} href={accessPathForRole(role)}>
             <span>Entrar com a nova senha</span>
           </Link>
         </section>
       ) : invalidLink ? (
-        <section className="auth-recovery-state">
-          <div className="auth-result error" role="alert">
-            <IconShieldCheck aria-hidden="true" />
-            <span>{PASSWORD_RESET_INVALID_LINK_MESSAGE}</span>
-          </div>
+        <section className="auth-recovery-state" aria-live="polite">
           <Link
             className={`auth-submit ${tone}`}
             href={passwordResetRequestPathForRole(role)}
@@ -172,7 +172,7 @@ export function PasswordResetConfirmClient({
                     setFieldErrors((current) => ({ ...current, password: undefined }));
                   }
                 }}
-                placeholder="Minimo 8 caracteres"
+                placeholder="Mínimo 8 caracteres"
                 type={visiblePassword ? "text" : "password"}
                 value={password}
               />
@@ -197,20 +197,22 @@ export function PasswordResetConfirmClient({
             ) : null}
           </label>
 
-          <div
-            className={`password-strength ${tone} score-${strength.score}`}
-            aria-live="polite"
-          >
-            <div>
-              {[1, 2, 3, 4].map((bar) => (
-                <span
-                  className={bar <= strength.score ? "active" : ""}
-                  key={`reset-strength-${bar}`}
-                />
-              ))}
+          {password.length > 0 ? (
+            <div
+              className={`password-strength ${tone} score-${strength.score}`}
+              aria-live="polite"
+            >
+              <div>
+                {[1, 2, 3, 4].map((bar) => (
+                  <span
+                    className={bar <= strength.score ? "active" : ""}
+                    key={`reset-strength-${bar}`}
+                  />
+                ))}
+              </div>
+              <small>{strength.label}</small>
             </div>
-            <small>{strength.label}</small>
-          </div>
+          ) : null}
 
           <label
             className="auth-field"
@@ -241,7 +243,7 @@ export function PasswordResetConfirmClient({
                     }));
                   }
                 }}
-                placeholder="Minimo 8 caracteres"
+                placeholder="Mínimo 8 caracteres"
                 type={visibleConfirm ? "text" : "password"}
                 value={confirmPassword}
               />

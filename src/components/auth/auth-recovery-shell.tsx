@@ -44,7 +44,7 @@ export function AuthRecoveryShell({
   title,
 }: {
   children: ReactNode;
-  description: string;
+  description?: string;
   role: RecoveryRole;
   roleSwitch?: ReactNode;
   title: string;
@@ -90,7 +90,7 @@ export function AuthRecoveryShell({
               <h1 id={AUTH_RECOVERY_HEADING_ID} tabIndex={-1}>
                 {title}
               </h1>
-              <p>{description}</p>
+              {description ? <p>{description}</p> : null}
             </header>
 
             {children}
