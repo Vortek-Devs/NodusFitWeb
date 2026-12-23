@@ -11,7 +11,7 @@ export const PASSWORD_RESET_RATE_LIMIT_MESSAGE =
 export const PASSWORD_RESET_INVALID_LINK_MESSAGE =
   "Link vencido ou inválido. Peça um novo link para criar sua senha.";
 export const PASSWORD_RESET_WEAK_PASSWORD_MESSAGE =
-  "Use ao menos 8 caracteres e combine letras ou números.";
+  "Use ao menos 8 caracteres, com números, símbolos ou letras maiúsculas e minúsculas.";
 export const PASSWORD_RESET_TOO_LONG_MESSAGE =
   "A senha deve ter no máximo 128 caracteres.";
 export const PASSWORD_RESET_SUCCESS_MESSAGE =

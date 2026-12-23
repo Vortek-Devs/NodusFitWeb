@@ -23,6 +23,8 @@ export type AuthEmailTemplate = {
   idempotencyKeyPrefix: string;
 };
 
+const RESEND_TIMEOUT_MS = 10_000;
+
 type CreateAuthEmailError = (code: AuthEmailErrorCode) => AuthEmailError;
 
 function defaultAuthEmailError(code: AuthEmailErrorCode): AuthEmailError {
@@ -77,6 +79,7 @@ export async function sendNodusAuthEmail({
         text: `${template.textLead}: ${url}`,
         html: renderAuthEmail(url, template),
       }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     });
     if (!response.ok) throw createError("EMAIL_DELIVERY_FAILED");
   } catch {

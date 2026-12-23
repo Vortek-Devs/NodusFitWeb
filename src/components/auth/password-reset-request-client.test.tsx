@@ -107,6 +107,38 @@ describe("PasswordResetRequestClient", () => {
     );
   });
 
+  it("returns to the form through Usar outro e-mail keeping the same generic response", async () => {
+    client.requestPasswordReset.mockResolvedValue({
+      data: { status: true, message: "If this email exists..." },
+      error: null,
+    });
+    render(<PasswordResetRequestClient initialRole="personal" />);
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "pessoa@exemplo.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar link de recuperação" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      PASSWORD_RESET_REQUEST_RECEIVED_MESSAGE,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Usar outro e-mail" }));
+    expect(screen.getByRole("heading", { name: "Recupere sua senha." })).toBeVisible();
+    expect(screen.getByLabelText("Email")).toHaveValue("pessoa@exemplo.com");
+    expect(screen.queryByRole("status")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "outra@exemplo.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar link de recuperação" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      PASSWORD_RESET_REQUEST_RECEIVED_MESSAGE,
+    );
+    expect(client.requestPasswordReset).toHaveBeenLastCalledWith({
+      email: "outra@exemplo.com",
+    });
+    expect(screen.getByRole("button", { name: "Usar outro e-mail" })).toBeVisible();
+  });
+
   it("shows a retryable network error without leaking response details", async () => {
     const secret = "token=segredo-que-nao-pode-aparecer";
     client.requestPasswordReset.mockResolvedValue({

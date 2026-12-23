@@ -39,7 +39,8 @@ export function validateNewPassword(
   if (password.length > MAX_PASSWORD_LENGTH) {
     errors.password = "A senha deve ter no máximo 128 caracteres.";
   } else if (getPasswordStrength(password).score < 2) {
-    errors.password = "Use ao menos 8 caracteres e combine letras ou números.";
+    errors.password =
+      "Use ao menos 8 caracteres, com números, símbolos ou letras maiúsculas e minúsculas.";
   }
   if (password !== confirmation) {
     errors.confirmPassword = "As senhas não conferem.";

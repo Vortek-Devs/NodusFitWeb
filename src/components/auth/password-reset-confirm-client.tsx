@@ -49,6 +49,11 @@ export function PasswordResetConfirmClient({
 
   useMountEffect(() => {
     setToken(parsePasswordResetToken(window.location.hash));
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
     setTokenRead(true);
     return () => {
       requestVersion.current += 1;

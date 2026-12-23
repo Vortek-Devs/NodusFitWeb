@@ -24,11 +24,19 @@ describe("password policy", () => {
 
   it("rejects short, weak, too long and mismatched new passwords", () => {
     expect(validateNewPassword("1234567", "1234567")).toEqual({
-      password: "Use ao menos 8 caracteres e combine letras ou números.",
+      password:
+        "Use ao menos 8 caracteres, com números, símbolos ou letras maiúsculas e minúsculas.",
     });
     expect(validateNewPassword("abcdefg", "abcdefg")).toEqual({
-      password: "Use ao menos 8 caracteres e combine letras ou números.",
+      password:
+        "Use ao menos 8 caracteres, com números, símbolos ou letras maiúsculas e minúsculas.",
     });
+    expect(validateNewPassword("abcdefgh", "abcdefgh")).toEqual({
+      password:
+        "Use ao menos 8 caracteres, com números, símbolos ou letras maiúsculas e minúsculas.",
+    });
+    expect(validateNewPassword("Abcdefgh", "Abcdefgh")).toEqual({});
+    expect(validateNewPassword("12345678", "12345678")).toEqual({});
     expect(
       validateNewPassword("A".repeat(MAX_PASSWORD_LENGTH + 1), "A".repeat(129)),
     ).toEqual({

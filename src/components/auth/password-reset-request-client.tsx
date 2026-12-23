@@ -49,6 +49,14 @@ export function PasswordResetRequestClient({
     setFeedback(null);
   }
 
+  function handleUseAnotherEmail() {
+    if (pending) return;
+    requestVersion.current += 1;
+    setReceived(false);
+    setFeedback(null);
+    setEmailError("");
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || received) return;
@@ -118,6 +126,15 @@ export function PasswordResetRequestClient({
           <Link className={`auth-submit ${tone}`} href={loginPath}>
             <span>Voltar ao login</span>
           </Link>
+          <div className="auth-recovery-links">
+            <button
+              className={`auth-forgot ${tone}`}
+              type="button"
+              onClick={handleUseAnotherEmail}
+            >
+              Usar outro e-mail
+            </button>
+          </div>
         </section>
       ) : (
         <form

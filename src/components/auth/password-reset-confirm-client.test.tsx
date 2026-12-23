@@ -80,10 +80,34 @@ describe("PasswordResetConfirmClient", () => {
     expect(screen.queryByText("Fraca")).toBeNull();
     expect(container.innerHTML).not.toContain(token);
     expect(window.location.search).not.toContain(token);
+    expect(window.location.hash).toBe("");
+    expect(window.location.pathname).toBe("/redefinir-senha");
+    expect(window.location.search).toBe("?perfil=personal");
     expect(screen.getByRole("link", { name: "Voltar ao login" })).toHaveAttribute(
       "href",
       "/acesso?perfil=personal",
     );
+  });
+
+  it("removes the token fragment on mount so a reload only shows the expired-link orientation", async () => {
+    setUrl(`/redefinir-senha?perfil=aluno#token=${token}`);
+    const view = render(<PasswordResetConfirmClient initialRole="aluno" />);
+    await screen.findByLabelText("Nova senha");
+    expect(window.location.hash).toBe("");
+    expect(window.location.search).toBe("?perfil=aluno");
+    view.unmount();
+
+    render(<PasswordResetConfirmClient initialRole="aluno" />);
+    expect(
+      await screen.findByRole("heading", { name: "Este link não vale mais." }),
+    ).toBeVisible();
+    expect(screen.queryByLabelText("Nova senha")).toBeNull();
+    expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute(
+      "href",
+      "/recuperar-senha?perfil=aluno",
+    );
+    expect(window.location.hash).toBe("");
+    expect(window.location.search).toBe("?perfil=aluno");
   });
 
   it("rejects weak and mismatched passwords without calling the server", async () => {

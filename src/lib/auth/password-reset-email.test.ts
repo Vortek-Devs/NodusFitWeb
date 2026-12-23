@@ -118,6 +118,48 @@ describe("password reset email delivery", () => {
     expect(JSON.stringify(error)).not.toContain(secret);
   });
 
+  it("aborts the Resend request after 10 seconds without logging email or token", async () => {
+    const timeoutSignal = new AbortController().signal;
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeoutSignal);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await sendNodusPasswordResetEmail({ email, url });
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(10_000);
+      expect(vi.mocked(fetch).mock.calls[0][1]?.signal).toBe(timeoutSignal);
+      expect(log).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("maps a Resend timeout to EMAIL_DELIVERY_FAILED without logging email or token", async () => {
+    vi.mocked(fetch).mockRejectedValue(
+      Object.assign(new Error("The operation was aborted due to timeout"), {
+        name: "TimeoutError",
+      }),
+    );
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const delivery = sendNodusPasswordResetEmail({ email, url });
+      await expect(delivery).rejects.toMatchObject({
+        name: "PasswordResetEmailError",
+        message: "EMAIL_DELIVERY_FAILED",
+        code: "EMAIL_DELIVERY_FAILED",
+      });
+      expect(log).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("normalizes network failures without provider or exception details", async () => {
     const secret = `${email} ${url} test-key`;
     vi.mocked(fetch).mockRejectedValue(new Error(secret));
