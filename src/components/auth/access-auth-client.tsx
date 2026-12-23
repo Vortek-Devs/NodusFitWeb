@@ -39,6 +39,7 @@ import {
   type InviteCompletionResult,
   verificationRequired,
 } from "@/lib/auth/auth-result";
+import { getPasswordStrength, isEmail } from "@/lib/auth/password-policy";
 import { buildVerificationCallback } from "@/lib/auth/verification-callback";
 import { authClient } from "@/lib/auth-client";
 
@@ -1151,7 +1152,7 @@ function PersonalForms({
           onToggle={() => togglePassword("personalLogin", setVisiblePasswords)}
           required
         />
-        <Link className="auth-forgot dark" href="/acesso">
+        <Link className="auth-forgot dark" href="/recuperar-senha?perfil=personal">
           Esqueci minha senha
         </Link>
         <SubmitButton
@@ -1339,7 +1340,7 @@ function StudentForms({
           onToggle={() => togglePassword("studentLogin", setVisiblePasswords)}
           required
         />
-        <Link className="auth-forgot light" href="/acesso">
+        <Link className="auth-forgot light" href="/recuperar-senha?perfil=aluno">
           Esqueci minha senha
         </Link>
         <SubmitButton
@@ -1987,27 +1988,6 @@ function togglePassword(
   setVisiblePasswords((current) => ({ ...current, [key]: !current[key] }));
 }
 
-function getPasswordStrength(password: string) {
-  let score = 0;
-
-  if (password.length >= 8) {
-    score += 1;
-  }
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) {
-    score += 1;
-  }
-  if (/\d/.test(password)) {
-    score += 1;
-  }
-  if (/[^A-Za-z0-9]/.test(password)) {
-    score += 1;
-  }
-
-  const labels = ["Fraca", "Fraca", "Razoavel", "Boa", "Forte"];
-
-  return { score: Math.max(score, 1), label: labels[score] };
-}
-
 function validatePersonalStep(step: number, form: PersonalRegisterForm) {
   const errors: Record<string, string> = {};
 
@@ -2052,10 +2032,6 @@ function validateStudentRegister(form: StudentForm) {
   }
 
   return errors;
-}
-
-function isEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
 function getInviteMessage(status: InviteValidation["status"]) {

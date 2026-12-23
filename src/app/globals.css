@@ -1168,6 +1168,35 @@ select {
   cursor: pointer;
 }
 
+.auth-recovery-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.auth-recovery-links .auth-forgot {
+  margin-top: 0;
+}
+
+.auth-recovery-state {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.auth-recovery-state .auth-result {
+  margin-top: 0;
+}
+
+.auth-recovery-state .auth-submit {
+  width: 100%;
+}
+
+.auth-recovery-state .auth-recovery-links {
+  justify-content: flex-start;
+}
+
 .invite-blocked .auth-result-action {
   align-self: flex-start;
   color: var(--auth-accent-strong);

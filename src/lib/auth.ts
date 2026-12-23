@@ -2,6 +2,7 @@ import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { getOAuthState } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
+import { after } from "next/server";
 import { Pool } from "pg";
 import {
   inviteMatchesSignup,
@@ -10,6 +11,10 @@ import {
   type SignupInviteValidation,
 } from "@/lib/auth/invite-context";
 import { isInviteServiceUnavailableStatus } from "@/lib/auth/invite-validation";
+import {
+  buildNodusPasswordResetLink,
+  sendNodusPasswordResetEmail,
+} from "@/lib/auth/password-reset-email";
 import { getTrustedOrigins } from "@/lib/auth/trusted-origins";
 import { sendNodusVerificationEmail } from "@/lib/auth/verification-email";
 
@@ -86,6 +91,20 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    // Link de uso unico valido por 1 hora; a troca encerra as sessoes abertas.
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, token }) => {
+      // O envio ao provedor roda depois da resposta: o tempo da requisicao nao
+      // pode revelar se a conta existe (o Better Auth equilibra a busca no banco).
+      after(async () => {
+        const url = buildNodusPasswordResetLink({
+          token,
+          role: (user as { role?: unknown }).role,
+        });
+        await sendNodusPasswordResetEmail({ email: user.email, url });
+      });
+    },
   },
   emailVerification: {
     sendOnSignUp: true,

@@ -958,3 +958,16 @@ it("keeps signup_disabled recovery steps visible without assuming a Google email
   );
   await waitFor(() => expect(step2Text.closest(".auth-step")).toHaveClass("in"));
 });
+
+it("points both forgot password links to the recovery page of the active role", () => {
+  render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
+  expect(screen.getByRole("link", { name: "Esqueci minha senha" })).toHaveAttribute(
+    "href",
+    "/recuperar-senha?perfil=personal",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Aluno" }));
+  expect(screen.getByRole("link", { name: "Esqueci minha senha" })).toHaveAttribute(
+    "href",
+    "/recuperar-senha?perfil=aluno",
+  );
+});
