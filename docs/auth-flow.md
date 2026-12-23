@@ -132,8 +132,16 @@ autorização permanente. O token nunca é gravado como identidade do usuário.
   O token vale por 1 hora, e de uso unico e e consumido no banco; a troca
   revoga todas as sessoes da conta (nao ha sessao "atual" nesse endpoint).
 - Conta so-Google recebe o link e a troca cria uma conta `credential` para a
-  mesma pessoa; conta banida ou inativa (`is_banned`/`is_active`) tambem recebe
-  o link e troca a senha, mas o BFF continua negando acesso pelo `/me`.
+  mesma pessoa. Conta banida (`is_banned`) nao recebe o link; a checagem roda
+  dentro do `after()`, depois da resposta, e a resposta continua a mesma de uma
+  conta inexistente. Conta inativa (`is_active=false`) continua recebendo,
+  porque trocar a senha nao libera o acesso na web (o BFF segue negando pelo
+  `/me`).
+- Se o envio falhar dentro do `after()`, o app registra somente um codigo fixo
+  em log, sem e-mail, token, link, URL ou detalhe do provedor:
+  `password-reset-email-not-configured` quando faltam `RESEND_API_KEY`,
+  `AUTH_EMAIL_FROM` ou `BETTER_AUTH_URL`, e `password-reset-email-failed` nas
+  demais falhas de entrega.
 - O limite de tentativas embutido e por IP+rota (3 por minuto em
   `/request-password-reset`), habilitado por padrao em producao com
   armazenamento em memoria do processo; ver limitacoes em serverless no PR.

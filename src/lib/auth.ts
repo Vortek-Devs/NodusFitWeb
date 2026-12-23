@@ -11,10 +11,7 @@ import {
   type SignupInviteValidation,
 } from "@/lib/auth/invite-context";
 import { isInviteServiceUnavailableStatus } from "@/lib/auth/invite-validation";
-import {
-  buildNodusPasswordResetLink,
-  sendNodusPasswordResetEmail,
-} from "@/lib/auth/password-reset-email";
+import { deliverPasswordResetEmail } from "@/lib/auth/password-reset-delivery";
 import { getTrustedOrigins } from "@/lib/auth/trusted-origins";
 import { sendNodusVerificationEmail } from "@/lib/auth/verification-email";
 
@@ -95,14 +92,19 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, token }) => {
-      // O envio ao provedor roda depois da resposta: o tempo da requisicao nao
-      // pode revelar se a conta existe (o Better Auth equilibra a busca no banco).
+      // A entrega roda depois da resposta: a checagem de conta banida e o
+      // envio ao provedor nao podem mudar a resposta nem o tempo dela
+      // (o Better Auth equilibra a busca no banco para conta inexistente).
       after(async () => {
-        const url = buildNodusPasswordResetLink({
+        await deliverPasswordResetEmail({
           token,
-          role: (user as { role?: unknown }).role,
+          user: user as {
+            email: string;
+            isActive?: unknown;
+            isBanned?: unknown;
+            role?: unknown;
+          },
         });
-        await sendNodusPasswordResetEmail({ email: user.email, url });
       });
     },
   },
