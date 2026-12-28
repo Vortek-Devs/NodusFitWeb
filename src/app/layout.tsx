@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Manrope } from "next/font/google";
 import localFont from "next/font/local";
+import { buildPwaOpeningBootstrapScript } from "@/components/pwa/opening/opening-config";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { createJsonLd, openGraphImage, serializeJsonLd, siteConfig } from "@/lib/seo";
 import "./globals.css";
@@ -66,12 +67,24 @@ export const metadata: Metadata = {
       follow: true,
     },
   },
+  // PWA instalado no iOS: título, modo standalone e barra de status clara sobre o
+  // fundo preto do Acesso/abertura (black-translucent desenha o conteúdo atrás da barra;
+  // o acesso e a abertura já têm fundo preto próprio).
+  appleWebApp: {
+    capable: true,
+    title: "Sulco FitApp",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
   themeColor: "#000000",
   colorScheme: "dark light",
+  // Habilita env(safe-area-inset-*) no iPhone standalone (barra inferior do app).
+  viewportFit: "cover",
 };
+
+const pwaOpeningBootstrap = buildPwaOpeningBootstrapScript();
 
 export default function RootLayout({
   children,
@@ -84,6 +97,8 @@ export default function RootLayout({
       className={`${manrope.variable} ${geistMono.variable} ${anton.variable} dark h-full antialiased`}
     >
       <body className="min-h-full">
+        {/* Antes de qualquer pintura: marca o PWA standalone em /acesso para a abertura cobrir o login. */}
+        <script>{pwaOpeningBootstrap}</script>
         <script type="application/ld+json">{jsonLd}</script>
         <ServiceWorkerRegistration />
         {children}
