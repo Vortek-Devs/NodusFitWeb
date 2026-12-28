@@ -3833,3 +3833,231 @@ html[data-pwa-opening] [data-pwa-access-content] {
 .pwa-opening.is-leaving.is-still {
   transform: none;
 }
+
+/* Botão "Instalar app" e folha de instruções na tela de Acesso (src/components/pwa/install).
+   Reaproveita as cores e formas do auth-vor70 (painel escuro do Personal, claro do Aluno).
+   A folha é portalada para o <body>, por isso carrega os próprios tokens de tema. */
+.auth-install-area {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.auth-install-trigger {
+  display: inline-flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.auth-install-trigger:active {
+  transform: scale(0.98);
+}
+
+.auth-install-trigger.dark {
+  border-color: var(--auth-bd2);
+  background: var(--auth-s2);
+  color: var(--auth-t2);
+}
+
+.auth-install-trigger.dark:hover {
+  border-color: var(--auth-accent-border);
+  color: var(--auth-accent);
+}
+
+.auth-install-trigger.light {
+  border-color: var(--auth-light-bd);
+  background: #ffffff;
+  color: var(--auth-light-muted);
+}
+
+.auth-install-trigger.light:hover {
+  border-color: var(--auth-accent-strong);
+  color: var(--auth-accent-strong);
+}
+
+.auth-install-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.auth-install-sheet-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.auth-install-sheet-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  max-width: 520px;
+  max-height: min(86dvh, 720px);
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
+  border: 1px solid var(--install-border);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--install-surface);
+  color: var(--install-ink);
+  box-shadow: var(--shadow-modal);
+}
+
+.auth-install-sheet.dark {
+  --install-surface: #101013;
+  --install-border: #2c2c30;
+  --install-ink: #ffffff;
+  --install-muted: #d6d4d6;
+  --install-chip: #151517;
+  --install-accent: #ff7416;
+  --install-accent-ink: #120c09;
+  --install-close-border: #3a3a3f;
+}
+
+.auth-install-sheet.light {
+  --install-surface: #ffffff;
+  --install-border: #d9d4c5;
+  --install-ink: #111111;
+  --install-muted: #3f3f3f;
+  --install-chip: #f6f4ed;
+  --install-accent: #a13c00;
+  --install-accent-ink: #ffffff;
+  --install-close-border: #d9d4c5;
+}
+
+.auth-install-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth-install-sheet-kicker {
+  margin: 0 0 4px;
+  color: var(--install-accent);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.auth-install-sheet-title {
+  margin: 0;
+  color: var(--install-ink);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.auth-install-sheet-x {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--install-close-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--install-muted);
+  cursor: pointer;
+}
+
+.auth-install-sheet-x:hover {
+  border-color: var(--install-accent);
+  color: var(--install-accent);
+}
+
+.auth-install-sheet-lead {
+  margin: 0;
+  color: var(--install-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.auth-install-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: auth-install-step;
+}
+
+.auth-install-sheet .auth-install-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--install-ink);
+  font-size: 14px;
+  line-height: 1.45;
+  counter-increment: auth-install-step;
+}
+
+.auth-install-sheet .auth-install-steps li::before {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--install-chip);
+  color: var(--install-accent);
+  content: counter(auth-install-step);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.auth-install-sheet-button {
+  display: inline-flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  background: var(--install-accent);
+  color: var(--install-accent-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.auth-install-sheet-button:active {
+  transform: scale(0.99);
+}
+
+.auth-install-sheet :where(button):focus-visible {
+  outline: 3px solid var(--install-accent);
+  outline-offset: 3px;
+}

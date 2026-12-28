@@ -17,6 +17,7 @@ import {
 } from "@tabler/icons-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import { InstallAppCta } from "@/components/pwa/install/install-cta";
 import { navigateWhenPwaOpeningDone } from "@/components/pwa/opening/opening-gate";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -673,6 +674,9 @@ export function AccessAuthClient({
                 role={activeRole}
               />
             </div>
+
+            {/* Secundário em relação a "Entrar": abaixo dos campos, no tema do perfil. */}
+            <InstallAppCta tone={tone} />
           </div>
         </section>
       </section>
