@@ -1,7 +1,8 @@
-const CACHE_VERSION = "nodusfit-offline-spike-v2";
+const CACHE_VERSION = "nodusfit-offline-spike-v3";
 const TRAINING_CACHE = `${CACHE_VERSION}-training`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const TRAINING_PATH = "/student/workout";
+// Só rotas públicas do shell offline: nunca incluir /api nem páginas de sessão/autenticação.
 const APP_SHELL_URLS = [TRAINING_PATH, "/manifest.webmanifest", "/favicon.ico"];
 
 self.addEventListener("install", (event) => {
@@ -38,7 +39,8 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  if (url.origin !== self.location.origin) {
+  // Credenciais e dados autenticados nunca passam pelo cache do service worker.
+  if (!isCacheableRequest(request, url)) {
     return;
   }
 
@@ -52,13 +54,44 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
+// Barra qualquer requisição que possa carregar sessão, token ou dado privado:
+// outra origem, /api/* (Better Auth, BFF, convites), Authorization ou cache: no-store.
+function isCacheableRequest(request, url) {
+  if (request.method !== "GET") return false;
+  if (request.cache === "no-store") return false;
+  if (url.origin !== self.location.origin) return false;
+  if (url.pathname.startsWith("/api/")) return false;
+  return !hasAuthorizationHeader(request);
+}
+
+function hasAuthorizationHeader(request) {
+  const headers = request.headers;
+  if (!headers) return false;
+  if (typeof headers.has === "function") return headers.has("authorization");
+  return Boolean(headers.authorization);
+}
+
+// Não guarda respostas privadas, sem cache ou que carreguem cookie de sessão (Set-Cookie não é
+// exposto pelo fetch do navegador, mas a checagem protege qualquer ambiente que o exponha).
+function isCacheableResponse(response) {
+  if (!response?.ok) return false;
+  const headers = response.headers;
+  if (!headers) return false;
+  if (typeof headers.has === "function" && headers.has("set-cookie")) return false;
+  const cacheControl =
+    typeof headers.get === "function"
+      ? (headers.get("cache-control") || "").toLowerCase()
+      : "";
+  return !/\b(no-store|private|no-cache)\b/.test(cacheControl);
+}
+
 async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
 
   try {
     const response = await fetch(request);
 
-    if (response.ok) {
+    if (isCacheableResponse(response)) {
       await cache.put(request, response.clone());
     }
 
@@ -83,7 +116,7 @@ async function cacheFirst(request, cacheName) {
 
   const response = await fetch(request);
 
-  if (response.ok) {
+  if (isCacheableResponse(response)) {
     const cache = await caches.open(cacheName);
     await cache.put(request, response.clone());
   }
