@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -7,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersonalAppShell } from "./personal-app-shell";
 
@@ -39,6 +41,48 @@ function openDrawer() {
   return screen.getByRole("dialog", { name: "Menu de navegação" });
 }
 
+function stubMatchMedia({
+  lg = false,
+  reducedMotion = false,
+}: {
+  lg?: boolean;
+  reducedMotion?: boolean;
+} = {}) {
+  let desktopMatches = lg;
+  const desktopListeners = new Set<() => void>();
+  const matchMedia = vi.fn((query: string) => {
+    const isDesktop = query.includes("min-width: 1024px");
+    const isReduced = query.includes("prefers-reduced-motion");
+    return {
+      addEventListener: (_type: string, listener: () => void) => {
+        if (isDesktop) desktopListeners.add(listener);
+      },
+      addListener: (listener: () => void) => {
+        if (isDesktop) desktopListeners.add(listener);
+      },
+      dispatchEvent: () => false,
+      get matches() {
+        return isReduced ? reducedMotion : isDesktop ? desktopMatches : false;
+      },
+      media: query,
+      onchange: null,
+      removeEventListener: (_type: string, listener: () => void) => {
+        if (isDesktop) desktopListeners.delete(listener);
+      },
+      removeListener: (listener: () => void) => {
+        if (isDesktop) desktopListeners.delete(listener);
+      },
+    };
+  });
+  vi.stubGlobal("matchMedia", matchMedia);
+  return {
+    setLg(matches: boolean) {
+      desktopMatches = matches;
+      for (const listener of Array.from(desktopListeners)) listener();
+    },
+  };
+}
+
 describe("PersonalDrawer (menu gaveta B56)", () => {
   beforeEach(() => {
     replace.mockReset();
@@ -64,8 +108,22 @@ describe("PersonalDrawer (menu gaveta B56)", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog).toHaveAttribute("id", "personal-mobile-drawer");
-    expect(dialog).toHaveClass("left-0", "z-50", "w-[304px]", "max-w-[calc(100vw-4rem)]");
-    expect(overlay).toHaveClass("fixed", "inset-0", "z-40", "bg-black/60");
+    expect(dialog).toHaveClass(
+      "left-0",
+      "z-50",
+      "w-[304px]",
+      "max-w-[calc(100vw-4rem)]",
+      "touch-pan-y",
+      "lg:hidden",
+    );
+    expect(overlay).toHaveClass("fixed", "inset-0", "z-40", "bg-black/60", "lg:hidden");
+    expect(screen.getByTestId("personal-drawer-header")).toHaveClass(
+      "h-[calc(56px+env(safe-area-inset-top,0px))]",
+      "pt-[env(safe-area-inset-top,0px)]",
+    );
+    expect(
+      within(dialog).getByRole("navigation", { name: "Navegação do menu" }),
+    ).toHaveClass("touch-pan-y", "overflow-y-auto");
     expect(banner).not.toContainElement(dialog);
     expect(banner).not.toContainElement(overlay);
     expect(dialog.parentElement).toBe(document.body);
@@ -214,15 +272,50 @@ describe("PersonalDrawer (menu gaveta B56)", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("closes on pointer outside and returns focus to the hamburger", async () => {
+  it("closes on backdrop click (not pointerdown), returns focus to the hamburger and releases locks", async () => {
+    const user = userEvent.setup();
     renderShell();
     const trigger = screen.getByRole("button", { name: "Abrir menu de navegação" });
     openDrawer();
-    fireEvent.pointerDown(document.body);
+    const overlay = screen.getByTestId("personal-drawer-overlay");
+
+    fireEvent.pointerDown(overlay);
+    expect(screen.getByRole("dialog", { name: "Menu de navegação" })).toBeInTheDocument();
+
+    await user.click(overlay);
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Menu de navegação" })).toBeNull(),
     );
     expect(trigger).toHaveFocus();
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+  });
+
+  it("closes when the pathname changes while open", async () => {
+    const view = renderShell("/personal/students");
+    openDrawer();
+    pathname.mockReturnValue("/personal/dashboard");
+    view.rerender(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu de navegação" })).toBeNull(),
+    );
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+  });
+
+  it("closes when the desktop (min-width: 1024px) media query matches", async () => {
+    const media = stubMatchMedia({ lg: false });
+    renderShell();
+    openDrawer();
+    expect(screen.getByRole("dialog", { name: "Menu de navegação" })).toBeInTheDocument();
+
+    act(() => media.setLg(true));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu de navegação" })).toBeNull(),
+    );
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
   });
 
   it("closes on swipe to the left and returns focus to the hamburger", async () => {
@@ -276,12 +369,7 @@ describe("PersonalDrawer (menu gaveta B56)", () => {
   });
 
   it("removes the drawer immediately after closing when reduced motion is preferred", async () => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi
-        .fn()
-        .mockReturnValue({ matches: true, media: "(prefers-reduced-motion: reduce)" }),
-    );
+    stubMatchMedia({ reducedMotion: true });
     renderShell();
     const dialog = openDrawer();
     fireEvent.click(

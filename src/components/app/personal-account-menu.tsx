@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+const focusableSelector =
+  'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function PersonalAccountMenu({
   identity,
@@ -79,10 +81,6 @@ export function PersonalAccountMenu({
     if (!open) return;
     const isMobile = variant === "mobile";
     const panel = panelRef.current;
-    const focusableSelector =
-      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    const focusable = panel?.querySelector<HTMLElement>(focusableSelector);
-    focusable?.focus();
 
     if (isMobile) {
       lockedOverflowRef.current = {
@@ -137,6 +135,12 @@ export function PersonalAccountMenu({
       if (isMobile) releaseBackgroundLock();
     };
   }, [closeMenu, open, releaseBackgroundLock, variant]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refocus the first control when the panel switches between menu and settings
+  useEffect(() => {
+    if (!open) return;
+    panelRef.current?.querySelector<HTMLElement>(focusableSelector)?.focus();
+  }, [open, view]);
 
   async function handleSignOut() {
     const succeeded = await onSignOut();

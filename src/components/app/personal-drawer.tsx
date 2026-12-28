@@ -123,6 +123,32 @@ export function PersonalDrawer({
     return () => window.clearTimeout(timer);
   }, [open, rendered]);
 
+  const previousPathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    if (previousPathnameRef.current === pathname) return;
+    previousPathnameRef.current = pathname;
+    if (open) closeDrawer(false);
+  }, [closeDrawer, open, pathname]);
+
+  useEffect(() => {
+    if (!open || typeof window.matchMedia !== "function") return;
+    const desktopQuery = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (desktopQuery.matches) closeDrawer(false);
+    };
+    closeOnDesktop();
+    if (typeof desktopQuery.addEventListener === "function") {
+      desktopQuery.addEventListener("change", closeOnDesktop);
+      return () => desktopQuery.removeEventListener("change", closeOnDesktop);
+    }
+    if (typeof desktopQuery.addListener === "function") {
+      desktopQuery.addListener(closeOnDesktop);
+      return () => desktopQuery.removeListener(closeOnDesktop);
+    }
+    return undefined;
+  }, [closeDrawer, open]);
+
   useEffect(() => {
     if (!open) return;
     const panel = panelRef.current;
@@ -166,17 +192,9 @@ export function PersonalDrawer({
       }
     }
 
-    function onPointerDown(event: PointerEvent) {
-      if (!(event.target instanceof Node)) return;
-      if (panel?.contains(event.target)) return;
-      closeDrawer(true);
-    }
-
     document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
       releaseBackgroundLock();
     };
   }, [closeDrawer, open, releaseBackgroundLock]);
@@ -219,10 +237,11 @@ export function PersonalDrawer({
       <div
         aria-hidden="true"
         className={cn(
-          "pdrawer-backdrop fixed inset-0 z-40 bg-black/60",
+          "pdrawer-backdrop fixed inset-0 z-40 bg-black/60 lg:hidden",
           exiting && "pdrawer-backdrop-exit",
         )}
         data-testid="personal-drawer-overlay"
+        onClick={() => closeDrawer(true)}
         ref={overlayRef}
       />
       <div
@@ -230,7 +249,7 @@ export function PersonalDrawer({
         aria-label="Menu de navegação"
         aria-modal={exiting ? undefined : "true"}
         className={cn(
-          "pdrawer-panel fixed inset-y-0 left-0 z-50 flex h-dvh w-[304px] max-w-[calc(100vw-4rem)] flex-col overflow-hidden border-r border-border bg-surface",
+          "pdrawer-panel fixed inset-y-0 left-0 z-50 flex h-dvh w-[304px] max-w-[calc(100vw-4rem)] touch-pan-y flex-col overflow-hidden border-r border-border bg-surface lg:hidden",
           exiting && "pdrawer-panel-exit pointer-events-none",
         )}
         data-testid="personal-drawer"
@@ -244,7 +263,10 @@ export function PersonalDrawer({
         ref={panelRef}
         role="dialog"
       >
-        <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
+        <div
+          className="flex h-[calc(56px+env(safe-area-inset-top,0px))] shrink-0 items-center justify-between gap-3 border-b border-border px-4 pt-[env(safe-area-inset-top,0px)]"
+          data-testid="personal-drawer-header"
+        >
           <span aria-hidden="true" className="flex shrink-0 items-center">
             {/* biome-ignore lint/performance/noImgElement: brand mark loads without the next/image loader, which breaks without a configured image pipeline */}
             <img
@@ -271,7 +293,7 @@ export function PersonalDrawer({
 
         <nav
           aria-label="Navegação do menu"
-          className="personal-sidebar-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
+          className="personal-sidebar-scroll flex min-h-0 flex-1 touch-pan-y flex-col gap-4 overflow-y-auto px-4 py-4"
         >
           {drawerGroups.map((group) => (
             <section key={group.label}>

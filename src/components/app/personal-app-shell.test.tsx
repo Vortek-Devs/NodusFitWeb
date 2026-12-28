@@ -694,12 +694,19 @@ describe("PersonalAppShell", () => {
       within(dialog).getByRole("heading", { name: "Configurações" }),
     ).toBeInTheDocument();
     expect(within(dialog).queryByRole("link", { name: "Perfil" })).toBeNull();
+    const backButton = within(dialog).getByRole("button", { name: "Voltar" });
+    await waitFor(() => expect(backButton).toHaveFocus());
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Atualizar dados da conta" }),
     );
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    fireEvent.click(backButton);
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Fechar menu da conta" }),
+      ).toHaveFocus(),
+    );
     expect(within(dialog).getByRole("link", { name: "Perfil" })).toHaveAttribute(
       "href",
       "/personal/profile",
