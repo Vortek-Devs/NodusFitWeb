@@ -87,7 +87,9 @@ describe("PersonalDrawer (menu gaveta B56)", () => {
     renderShell();
     const dialog = openDrawer();
     for (const group of ["Principal", "Gestão", "Conta"]) {
-      expect(within(dialog).getByRole("heading", { name: group })).toBeInTheDocument();
+      const heading = within(dialog).getByRole("heading", { name: group });
+      expect(heading).toBeInTheDocument();
+      expect(heading).toHaveClass("uppercase", "tracking-[0.12em]");
     }
 
     for (const [name, href] of [
@@ -123,6 +125,8 @@ describe("PersonalDrawer (menu gaveta B56)", () => {
         "rounded-full",
         "border",
         "border-border",
+        "uppercase",
+        "tracking-wide",
       );
     }
 
@@ -155,6 +159,26 @@ describe("PersonalDrawer (menu gaveta B56)", () => {
     expect(within(dialog).getByRole("link", { name: "Meu perfil" })).not.toHaveAttribute(
       "aria-current",
     );
+  });
+
+  it("keeps Convites active in the tab bar and marks no drawer item on invite routes", () => {
+    renderShell("/personal/invites");
+    const mobileNav = screen.getByRole("navigation", {
+      name: "Navegação principal no celular",
+    });
+    expect(within(mobileNav).getByRole("link", { name: "Convites" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(mobileNav).getByRole("link", { name: "Painel" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    const dialog = openDrawer();
+    expect(within(dialog).queryByRole("link", { name: "Painel" })).toBeNull();
+    expect(within(dialog).queryByRole("link", { name: "Convites" })).toBeNull();
+    for (const link of within(dialog).getAllByRole("link")) {
+      expect(link).not.toHaveAttribute("aria-current");
+    }
   });
 
   it("closes on the X, returns focus to the hamburger and releases inert/scroll lock", async () => {

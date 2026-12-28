@@ -4,13 +4,13 @@ import {
   IconBarbell,
   IconCalendar,
   IconChartBar,
-  IconChevronRight,
   IconHelpCircle,
   IconLayoutDashboard,
+  IconLogout,
   IconMessageCircle,
   IconReceipt,
   IconSettings,
-  IconUsers,
+  IconUser,
   IconX,
 } from "@tabler/icons-react";
 import Link from "next/link";
@@ -52,7 +52,7 @@ const drawerGroups = [
   {
     label: "Conta",
     items: [
-      { href: "/personal/profile", icon: IconUsers, label: "Meu perfil" },
+      { href: "/personal/profile", icon: IconUser, label: "Meu perfil" },
       { icon: IconSettings, label: "Configurações", planned: true },
       { icon: IconHelpCircle, label: "Suporte", planned: true },
     ],
@@ -275,7 +275,9 @@ export function PersonalDrawer({
         >
           {drawerGroups.map((group) => (
             <section key={group.label}>
-              <h2 className="text-[10px] font-bold text-ink-tertiary">{group.label}</h2>
+              <h2 className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-tertiary">
+                {group.label}
+              </h2>
               <ul className="mt-1.5 space-y-1">
                 {group.items.map((item) => {
                   if ("href" in item) {
@@ -311,7 +313,7 @@ export function PersonalDrawer({
                       >
                         <Icon aria-hidden="true" size={24} stroke={1.8} />
                         <span className="min-w-0 flex-1">{item.label}</span>
-                        <span className="inline-flex h-[18px] w-[68px] shrink-0 items-center justify-center rounded-full border border-border px-2 text-[9px] font-semibold leading-none text-ink-tertiary">
+                        <span className="inline-flex h-[18px] w-[68px] shrink-0 items-center justify-center rounded-full border border-border px-1.5 text-[9px] font-semibold uppercase leading-none tracking-wide text-ink-tertiary">
                           Planejado
                         </span>
                       </div>
@@ -349,7 +351,7 @@ export function PersonalDrawer({
             onClick={() => void handleSignOut()}
             type="button"
           >
-            <IconChevronRight aria-hidden="true" size={20} stroke={2} />
+            <IconLogout aria-hidden="true" size={20} stroke={2} />
             {signingOut ? "Saindo…" : "Sair"}
           </button>
           {signOutError ? (

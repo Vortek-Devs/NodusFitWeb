@@ -205,19 +205,15 @@ describe("PersonalAppShell", () => {
 
     const topbar = screen.getByTestId("personal-mobile-topbar");
     expect(topbar).toHaveClass("ptopbar", "lg:hidden");
-    expect(
-      within(topbar).getByRole("button", { name: "Abrir menu de navegação" }),
-    ).toHaveClass("size-11", "rounded-full", "focus-visible:outline-2");
-    expect(
-      within(topbar).getByRole("button", { name: "Abrir menu de navegação" }),
-    ).toHaveAttribute("aria-controls", "personal-mobile-drawer");
-    expect(
-      within(topbar).getByRole("button", { name: "Abrir menu de navegação" }),
-    ).toHaveAttribute("aria-expanded", "false");
-    expect(within(topbar).getByRole("link", { name: "Sulco FitApp" })).toHaveAttribute(
-      "href",
-      "/personal",
-    );
+    const menuButton = within(topbar).getByRole("button", {
+      name: "Abrir menu de navegação",
+    });
+    const logoLink = within(topbar).getByRole("link", { name: "Sulco FitApp" });
+    expect(menuButton.nextElementSibling).toBe(logoLink);
+    expect(menuButton).toHaveClass("size-11", "rounded-full", "focus-visible:outline-2");
+    expect(menuButton).toHaveAttribute("aria-controls", "personal-mobile-drawer");
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    expect(logoLink).toHaveAttribute("href", "/personal");
     const logo = topbar.querySelector('img[src="/brand/sulco-fitapp-logo.png"]');
     expect(logo).not.toBeNull();
     expect(logo).toHaveAttribute("alt", "");
@@ -284,7 +280,12 @@ describe("PersonalAppShell", () => {
 
     const activeMobile = within(mobileNav).getByRole("link", { name: "Alunos" });
     expect(activeMobile).toHaveAttribute("aria-current", "page");
-    expect(activeMobile).toHaveClass("text-ink-brand", "font-bold");
+    expect(activeMobile).toHaveClass(
+      "text-ink-brand",
+      "font-bold",
+      "items-center",
+      "justify-center",
+    );
     expect(activeMobile).toHaveTextContent("Alunos");
     const indicator = activeMobile.querySelector('span[aria-hidden="true"]');
     expect(indicator).not.toBeNull();
