@@ -217,12 +217,14 @@ export function PersonalAppShell({
           </div>
         ) : null}
 
+        {/* viewportFit "cover": o header sticky soma UMA única vez a safe area de cima;
+            no desktop os utilitários lg restauram o padding original. */}
         <header
           className={cn(
             "sticky top-0 z-10",
             isInicio
-              ? "hidden lg:block lg:border-b lg:border-border lg:bg-surface lg:px-8 lg:py-3"
-              : "bg-page px-4 pb-2 pt-[max(12px,env(safe-area-inset-top))] sm:px-6 lg:border-b lg:border-border lg:bg-surface lg:px-8 lg:py-3",
+              ? "hidden lg:block lg:border-b lg:border-border lg:bg-surface lg:px-8 lg:pb-3 lg:pt-[calc(0.75rem+env(safe-area-inset-top))]"
+              : "bg-page px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 lg:border-b lg:border-border lg:bg-surface lg:px-8",
           )}
         >
           <div className="mx-auto flex min-h-11 w-full max-w-[1360px] items-center justify-between gap-3">

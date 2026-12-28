@@ -3,7 +3,12 @@ import { createContext, Script } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
 type SwEvent = {
-  request?: { method: string; url: string };
+  request?: {
+    method: string;
+    url: string;
+    headers?: Headers;
+    cache?: string;
+  };
   respondWith?: (response: Promise<unknown>) => void;
   waitUntil?: (work: Promise<unknown>) => void;
 };
@@ -88,7 +93,7 @@ function createHarness() {
 describe("public/sw.js", () => {
   it("pins the training path and bumps the cache version for the role route", () => {
     const source = readFileSync("public/sw.js", "utf8");
-    expect(source).toContain('const CACHE_VERSION = "nodusfit-offline-spike-v2";');
+    expect(source).toContain('const CACHE_VERSION = "nodusfit-offline-spike-v3";');
     expect(source).toContain('const TRAINING_PATH = "/student/workout";');
     expect(source).not.toContain("/aluno/treino");
   });
@@ -103,7 +108,7 @@ describe("public/sw.js", () => {
 
     expect(harness.addAllCalls).toEqual([
       {
-        name: "nodusfit-offline-spike-v2-training",
+        name: "nodusfit-offline-spike-v3-training",
         urls: ["/student/workout", "/manifest.webmanifest", "/favicon.ico"],
       },
     ]);
@@ -114,8 +119,9 @@ describe("public/sw.js", () => {
     const harness = createHarness();
     for (const name of [
       "nodusfit-offline-spike-v1-training",
-      "nodusfit-offline-spike-v1-static",
       "nodusfit-offline-spike-v2-training",
+      "nodusfit-offline-spike-v2-static",
+      "nodusfit-offline-spike-v3-training",
       "unrelated-cache",
     ]) {
       harness.cachesByName.set(name, new Map());
@@ -127,7 +133,7 @@ describe("public/sw.js", () => {
     await waitUntil.mock.calls[0]?.[0];
 
     expect([...harness.cachesByName.keys()]).toEqual([
-      "nodusfit-offline-spike-v2-training",
+      "nodusfit-offline-spike-v3-training",
       "unrelated-cache",
     ]);
     expect(harness.claim).toHaveBeenCalledOnce();
@@ -155,7 +161,7 @@ describe("public/sw.js", () => {
     );
     expect(harness.fetchMock).toHaveBeenCalledWith(request);
     expect(
-      harness.cachesByName.get("nodusfit-offline-spike-v2-training")?.has(request.url),
+      harness.cachesByName.get("nodusfit-offline-spike-v3-training")?.has(request.url),
     ).toBe(true);
 
     harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
@@ -192,5 +198,124 @@ describe("public/sw.js", () => {
     });
     expect(postRespondWith).not.toHaveBeenCalled();
     expect(harness.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("never intercepts API, authenticated or no-store requests", () => {
+    const harness = createHarness();
+    const onFetch = harness.listeners.get("fetch");
+    expect(onFetch).toBeDefined();
+
+    for (const url of [
+      "https://app.example/api/backend/me",
+      "https://app.example/api/auth/get-session",
+      "https://app.example/api/registration-invites/accept",
+    ]) {
+      const respondWith = vi.fn();
+      onFetch?.({ request: { method: "GET", url }, respondWith, waitUntil: vi.fn() });
+      expect(respondWith).not.toHaveBeenCalled();
+    }
+
+    const authorizedRespondWith = vi.fn();
+    onFetch?.({
+      request: {
+        method: "GET",
+        url: "https://app.example/student/workout",
+        headers: new Headers({ authorization: "Bearer secret" }),
+      },
+      respondWith: authorizedRespondWith,
+      waitUntil: vi.fn(),
+    });
+    expect(authorizedRespondWith).not.toHaveBeenCalled();
+
+    const noStoreRespondWith = vi.fn();
+    onFetch?.({
+      request: {
+        method: "GET",
+        url: "https://app.example/student/workout",
+        cache: "no-store",
+      },
+      respondWith: noStoreRespondWith,
+      waitUntil: vi.fn(),
+    });
+    expect(noStoreRespondWith).not.toHaveBeenCalled();
+    expect(harness.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not cache responses marked no-store, private or no-cache", async () => {
+    for (const cacheControl of ["no-store", "private, max-age=0", "no-cache"]) {
+      const harness = createHarness();
+      const onFetch = harness.listeners.get("fetch");
+      harness.fetchMock.mockResolvedValueOnce(
+        new Response("private", {
+          status: 200,
+          headers: { "cache-control": cacheControl },
+        }),
+      );
+      const respondWith = vi.fn();
+      const request = { method: "GET", url: "https://app.example/student/workout" };
+      onFetch?.({ request, respondWith, waitUntil: vi.fn() });
+      const response = await (respondWith.mock.calls[0]?.[0] as Promise<Response>);
+      expect(await response.text()).toBe("private");
+      expect(
+        harness.cachesByName.get("nodusfit-offline-spike-v3-training")?.has(request.url),
+      ).toBe(false);
+    }
+  });
+
+  it("does not cache responses that expose Set-Cookie", async () => {
+    const harness = createHarness();
+    const onFetch = harness.listeners.get("fetch");
+    harness.fetchMock.mockResolvedValueOnce(
+      new Response("session", {
+        status: 200,
+        headers: { "set-cookie": "better-auth.session_token=abc; Path=/; HttpOnly" },
+      }),
+    );
+    const respondWith = vi.fn();
+    const request = { method: "GET", url: "https://app.example/student/workout" };
+    onFetch?.({ request, respondWith, waitUntil: vi.fn() });
+    await respondWith.mock.calls[0]?.[0];
+    expect(
+      harness.cachesByName.get("nodusfit-offline-spike-v3-training")?.has(request.url),
+    ).toBe(false);
+  });
+
+  it("keeps static chunks cache-first but skips no-store responses", async () => {
+    const request = {
+      method: "GET",
+      url: "https://app.example/_next/static/chunks/app.js",
+    };
+
+    const privateHarness = createHarness();
+    privateHarness.fetchMock.mockResolvedValueOnce(
+      new Response("chunk", { status: 200, headers: { "cache-control": "no-store" } }),
+    );
+    const privateRespondWith = vi.fn();
+    privateHarness.listeners.get("fetch")?.({
+      request,
+      respondWith: privateRespondWith,
+      waitUntil: vi.fn(),
+    });
+    await privateRespondWith.mock.calls[0]?.[0];
+    expect(
+      privateHarness.cachesByName
+        .get("nodusfit-offline-spike-v3-static")
+        ?.has(request.url) ?? false,
+    ).toBe(false);
+
+    const publicHarness = createHarness();
+    const publicRespondWith = vi.fn();
+    publicHarness.listeners.get("fetch")?.({
+      request,
+      respondWith: publicRespondWith,
+      waitUntil: vi.fn(),
+    });
+    await publicRespondWith.mock.calls[0]?.[0];
+    expect(
+      publicHarness.cachesByName
+        .get("nodusfit-offline-spike-v3-static")
+        ?.get(request.url),
+    ).toBeInstanceOf(Response);
+    expect(publicHarness.fetchMock).toHaveBeenCalledOnce();
   });
 });

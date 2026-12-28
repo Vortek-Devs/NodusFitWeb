@@ -190,7 +190,14 @@ describe("PersonalAppShell", () => {
     );
 
     const mainHeader = screen.getByRole("banner");
-    expect(mainHeader).toHaveClass("sticky", "top-0", "z-10");
+    expect(mainHeader).toHaveClass(
+      "sticky",
+      "top-0",
+      "z-10",
+      "pb-3",
+      "pt-[calc(0.75rem+env(safe-area-inset-top))]",
+    );
+    expect(mainHeader).not.toHaveClass("py-3");
     const main = screen.getByRole("main");
     expect(main.parentElement).toHaveClass(
       "min-h-dvh",

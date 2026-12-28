@@ -185,7 +185,7 @@ export function OfflineWorkoutSpike({ workout }: OfflineWorkoutSpikeProps) {
   }
 
   return (
-    <main className="min-h-screen bg-page px-4 py-6 text-ink-primary sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-page px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-6 text-ink-primary sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
         <header className="rounded-lg border border-border bg-surface p-5 shadow-card sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
