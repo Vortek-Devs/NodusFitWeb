@@ -4,21 +4,20 @@ import {
   IconBarbell,
   IconCalendar,
   IconChartBar,
-  IconChevronDown,
   IconHelpCircle,
   IconHome,
   IconLayoutDashboard,
-  IconLogout,
+  IconMail,
   IconMessageCircle,
   IconPlus,
   IconReceipt,
   IconSettings,
-  IconUserCircle,
   IconUsers,
 } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ComponentType, type ReactNode, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
+import { PersonalAccountMenu } from "@/components/app/personal-account-menu";
 import { Button } from "@/components/ui/button";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
 import { authClient } from "@/lib/auth-client";
@@ -66,11 +65,10 @@ const navigationGroups = [
 ] as const;
 
 const mobileNavigation = [
-  { href: "/personal", icon: IconHome, label: "Início" },
-  { href: "/personal/dashboard", icon: IconLayoutDashboard, label: "Dashboard" },
+  { href: "/personal", icon: IconLayoutDashboard, label: "Painel" },
   { href: "/personal/students", icon: IconUsers, label: "Alunos" },
-  { href: "/personal/exercises", icon: IconBarbell, label: "Exercícios" },
   { href: "/personal/workouts", icon: IconBarbell, label: "Treinos" },
+  { href: "/personal/invites", icon: IconMail, label: "Convites" },
 ] as const;
 
 interface PersonalAppShellProps {
@@ -86,13 +84,14 @@ export function PersonalAppShell({
 }: PersonalAppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const accountMenuRef = useRef<HTMLDetailsElement>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
   const pageTitle = getPageTitle(pathname);
+  const mobilePageTitle = getMobilePageTitle(pathname);
   const isInicio = pathname === "/personal";
   const isExercises = pathname === "/personal/exercises";
   const isTrainingPlans = pathname === "/personal/workouts";
+  const firstName = identity.name.trim().split(/\s+/)[0] || "";
 
   async function signOut() {
     setSigningOut(true);
@@ -101,15 +100,24 @@ export function PersonalAppShell({
       const { error } = await authClient.signOut();
       if (error) {
         setSignOutError("Não foi possível sair. Tente novamente.");
-        return;
+        return false;
       }
       router.replace("/acesso");
+      return true;
     } catch {
       setSignOutError("Não foi possível sair. Tente novamente.");
+      return false;
     } finally {
       setSigningOut(false);
     }
   }
+
+  const accountMenuProps = {
+    identity,
+    onSignOut: signOut,
+    signOutError,
+    signingOut,
+  };
 
   return (
     <div className="min-h-dvh bg-page text-ink-primary">
@@ -184,16 +192,61 @@ export function PersonalAppShell({
         </footer>
       </aside>
 
-      <div className="min-h-dvh min-w-0 pb-[calc(var(--spacing-nav)+var(--spacing-safe-bottom))] lg:ml-64 lg:pb-0">
-        <header className="sticky top-0 z-10 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:px-8">
+      <div className="min-h-dvh min-w-0 pb-[calc(78px+env(safe-area-inset-bottom))] lg:ml-64 lg:pb-0">
+        {isInicio ? (
+          <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] lg:hidden">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                <span className="font-mono text-[11px] font-bold uppercase leading-[1.2] tracking-[1.4px] text-ink-brand">
+                  SULCO FITAPP
+                </span>
+                <span className="rounded-pill bg-brand-400 px-2.5 py-1 font-mono text-[10px] font-bold uppercase leading-none tracking-[1px] text-on-brand">
+                  PERSONAL
+                </span>
+              </div>
+              <PersonalAccountMenu {...accountMenuProps} variant="mobile" />
+            </div>
+            <div className="mt-3 space-y-1">
+              <h1 className="font-display text-[34px] uppercase leading-[38px] tracking-[0.2px] text-ink-primary">
+                {firstName ? `OLÁ, ${firstName.toLocaleUpperCase("pt-BR")}` : "OLÁ"}
+              </h1>
+              <p className="text-sm leading-5 text-ink-tertiary">
+                Seu painel de treinos e alunos.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        <header
+          className={cn(
+            "sticky top-0 z-10",
+            isInicio
+              ? "hidden lg:block lg:border-b lg:border-border lg:bg-surface lg:px-8 lg:py-3"
+              : "bg-page px-4 pb-2 pt-[max(12px,env(safe-area-inset-top))] sm:px-6 lg:border-b lg:border-border lg:bg-surface lg:px-8 lg:py-3",
+          )}
+        >
           <div className="mx-auto flex min-h-11 w-full max-w-[1360px] items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="hidden text-xs font-semibold uppercase tracking-[0.1em] text-ink-tertiary sm:block">
+              <p className="hidden text-xs font-semibold uppercase tracking-[0.1em] text-ink-tertiary lg:block">
                 Sulco FitApp
               </p>
-              <h2 className="truncate font-display text-lg tracking-normal sm:text-xl">
-                {pageTitle}
-              </h2>
+              {!isInicio && mobilePageTitle !== pageTitle ? (
+                <h2 className="truncate font-display text-[28px] uppercase leading-none tracking-normal text-ink-primary lg:text-xl lg:normal-case lg:tracking-normal">
+                  <span className="lg:hidden">{mobilePageTitle}</span>
+                  <span className="hidden lg:inline">{pageTitle}</span>
+                </h2>
+              ) : (
+                <h2
+                  className={cn(
+                    "truncate font-display tracking-normal text-ink-primary",
+                    isInicio
+                      ? "text-xl"
+                      : "text-[28px] uppercase leading-none lg:text-xl lg:normal-case",
+                  )}
+                >
+                  {pageTitle}
+                </h2>
+              )}
             </div>
             <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-3">
               {todayLabel ? (
@@ -202,7 +255,10 @@ export function PersonalAppShell({
                 </span>
               ) : null}
               {isInicio ? (
-                <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
+                <Button
+                  asChild
+                  className="hidden min-h-11 shrink-0 px-3 sm:px-4 lg:inline-flex"
+                >
                   <Link href="/personal/students">
                     <IconPlus aria-hidden="true" size={17} stroke={1.8} />
                     Gerenciar alunos
@@ -210,7 +266,10 @@ export function PersonalAppShell({
                 </Button>
               ) : null}
               {isExercises ? (
-                <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
+                <Button
+                  asChild
+                  className="hidden min-h-11 shrink-0 px-3 sm:px-4 lg:inline-flex"
+                >
                   <Link href="/personal/exercises/new">
                     <IconPlus aria-hidden="true" size={17} stroke={1.8} />
                     Cadastrar exercício
@@ -218,82 +277,31 @@ export function PersonalAppShell({
                 </Button>
               ) : null}
               {isTrainingPlans ? (
-                <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
+                <Button
+                  asChild
+                  className="hidden min-h-11 shrink-0 px-3 sm:px-4 lg:inline-flex"
+                >
                   <Link href="/personal/workouts/new">
                     <IconPlus aria-hidden="true" size={17} stroke={1.8} />
                     Novo treino
                   </Link>
                 </Button>
               ) : null}
-              <details ref={accountMenuRef} className="group relative shrink-0">
-                <summary
-                  aria-label={`Menu da conta de ${identity.name}`}
-                  className={cn(
-                    "flex min-h-11 max-w-[min(64vw,20rem)] list-none cursor-pointer items-center gap-2 rounded-lg border border-border bg-page px-2 py-1 text-left hover:bg-hover [&::-webkit-details-marker]:hidden",
-                    focus,
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="grid size-9 shrink-0 place-items-center rounded-full border border-brand-400/25 bg-brand-400/10 text-xs font-bold text-ink-brand"
-                  >
-                    {getInitials(identity.name)}
-                  </span>
-                  <span className="hidden min-w-0 md:block">
-                    <span className="block max-w-40 truncate text-sm font-semibold">
-                      {identity.name}
-                    </span>
-                    <span className="block max-w-40 truncate text-xs text-ink-secondary">
-                      {identity.email}
-                    </span>
-                  </span>
-                  <IconChevronDown aria-hidden="true" className="shrink-0" size={16} />
-                </summary>
-                <div className="absolute right-0 top-full z-30 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-elevated p-2 shadow-lg">
-                  <div className="border-b border-border px-3 pb-2">
-                    <p className="text-xs font-semibold text-ink-secondary">
-                      Conta do personal
-                    </p>
-                    <p className="mt-1 truncate text-sm font-semibold text-ink-primary">
-                      {identity.name}
-                    </p>
-                    <p className="truncate text-xs text-ink-secondary">
-                      {identity.email}
-                    </p>
-                  </div>
-                  <Link
-                    className={cn(
-                      "flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-ink-primary hover:bg-hover",
-                      focus,
-                    )}
-                    href="/personal/profile"
-                    onClick={() => accountMenuRef.current?.removeAttribute("open")}
-                  >
-                    <IconUserCircle aria-hidden="true" size={18} />
-                    Ver perfil
-                  </Link>
-                  <Button
-                    className="w-full justify-start text-danger-text hover:bg-danger-bg"
-                    disabled={signingOut}
-                    onClick={() => void signOut()}
-                    variant="ghost"
-                  >
-                    <IconLogout aria-hidden="true" size={18} />
-                    {signingOut ? "Saindo…" : "Sair"}
-                  </Button>
-                  {signOutError ? (
-                    <p className="px-3 pb-2 text-sm text-danger-text" role="alert">
-                      {signOutError}
-                    </p>
-                  ) : null}
-                </div>
-              </details>
+              <div className="hidden lg:block">
+                <PersonalAccountMenu {...accountMenuProps} variant="desktop" />
+              </div>
+              {!isInicio ? (
+                <PersonalAccountMenu {...accountMenuProps} variant="mobile" />
+              ) : null}
             </div>
           </div>
         </header>
 
         <main
-          className="mx-auto w-full max-w-[1360px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7"
+          className={cn(
+            "mx-auto w-full max-w-[1360px] py-4 sm:px-6 lg:px-8 lg:py-7",
+            isInicio ? "px-5" : "px-4",
+          )}
           id="conteudo-personal"
           tabIndex={-1}
         >
@@ -303,7 +311,7 @@ export function PersonalAppShell({
 
       <nav
         aria-label="Navegação principal no celular"
-        className="fixed inset-x-0 bottom-0 z-20 flex min-h-[calc(var(--spacing-nav)+var(--spacing-safe-bottom))] items-center border-t border-border bg-surface px-2 pb-safe-bottom lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 flex h-[calc(78px+env(safe-area-inset-bottom))] items-stretch border-t border-border bg-surface px-2 pb-[calc(12px+env(safe-area-inset-bottom))] pt-[6px] lg:hidden"
       >
         {mobileNavigation.map(({ href, icon: Icon, label }) => {
           const active = isRouteActive(pathname, href);
@@ -311,14 +319,22 @@ export function PersonalAppShell({
             <Link
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-[10px] font-semibold sm:text-xs",
+                "relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[10px] font-bold leading-[14px] transition-colors",
                 focus,
-                active ? "bg-hover text-ink-brand" : "text-ink-secondary hover:bg-hover",
+                active ? "text-ink-brand" : "text-ink-tertiary hover:bg-hover",
               )}
               href={href}
               key={href}
             >
-              <Icon aria-hidden="true" size={19} stroke={1.8} />
+              <span className="relative flex h-7 w-12 items-center justify-center">
+                {active ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-3 left-1/2 h-[3px] w-[26px] -translate-x-1/2 rounded-[2px] bg-ink-brand"
+                  />
+                ) : null}
+                <Icon aria-hidden="true" size={24} stroke={2} />
+              </span>
               <span>{label}</span>
             </Link>
           );
@@ -398,6 +414,8 @@ function getPageTitle(pathname: string) {
   if (pathname === "/personal") return "Início";
   if (pathname === "/personal/dashboard") return "Dashboard";
   if (pathname === "/personal/profile") return "Meu perfil";
+  if (pathname === "/personal/invites" || pathname.startsWith("/personal/invites/"))
+    return "Convites";
   if (pathname === "/personal/students" || pathname.startsWith("/personal/students/"))
     return "Alunos";
   if (pathname === "/personal/exercises" || pathname.startsWith("/personal/exercises/")) {
@@ -406,6 +424,22 @@ function getPageTitle(pathname: string) {
   if (pathname === "/personal/workouts" || pathname.startsWith("/personal/workouts/"))
     return "Treinos";
   return "Sulco FitApp";
+}
+
+function getMobilePageTitle(pathname: string) {
+  if (pathname === "/personal") return "Painel";
+  if (pathname === "/personal/students") return "Meus alunos";
+  if (pathname.startsWith("/personal/students/")) return "Aluno";
+  if (pathname === "/personal/invites" || pathname.startsWith("/personal/invites/"))
+    return "Convites";
+  if (pathname === "/personal/workouts" || pathname.startsWith("/personal/workouts/"))
+    return "Treinos";
+  if (pathname === "/personal/exercises" || pathname.startsWith("/personal/exercises/")) {
+    return "Exercícios";
+  }
+  if (pathname === "/personal/dashboard") return "Dashboard";
+  if (pathname === "/personal/profile") return "Meu perfil";
+  return getPageTitle(pathname);
 }
 
 function getInitials(name: string) {
