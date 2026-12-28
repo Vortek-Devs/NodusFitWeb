@@ -194,10 +194,11 @@ describe("PersonalAppShell", () => {
       "sticky",
       "top-0",
       "z-10",
-      "pb-3",
-      "pt-[calc(0.75rem+env(safe-area-inset-top))]",
+      "pb-2",
+      "pt-[max(12px,env(safe-area-inset-top))]",
     );
-    expect(mainHeader).not.toHaveClass("py-3");
+    expect(mainHeader).not.toHaveClass("pt-[calc(0.75rem+env(safe-area-inset-top))]");
+    expect(mainHeader).not.toHaveClass("pb-3");
     const main = screen.getByRole("main");
     expect(main.parentElement).toHaveClass(
       "min-h-dvh",
