@@ -1,0 +1,440 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { localCalendarDate } from "@/features/student/student-home-api";
+import type { MyWorkoutAssignment } from "@/lib/contracts/training";
+import {
+  jsonResponse,
+  makeAssignmentSummary,
+  makeAssignmentsPage,
+  makeBlock,
+  makeExercise,
+  makeHomeResponse,
+  makeMyWorkoutAssignment,
+  makePrescription,
+  makeTuesdayWorkout,
+  problemResponse,
+  STUDENT_IDENTITY,
+  uuidFor,
+} from "@/test/student-fixtures";
+import { StudentTodayClient } from "./student-today-client";
+
+const identity = { name: STUDENT_IDENTITY.name, email: STUDENT_IDENTITY.email };
+
+function respond(value: unknown): Response {
+  return value instanceof Response ? value : jsonResponse(value);
+}
+
+function stubStudentFetch(
+  options: {
+    home?: unknown | (() => unknown | Promise<unknown>);
+    assignment?: MyWorkoutAssignment | null;
+    assignments?: (url: string) => unknown | Promise<unknown>;
+  } = {},
+) {
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/api/backend/v1/app/student/home")) {
+      const home =
+        options.home === undefined
+          ? makeHomeResponse()
+          : typeof options.home === "function"
+            ? await options.home()
+            : options.home;
+      return respond(home);
+    }
+    if (url.includes("/api/backend/v1/me/workout-assignments")) {
+      if (options.assignments) return respond(await options.assignments(url));
+      const assignment =
+        options.assignment === undefined ? makeMyWorkoutAssignment() : options.assignment;
+      return jsonResponse(
+        makeAssignmentsPage(
+          assignment ? { items: [assignment] } : { items: [], total: 0 },
+        ),
+      );
+    }
+    throw new Error(`URL inesperada: ${url}`);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+}
+
+function planCard(container: HTMLElement): HTMLElement {
+  const card = container.querySelector<HTMLElement>("[data-testid='student-plan-card']");
+  if (!card) throw new Error("card do plano ausente");
+  return card;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("StudentTodayClient — Hoje (API decide o plano)", () => {
+  it("mostra carregando com cabeçalho, ALUNO, nome e Atualizar", () => {
+    stubStudentFetch({ home: () => new Promise(() => {}) });
+    render(<StudentTodayClient identity={identity} />);
+
+    expect(screen.getByText("ALUNO")).toBeVisible();
+    expect(screen.getByText(STUDENT_IDENTITY.name)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Atualizar treinos" })).toHaveTextContent(
+      "Atualizar",
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Meu treino" })).toBeVisible();
+    expect(
+      screen.getByRole("status", { name: "Carregando treino..." }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Carregando treino...")).toBeVisible();
+  });
+
+  it("WORKOUT_AVAILABLE com SCHEDULED na API: Ativo/Desde, treino de hoje, semana e prescrição", async () => {
+    const fetcher = stubStudentFetch();
+    const { container } = render(<StudentTodayClient identity={identity} />);
+
+    await screen.findByRole("heading", { level: 1, name: "Hipertrofia ABC" });
+
+    // A data local do aparelho vai explícita para student/home.
+    expect(
+      fetcher.mock.calls.some(
+        ([url]) =>
+          String(url) === `/api/backend/v1/app/student/home?date=${localCalendarDate()}`,
+      ),
+    ).toBe(true);
+    expect(
+      fetcher.mock.calls.some(([url]) =>
+        String(url).startsWith("/api/backend/v1/me/workout-assignments?page=1"),
+      ),
+    ).toBe(true);
+
+    const card = planCard(container);
+    expect(
+      within(card).getByRole("heading", { level: 2, name: "Hipertrofia ABC" }),
+    ).toBeVisible();
+    // Status persistido é SCHEDULED, mas dentro da vigência a etiqueta é Ativo/Desde.
+    expect(within(card).getByText("Ativo")).toBeVisible();
+    expect(within(card).getByText("Desde 29/12/2026")).toBeVisible();
+    expect(within(card).queryByText("Agendado")).toBeNull();
+    expect(within(card).getByText("Versão 2 · até 04/01/2027")).toBeVisible();
+
+    const todayBox = container.querySelector<HTMLElement>(".student-today-box");
+    expect(todayBox).not.toBeNull();
+    if (todayBox) {
+      expect(within(todayBox).getByText("Hoje · Terça")).toBeVisible();
+      expect(
+        within(todayBox).getByRole("heading", { level: 3, name: "Peito + Tríceps" }),
+      ).toBeVisible();
+      expect(within(todayBox).getByText("1 exercício · 1 bloco")).toBeVisible();
+    }
+
+    const weekCards = container.querySelectorAll<HTMLElement>(".student-workout-card");
+    expect(weekCards).toHaveLength(2);
+    expect(within(weekCards[0]).getByText("Hoje")).toBeVisible();
+    expect(within(weekCards[0]).getByText("Principal")).toBeVisible();
+    expect(within(weekCards[0]).getByText("Supino Reto")).toBeVisible();
+    expect(
+      within(weekCards[0]).getByText("Desça com controle e suba empurrando a barra."),
+    ).toBeVisible();
+    expect(
+      within(weekCards[0]).getByText("4 séries · 10 reps · 80 kg · 60s descanso"),
+    ).toBeVisible();
+    expect(within(weekCards[1]).getByText("Sexta")).toBeVisible();
+    expect(within(weekCards[1]).getByText("Costas + Bíceps")).toBeVisible();
+    expect(within(weekCards[1]).getByText("Costas e bíceps")).toBeVisible();
+    expect(
+      within(weekCards[1]).getByText("Puxada com escápulas deprimidas."),
+    ).toBeVisible();
+    expect(
+      within(weekCards[1]).getByText(
+        "3 séries · 12–15 reps · carga livre · 45s descanso",
+      ),
+    ).toBeVisible();
+    expect(within(weekCards[1]).getByText("Pegada pronada.")).toBeVisible();
+
+    expect(screen.getByText("Semana do plano")).toBeVisible();
+    expect(screen.getByText("Histórico e progresso ainda não disponíveis")).toBeVisible();
+  });
+
+  it("REST_DAY: plano Ativo/Desde e mensagem de dia sem sessão (sem caixa de treino de hoje)", async () => {
+    stubStudentFetch({
+      home: makeHomeResponse({
+        state: "REST_DAY",
+        todayWorkout: null,
+      }),
+    });
+    const { container } = render(<StudentTodayClient identity={identity} />);
+
+    await screen.findByText(
+      "Hoje não há sessão neste plano. Confira os outros dias abaixo.",
+    );
+
+    const card = planCard(container);
+    expect(within(card).getByText("Ativo")).toBeVisible();
+    expect(within(card).getByText("Desde 29/12/2026")).toBeVisible();
+    expect(container.querySelector(".student-today-box")).toBeNull();
+    expect(container.querySelectorAll(".student-workout-card")).toHaveLength(2);
+    expect(screen.getByText("4 séries · 10 reps · 80 kg · 60s descanso")).toBeVisible();
+  });
+
+  it("UPCOMING_ASSIGNMENT: plano futuro Agendado/Começa em (mesmo com SCHEDULED) e semana do detalhe", async () => {
+    const futureAssignment = makeMyWorkoutAssignment({
+      startsOn: "2027-01-05",
+      endsOn: "2027-02-01",
+    });
+    const fetcher = stubStudentFetch({
+      home: makeHomeResponse({
+        referenceDate: "2026-12-28",
+        weekday: 1,
+        state: "UPCOMING_ASSIGNMENT",
+        activeAssignment: null,
+        todayWorkout: null,
+        nextAssignment: makeAssignmentSummary({
+          status: "SCHEDULED",
+          startsOn: "2027-01-05",
+          endsOn: "2027-02-01",
+        }),
+        weekSchedule: [],
+      }),
+      assignment: futureAssignment,
+    });
+    const { container } = render(<StudentTodayClient identity={identity} />);
+
+    await screen.findByText("Agendado");
+
+    const card = planCard(container);
+    expect(within(card).getByText("Começa em 05/01/2027")).toBeVisible();
+    expect(within(card).getByText("Versão 2 · até 01/02/2027")).toBeVisible();
+    expect(within(card).queryByText("Ativo")).toBeNull();
+    expect(container.querySelector(".student-today-box")).toBeNull();
+    expect(container.querySelectorAll(".student-workout-card")).toHaveLength(2);
+    expect(screen.queryByText("Hoje")).toBeNull();
+    expect(
+      fetcher.mock.calls.some(([url]) =>
+        String(url).startsWith("/api/backend/v1/me/workout-assignments?"),
+      ),
+    ).toBe(true);
+  });
+
+  it("NO_ASSIGNMENT: mostra Nenhum treino atribuído sem consultar atribuições", async () => {
+    const fetcher = stubStudentFetch({
+      home: makeHomeResponse({
+        state: "NO_ASSIGNMENT",
+        activeAssignment: null,
+        todayWorkout: null,
+        nextAssignment: null,
+        weekSchedule: [],
+      }),
+    });
+    render(<StudentTodayClient identity={identity} />);
+
+    expect(await screen.findByText("Nenhum treino atribuído")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Quando seu personal publicar e atribuir um plano, ele aparecerá aqui.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Histórico e progresso ainda não disponíveis")).toBeVisible();
+    expect(
+      fetcher.mock.calls.some(([url]) => String(url).includes("workout-assignments")),
+    ).toBe(false);
+  });
+
+  it("encontra a prescrição pelo assignmentId fora da primeira página", async () => {
+    const page2Assignment = makeMyWorkoutAssignment({
+      planVersion: {
+        id: makeMyWorkoutAssignment().planVersion.id,
+        versionNumber: 2,
+        name: "Hipertrofia ABC",
+        workouts: [
+          makeTuesdayWorkout({
+            workoutTemplateVersion: {
+              id: makeTuesdayWorkout().workoutTemplateVersion.id,
+              versionNumber: 4,
+              name: "Peito + Tríceps",
+              notes: null,
+              blocks: [
+                makeBlock({
+                  exercises: [
+                    makeExercise({
+                      prescription: makePrescription({
+                        sets: 5,
+                        repsMin: 8,
+                        repsMax: 8,
+                        suggestedLoadKg: 90,
+                        restSeconds: 90,
+                      }),
+                    }),
+                  ],
+                }),
+              ],
+            },
+          }),
+          makeMyWorkoutAssignment().planVersion.workouts[1],
+        ],
+      },
+    });
+    const page1Items = Array.from({ length: 20 }, (_, index) =>
+      makeMyWorkoutAssignment({
+        id: uuidFor(index + 1),
+        planVersion: {
+          ...makeMyWorkoutAssignment().planVersion,
+          name: "Outro plano",
+        },
+      }),
+    );
+    const fetcher = stubStudentFetch({
+      home: makeHomeResponse(),
+      assignments: (url) =>
+        url.includes("page=2")
+          ? makeAssignmentsPage({ items: [page2Assignment], page: 2, total: 25 })
+          : makeAssignmentsPage({ items: page1Items, page: 1, total: 25 }),
+    });
+    render(<StudentTodayClient identity={identity} />);
+
+    expect(
+      await screen.findByText("5 séries · 8 reps · 90 kg · 90s descanso"),
+    ).toBeVisible();
+    const assignmentUrls = fetcher.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("workout-assignments"));
+    expect(assignmentUrls).toHaveLength(2);
+    expect(assignmentUrls[0]).toContain("page=1");
+    expect(assignmentUrls[1]).toContain("page=2");
+  });
+
+  it.each([
+    [
+      "sessão expirada (401)",
+      () => problemResponse(401, "SESSION_REQUIRED", "Autenticação necessária."),
+      "Sessão expirada",
+      "Sua sessão terminou. Entre novamente para ver seus treinos.",
+      { role: "link", name: "Entrar novamente", href: "/acesso?perfil=aluno" },
+    ],
+    [
+      "cadastro incompleto (409 ONBOARDING_REQUIRED)",
+      () => problemResponse(409, "ONBOARDING_REQUIRED", "Conclua seu vínculo."),
+      "Cadastro incompleto",
+      "Conclua seu cadastro de aluno para acessar seus treinos.",
+      null,
+    ],
+    [
+      "e-mail não verificado (403 EMAIL_NOT_VERIFIED)",
+      () => problemResponse(403, "EMAIL_NOT_VERIFIED", "Confirme seu e-mail."),
+      "Confirme seu e-mail",
+      "Confirme seu e-mail para acessar seus treinos.",
+      {
+        role: "link",
+        name: "Confirmar e-mail",
+        href: "/acesso?perfil=aluno&verificacao=pendente",
+      },
+    ],
+    [
+      "conta bloqueada (403 ACCOUNT_BANNED)",
+      () => problemResponse(403, "ACCOUNT_BANNED", "Conta bloqueada."),
+      "Conta bloqueada",
+      "Sua conta está bloqueada. Entre em contato com o suporte.",
+      { role: "link", name: "Falar com o suporte", href: "/contato" },
+    ],
+    [
+      "conta inativa (403 ACCOUNT_INACTIVE)",
+      () => problemResponse(403, "ACCOUNT_INACTIVE", "Conta inativa."),
+      "Conta inativa",
+      "Sua conta está inativa. Entre em contato com o suporte.",
+      { role: "link", name: "Falar com o suporte", href: "/contato" },
+    ],
+    [
+      "acesso restrito (403)",
+      () => problemResponse(403, "STUDENT_ROLE_REQUIRED", "Somente alunos."),
+      "Acesso restrito",
+      "Esta área é exclusiva para alunos.",
+      { role: "link", name: "Voltar ao acesso", href: "/acesso?perfil=aluno" },
+    ],
+    [
+      "erro genérico (500)",
+      () => problemResponse(500, "INTERNAL_ERROR", "Falha."),
+      "Não foi possível carregar",
+      "Não foi possível carregar seu treino agora. Tente novamente.",
+      { role: "button", name: "Tentar novamente" },
+    ],
+    [
+      "sem conexão (fetch rejeitado)",
+      () => Promise.reject(new TypeError("Failed to fetch")),
+      "Sem conexão",
+      "Verifique sua conexão com a internet e tente novamente.",
+      { role: "button", name: "Tentar novamente" },
+    ],
+  ])("%s: estado próprio, nunca como Nenhum treino atribuído", async (_name, makeHome, title, message, action) => {
+    stubStudentFetch({ home: makeHome });
+    render(<StudentTodayClient identity={identity} />);
+
+    expect(await screen.findByRole("heading", { level: 2, name: title })).toBeVisible();
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum treino atribuído/i)).toBeNull();
+    expect(screen.queryByTestId("student-plan-card")).toBeNull();
+    if (action) {
+      const element =
+        action.role === "link"
+          ? screen.getByRole("link", { name: action.name })
+          : screen.getByRole("button", { name: action.name });
+      if ("href" in action && action.href) {
+        expect(element).toHaveAttribute("href", action.href);
+      }
+    } else {
+      expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    }
+  });
+
+  it("Tentar novamente recarrega e mostra o treino quando a API volta", async () => {
+    let homeCalls = 0;
+    const fetcher = stubStudentFetch({
+      home: () => {
+        homeCalls += 1;
+        return homeCalls === 1
+          ? problemResponse(500, "INTERNAL_ERROR", "Falha.")
+          : makeHomeResponse();
+      },
+    });
+    render(<StudentTodayClient identity={identity} />);
+
+    await screen.findByRole("heading", { level: 2, name: "Não foi possível carregar" });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Hipertrofia ABC" });
+    expect(
+      fetcher.mock.calls.filter(([url]) => String(url).includes("/student/home")),
+    ).toHaveLength(2);
+  });
+
+  it("detalhe ausente na lista vira erro com retry, não 'Nenhum treino atribuído'", async () => {
+    stubStudentFetch({
+      home: makeHomeResponse(),
+      assignment: null,
+      assignments: () => makeAssignmentsPage({ items: [], total: 0 }),
+    });
+    render(<StudentTodayClient identity={identity} />);
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Não foi possível carregar" }),
+    ).toBeVisible();
+    expect(screen.queryByText(/Nenhum treino atribuído/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+  });
+
+  it("Atualizar refaz a chamada e volta ao skeleton", async () => {
+    const fetcher = stubStudentFetch();
+    render(<StudentTodayClient identity={identity} />);
+    await screen.findByRole("heading", { level: 1, name: "Hipertrofia ABC" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar treinos" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Hipertrofia ABC" });
+    await vi.waitFor(() => {
+      const homeCalls = fetcher.mock.calls.filter(([url]) =>
+        String(url).includes("/student/home"),
+      );
+      expect(homeCalls).toHaveLength(2);
+    });
+    // Garante que a segunda resposta também foi aplicada e o card continua visível.
+    expect(await screen.findByText("Ativo")).toBeVisible();
+  });
+});

@@ -1,0 +1,167 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { jsonResponse, makeMeResponse, problemResponse } from "@/test/student-fixtures";
+import { StudentAccountMenu } from "./student-account-menu";
+
+const { signOut, navigateToAccess } = vi.hoisted(() => ({
+  signOut: vi.fn(),
+  navigateToAccess: vi.fn(),
+}));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signOut } }));
+vi.mock("@/features/student/student-navigation", () => ({ navigateToAccess }));
+
+const identity = { name: "Ana Costa", email: "ana@example.test" };
+
+beforeEach(() => {
+  signOut.mockReset().mockResolvedValue({ error: null });
+  navigateToAccess.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  document.body.style.overflow = "";
+  document.documentElement.style.overflow = "";
+  for (const child of Array.from(document.body.children)) child.removeAttribute("inert");
+});
+
+function openMenu() {
+  fireEvent.click(
+    screen.getByRole("button", { name: "Abrir menu da conta de Ana Costa" }),
+  );
+  return screen.getByRole("dialog", { name: "Menu da conta" });
+}
+
+describe("StudentAccountMenu", () => {
+  it("abre a folha em portal com foco, prende o fundo e fecha com Escape devolvendo o foco", () => {
+    const { container } = render(<StudentAccountMenu identity={identity} />);
+    const dialog = openMenu();
+
+    expect(within(dialog).getByText("Ana Costa")).toBeVisible();
+    expect(within(dialog).getByText("ana@example.test")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Perfil" })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Sair" })).toBeVisible();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    expect(container).toHaveAttribute("inert");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+    expect(container).not.toHaveAttribute("inert");
+    expect(
+      screen.getByRole("button", { name: "Abrir menu da conta de Ana Costa" }),
+    ).toHaveFocus();
+  });
+
+  it("fecha ao tocar fora (overlay) da folha", () => {
+    render(<StudentAccountMenu identity={identity} />);
+    openMenu();
+
+    fireEvent.pointerDown(screen.getByTestId("student-account-overlay"));
+
+    expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull();
+  });
+
+  it("Perfil busca /api/backend/me e mostra os dados reais somente leitura", async () => {
+    const fetcher = vi.fn().mockResolvedValue(jsonResponse(makeMeResponse()));
+    vi.stubGlobal("fetch", fetcher);
+    render(<StudentAccountMenu identity={identity} />);
+    const dialog = openMenu();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Perfil" }));
+
+    expect(await within(dialog).findByText("Situação do vínculo")).toBeVisible();
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/backend/me",
+      expect.objectContaining({ credentials: "include", cache: "no-store" }),
+    );
+    expect(within(dialog).getByText("Ana Costa")).toBeVisible();
+    expect(within(dialog).getByText("ana@example.test")).toBeVisible();
+    expect(within(dialog).getByText("Aluno")).toBeVisible();
+    expect(within(dialog).getByText("Ativa")).toBeVisible();
+    expect(within(dialog).getByText("Verificado")).toBeVisible();
+    expect(within(dialog).getByText("Ativo")).toBeVisible();
+    expect(within(dialog).getByText("(11) 99999-0000")).toBeVisible();
+    expect(within(dialog).getByText("1994-05-20")).toBeVisible();
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    expect(within(dialog).queryByRole("spinbutton")).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    expect(within(dialog).getByRole("button", { name: "Sair" })).toBeVisible();
+  });
+
+  it("Perfil com 401 mostra sessão expirada com link para o acesso", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(problemResponse(401, "SESSION_REQUIRED")),
+    );
+    render(<StudentAccountMenu identity={identity} />);
+    const dialog = openMenu();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Perfil" }));
+
+    expect(
+      await within(dialog).findByText("Sua sessão expirou. Entre novamente."),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("link", { name: "Entrar novamente" }),
+    ).toHaveAttribute("href", "/acesso?perfil=aluno");
+  });
+
+  it("Perfil com falha genérica permite tentar novamente", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(problemResponse(500, "INTERNAL_ERROR"))
+      .mockResolvedValueOnce(jsonResponse(makeMeResponse()));
+    vi.stubGlobal("fetch", fetcher);
+    render(<StudentAccountMenu identity={identity} />);
+    const dialog = openMenu();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Perfil" }));
+    expect(
+      await within(dialog).findByText("Não foi possível carregar seu perfil."),
+    ).toBeVisible();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await within(dialog).findByText("Situação do vínculo")).toBeVisible();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("Sair chama o signOut existente e segue para /acesso", async () => {
+    render(<StudentAccountMenu identity={identity} />);
+    const dialog = openMenu();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sair" }));
+
+    await waitFor(() => expect(navigateToAccess).toHaveBeenCalledOnce());
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull();
+  });
+
+  it("Sair com erro mostra alerta e não navega", async () => {
+    signOut.mockResolvedValue({ error: { message: "falhou" } });
+    render(<StudentAccountMenu identity={identity} />);
+    const dialog = openMenu();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sair" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Não foi possível sair. Tente novamente.",
+    );
+    expect(navigateToAccess).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("button", { name: "Sair" })).toBeVisible();
+  });
+});
