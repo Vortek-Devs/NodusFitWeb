@@ -3,11 +3,10 @@
 import {
   IconChevronLeft,
   IconChevronRight,
-  IconCopy,
   IconSearch,
   IconUsers,
 } from "@tabler/icons-react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   type ColumnDef,
   columnFilteringFeature,
@@ -19,7 +18,7 @@ import {
 } from "@tanstack/react-table";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -38,15 +37,10 @@ import {
   studentFiltersToSearchParams,
   studentQueryKeys,
 } from "@/features/students/student-query-keys";
-import {
-  createStudentInvite,
-  inviteQueryKeys,
-  listStudents,
-} from "@/features/students/students-api";
+import { listStudents } from "@/features/students/students-api";
 import { useMountEffect } from "@/hooks/use-mount-effect";
-import type { CreatedInvite } from "@/lib/contracts/nodus-api";
 import type { StudentListFilter, StudentListItem } from "@/lib/contracts/students";
-import { cn } from "@/lib/utils";
+import { StudentInviteForm } from "./student-invite-form";
 import { StudentInvitesPanel } from "./student-invites-panel";
 import { StudentLoading, StudentQueryError } from "./student-query-state";
 import { StudentStatusBadge } from "./student-status-badge";
@@ -56,8 +50,6 @@ const features = tableFeatures({
   rowPaginationFeature,
   rowSortingFeature,
 });
-const focus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const EMPTY_STUDENTS: StudentListItem[] = [];
 const columns: ColumnDef<typeof features, StudentListItem>[] = [
   { accessorKey: "name", header: "Aluno" },
@@ -94,18 +86,7 @@ export function StudentsRosterClient() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const queryClient = useQueryClient();
   const [inviteFormOpen, setInviteFormOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [invitePending, setInvitePending] = useState(false);
-  const [inviteError, setInviteError] = useState("");
-  const [inviteCopyError, setInviteCopyError] = useState("");
-  const [inviteCopied, setInviteCopied] = useState(false);
-  const [inviteResult, setInviteResult] = useState<{
-    invite: CreatedInvite;
-    email: string;
-  } | null>(null);
-  const inviteOperation = useRef<{ email: string; id: string } | null>(null);
   const filters = normalizeStudentListFilter(params);
   const query = useQuery({
     queryKey: studentQueryKeys.list(filters),
@@ -127,47 +108,6 @@ export function StudentsRosterClient() {
     },
   });
 
-  async function submitInvite(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const email = inviteEmail.trim().toLowerCase();
-    if (!email) return;
-
-    if (!inviteOperation.current || inviteOperation.current.email !== email) {
-      inviteOperation.current = { email, id: crypto.randomUUID() };
-    }
-    setInvitePending(true);
-    setInviteError("");
-    setInviteCopyError("");
-    setInviteCopied(false);
-    try {
-      const result = await createStudentInvite({
-        email,
-        operationId: inviteOperation.current.id,
-      });
-      setInviteResult({ invite: result, email });
-      inviteOperation.current = null;
-      void queryClient.invalidateQueries({ queryKey: inviteQueryKeys.all });
-    } catch {
-      setInviteError(
-        "Não foi possível gerar o convite. Confira o e-mail e tente novamente.",
-      );
-    } finally {
-      setInvitePending(false);
-    }
-  }
-
-  async function copyInviteLink() {
-    if (!inviteResult) return;
-    try {
-      await navigator.clipboard.writeText(inviteResult.invite.link);
-      setInviteCopied(true);
-      setInviteCopyError("");
-    } catch {
-      setInviteCopied(false);
-      setInviteCopyError("Não foi possível copiar. Selecione o link para copiá-lo.");
-    }
-  }
-
   function update(patch: Partial<StudentListFilter>) {
     const next = studentFiltersToSearchParams(
       normalizeStudentListFilter({ ...filters, ...patch }),
@@ -176,9 +116,9 @@ export function StudentsRosterClient() {
   }
   const data = query.data;
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
-        <div>
+    <div className="space-y-4 lg:space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4 lg:pb-5">
+        <div className="hidden lg:block">
           <p className="text-sm font-semibold text-ink-brand">Gestão do personal</p>
           <h1 className="mt-1 flex items-center gap-2 font-display text-3xl tracking-normal text-ink-primary">
             <IconUsers aria-hidden="true" size={28} />
@@ -193,6 +133,7 @@ export function StudentsRosterClient() {
           </p>
         </div>
         <Button
+          className="min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
           onClick={() => setInviteFormOpen((open) => !open)}
           type="button"
           variant={inviteFormOpen ? "outline" : "default"}
@@ -200,109 +141,7 @@ export function StudentsRosterClient() {
           {inviteFormOpen ? "Fechar convite" : "Convidar aluno"}
         </Button>
       </header>
-      {inviteFormOpen ? (
-        <section
-          aria-labelledby="student-invite-title"
-          className="rounded-xl border border-border bg-surface p-4 sm:p-5"
-        >
-          <h2 className="font-bold text-ink-primary" id="student-invite-title">
-            Convite para aluno
-          </h2>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Gere um link individual para o aluno criar a conta e se vincular ao seu
-            espaço.
-          </p>
-          <form
-            className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-            onSubmit={(event) => void submitInvite(event)}
-          >
-            <div>
-              <label
-                className="mb-1 block text-sm font-semibold text-ink-primary"
-                htmlFor="student-invite-email"
-              >
-                E-mail do aluno
-              </label>
-              <Input
-                autoComplete="off"
-                disabled={invitePending}
-                id="student-invite-email"
-                maxLength={254}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (inviteOperation.current?.email !== value.trim().toLowerCase())
-                    inviteOperation.current = null;
-                  setInviteEmail(value);
-                  setInviteResult(null);
-                  setInviteError("");
-                  setInviteCopyError("");
-                  setInviteCopied(false);
-                }}
-                required
-                type="email"
-                value={inviteEmail}
-              />
-            </div>
-            <Button disabled={invitePending} type="submit">
-              {invitePending ? "Gerando convite…" : "Gerar convite"}
-            </Button>
-          </form>
-          {inviteError ? (
-            <p className="mt-3 text-sm text-danger-text" role="alert">
-              {inviteError}
-            </p>
-          ) : null}
-          {inviteResult ? (
-            <div className="mt-4 border-t border-border pt-4">
-              <p className="text-sm font-semibold text-ink-primary" role="status">
-                Convite criado para {inviteResult.email}.
-              </p>
-              <p className="mt-1 text-sm text-ink-secondary">
-                Expira em{" "}
-                {new Date(inviteResult.invite.expiresAt).toLocaleString("pt-BR")}.
-              </p>
-              <label
-                className="mb-1 mt-3 block text-sm font-semibold text-ink-primary"
-                htmlFor="student-invite-link"
-              >
-                Link do convite
-              </label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  className="min-w-0"
-                  id="student-invite-link"
-                  readOnly
-                  value={inviteResult.invite.link}
-                />
-                <Button
-                  onClick={() => void copyInviteLink()}
-                  type="button"
-                  variant="outline"
-                >
-                  <IconCopy aria-hidden="true" size={17} />
-                  {inviteCopied ? "Copiado" : "Copiar link"}
-                </Button>
-              </div>
-              {inviteCopyError ? (
-                <p className="mt-2 text-sm text-danger-text" role="alert">
-                  {inviteCopyError}
-                </p>
-              ) : null}
-              <a
-                className={cn(
-                  "mt-3 inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-ink-brand underline underline-offset-4",
-                  focus,
-                )}
-                href={inviteResult.invite.link}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                Abrir convite
-              </a>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+      {inviteFormOpen ? <StudentInviteForm /> : null}
       <StudentInvitesPanel />
       <FilterEditor filters={filters} update={update} />
       {query.isPending ? (
@@ -322,37 +161,77 @@ export function StudentsRosterClient() {
                 Atualizando alunos…
               </p>
             )}
+            {data.totalCount > 0 && data.items.length > 0 ? (
+              <p aria-live="polite" className="text-xs text-ink-tertiary lg:hidden">
+                Nesta página: {data.items.length} alunos · {data.totalCount} no total
+              </p>
+            ) : null}
             {data.totalCount === 0 ? (
-              <section className="rounded-lg border border-border bg-surface p-6 text-center">
-                <h2 className="font-bold text-ink-primary">
-                  {hasActiveStudentFilters(filters)
-                    ? "Nenhum aluno corresponde aos filtros"
-                    : "Nenhum aluno vinculado"}
+              <section className="flex flex-col items-center rounded-[20px] border-0 bg-transparent px-2 py-5 text-center lg:block lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-6 lg:text-left">
+                <span
+                  aria-hidden="true"
+                  className="mb-2 grid size-16 place-items-center rounded-full bg-hover text-ink-brand lg:hidden"
+                >
+                  {hasActiveStudentFilters(filters) ? (
+                    <IconSearch size={28} stroke={2} />
+                  ) : (
+                    <IconUsers size={28} stroke={2} />
+                  )}
+                </span>
+                <h2 className="font-display text-[22px] uppercase tracking-[0.3px] text-ink-primary lg:font-sans lg:text-base lg:font-bold lg:normal-case lg:tracking-normal">
+                  <span className="lg:hidden">
+                    {hasActiveStudentFilters(filters)
+                      ? "Nenhum aluno encontrado"
+                      : "Ainda não há alunos vinculados"}
+                  </span>
+                  <span className="hidden lg:inline">
+                    {hasActiveStudentFilters(filters)
+                      ? "Nenhum aluno corresponde aos filtros"
+                      : "Nenhum aluno vinculado"}
+                  </span>
                 </h2>
-                <p className="mt-2 text-sm text-ink-secondary">
-                  {hasActiveStudentFilters(filters)
-                    ? "Ajuste a busca ou limpe os filtros."
-                    : "Os alunos aparecerão aqui depois que um convite for aceito."}
+                <p className="mt-2 max-w-[300px] text-sm leading-5 text-ink-secondary lg:max-w-none">
+                  <span className="lg:hidden">
+                    {hasActiveStudentFilters(filters)
+                      ? "Ajuste a busca ou limpe os filtros."
+                      : "Os alunos vinculados à sua conta aparecerão aqui."}
+                  </span>
+                  <span className="hidden lg:inline">
+                    {hasActiveStudentFilters(filters)
+                      ? "Ajuste a busca ou limpe os filtros."
+                      : "Os alunos aparecerão aqui depois que um convite for aceito."}
+                  </span>
                 </p>
-                {hasActiveStudentFilters(filters) && (
+                {hasActiveStudentFilters(filters) ? (
                   <Button
                     variant="outline"
-                    className="mt-4"
+                    className="mt-4 w-full rounded-[14px] lg:w-auto lg:rounded-lg"
                     onClick={() => update(DEFAULT_STUDENT_FILTERS)}
                   >
                     Limpar filtros
+                  </Button>
+                ) : (
+                  <Button
+                    asChild
+                    className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:hidden"
+                  >
+                    <Link href="/personal/invites">Ver convites</Link>
                   </Button>
                 )}
               </section>
             ) : (
               <>
                 {data.items.length === 0 ? (
-                  <section className="rounded-lg border border-border bg-surface p-6">
-                    <h2 className="font-bold text-ink-primary">
-                      Nenhum aluno nesta página
+                  <section className="rounded-[20px] border border-border bg-surface p-4 lg:rounded-lg lg:p-6">
+                    <h2 className="font-display text-[22px] uppercase tracking-[0.3px] text-ink-primary lg:font-sans lg:text-base lg:font-bold lg:normal-case lg:tracking-normal">
+                      <span className="lg:hidden">Não há alunos nesta página</span>
+                      <span className="hidden lg:inline">Nenhum aluno nesta página</span>
                     </h2>
+                    <p className="mt-2 text-sm leading-5 text-ink-secondary lg:hidden">
+                      Volte à página anterior para continuar.
+                    </p>
                     <Button
-                      className="mt-4"
+                      className="mt-4 w-full rounded-[14px] lg:w-auto lg:rounded-lg"
                       variant="outline"
                       onClick={() => update({ page: 1 })}
                     >
@@ -362,7 +241,7 @@ export function StudentsRosterClient() {
                 ) : (
                   <>
                     <div
-                      className="hidden rounded-lg border border-border bg-surface md:block"
+                      className="hidden rounded-lg border border-border bg-surface lg:block"
                       aria-busy={query.isFetching}
                     >
                       <Table aria-label="Alunos vinculados">
@@ -399,31 +278,45 @@ export function StudentsRosterClient() {
                       </Table>
                     </div>
                     <ul
-                      className="grid gap-3 md:hidden"
+                      className="grid gap-3 lg:hidden"
                       aria-label="Alunos vinculados"
                       aria-busy={query.isFetching}
                     >
                       {data.items.map((student) => (
-                        <li
-                          key={student.id}
-                          className="min-w-0 rounded-lg border border-border bg-surface p-4"
-                        >
+                        <li key={student.id} className="min-w-0">
                           <Link
-                            className="block min-h-11 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
+                            className="flex min-h-[76px] min-w-0 items-center gap-3 rounded-xl border border-border bg-surface p-3 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                             href={`/personal/students/${student.id}`}
                           >
-                            <span className="break-words font-semibold text-ink-primary">
-                              {student.name}
+                            <span
+                              aria-hidden="true"
+                              className="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-elevated text-sm font-extrabold text-ink-brand"
+                            >
+                              {getInitials(student.name)}
                             </span>
-                            <span className="mt-1 block break-all text-sm text-ink-secondary">
-                              {student.email}
+                            <span className="flex min-w-0 flex-1 flex-col gap-1">
+                              <span className="truncate text-base font-extrabold leading-5 text-ink-primary">
+                                {student.name}
+                              </span>
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <StudentStatusBadge
+                                  appearance="app"
+                                  status={student.status}
+                                />
+                                <span className="truncate text-[13px] text-ink-secondary">
+                                  {student.email}
+                                </span>
+                              </span>
+                              <span className="block text-xs text-ink-tertiary">
+                                Vínculo desde {formatNodusDate(student.linkedAt)}
+                              </span>
                             </span>
-                            <span className="mt-3 block">
-                              <StudentStatusBadge status={student.status} />
-                            </span>
-                            <span className="mt-3 block text-sm text-ink-secondary">
-                              Vínculo: {formatNodusDate(student.linkedAt)}
-                            </span>
+                            <IconChevronRight
+                              aria-hidden="true"
+                              className="shrink-0 text-ink-tertiary"
+                              size={22}
+                              stroke={2}
+                            />
                           </Link>
                         </li>
                       ))}
@@ -436,6 +329,7 @@ export function StudentsRosterClient() {
                 >
                   <Button
                     aria-label="Página anterior"
+                    className="min-h-11 rounded-[12px] px-3 lg:rounded-lg lg:px-4"
                     variant="outline"
                     disabled={filters.page === 1 || query.isFetching}
                     onClick={() => update({ page: filters.page - 1 })}
@@ -443,11 +337,12 @@ export function StudentsRosterClient() {
                     <IconChevronLeft size={18} aria-hidden="true" />
                     Anterior
                   </Button>
-                  <span className="text-sm text-ink-secondary">
+                  <span className="text-center text-[13px] text-ink-secondary lg:text-sm">
                     Página {filters.page}
                   </span>
                   <Button
                     aria-label="Próxima página"
+                    className="min-h-11 rounded-[12px] px-3 lg:rounded-lg lg:px-4"
                     variant="outline"
                     disabled={filters.page * 20 >= data.totalCount || query.isFetching}
                     onClick={() => update({ page: filters.page + 1 })}
@@ -510,18 +405,18 @@ function FilterEditor({
     latestSubmit.current = submit;
   });
   const selectClass =
-    "min-h-11 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "min-h-12 w-full rounded-xl border border-border bg-surface px-3 text-[16px] text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring lg:min-h-11 lg:rounded-md lg:text-sm";
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_180px_220px]">
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1fr)_180px_220px] lg:gap-3">
       <FilterTimerBoundary key={editor.navigation} cancel={cancel} />
-      <div className="relative">
+      <div className="relative col-span-2 lg:col-span-1">
         <IconSearch
-          className="pointer-events-none absolute left-3 top-3 text-ink-tertiary"
+          className="pointer-events-none absolute left-3 top-3.5 text-ink-tertiary lg:top-3"
           size={20}
           aria-hidden="true"
         />
         <Input
-          className="pl-10"
+          className="min-h-12 rounded-xl pl-10 text-[16px] lg:min-h-11 lg:rounded-lg lg:text-base"
           aria-label="Buscar por nome ou e-mail"
           placeholder="Buscar por nome ou e-mail"
           value={draft}
@@ -584,4 +479,14 @@ function FilterEditor({
 function FilterTimerBoundary({ cancel }: { cancel: () => void }) {
   useMountEffect(() => cancel);
   return null;
+}
+
+function getInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join("")
+    .toLocaleUpperCase("pt-BR");
 }

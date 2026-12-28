@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudentDetailClient } from "./student-detail-client";
 
@@ -59,10 +67,24 @@ describe("student detail", () => {
       "href",
       "/personal/students",
     );
-    expect(screen.getByRole("link", { name: "Criar plano de treino" })).toHaveAttribute(
+    const createPlan = screen.getByRole("link", { name: "Criar plano de treino" });
+    expect(createPlan).toHaveAttribute(
       "href",
       `/personal/workouts/new?tipo=plano&studentId=${id}`,
     );
+    expect(createPlan).toHaveClass(
+      "min-h-[52px]",
+      "w-full",
+      "rounded-[14px]",
+      "font-extrabold",
+    );
+    const card = screen.getByRole("heading", { name: student.name }).closest("article");
+    expect(card).toHaveClass("rounded-xl", "border-border", "bg-surface", "p-4");
+    const badge = within(card as HTMLElement)
+      .getAllByText("Ativo")
+      .find((element) => element.classList.contains("rounded-pill"));
+    expect(badge).toHaveClass("rounded-pill", "px-2.5", "py-1", "text-[11px]");
+    expect(screen.getByText("E-mail").parentElement).toBeInTheDocument();
   });
   it.each([401, 403, 404, 500])("handles %s safely", async (status) => {
     fetchMock

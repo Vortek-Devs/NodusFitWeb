@@ -24,6 +24,7 @@ import { DEFAULT_PERSONAL_OVERVIEW_LIMITS } from "@/features/personal-overview/p
 import { formatNodusDate } from "@/features/students/format-student-date";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { NodusApiError } from "@/lib/api/nodus-api-client";
+import { cn } from "@/lib/utils";
 
 interface IconProps {
   "aria-hidden"?: boolean | "true" | "false";
@@ -101,7 +102,7 @@ export function HomeOverviewClient() {
     refreshApiError?.status === 409 && refreshApiError.code === "ONBOARDING_REQUIRED";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 lg:space-y-6">
       {refreshing ? (
         <p
           aria-live="polite"
@@ -160,7 +161,7 @@ export function HomeOverviewClient() {
         studentCount={students.total}
         trainingCount={trainingCount}
       />
-      <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+      <header className="hidden justify-between gap-5 lg:flex lg:flex-row lg:items-end">
         <div className="max-w-2xl">
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink-brand">
             Painel do personal
@@ -180,9 +181,10 @@ export function HomeOverviewClient() {
       <div className="space-y-3">
         <dl
           aria-label="Resumo de Início"
-          className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[1.45fr_1fr_1fr_1fr]"
+          className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-[1.45fr_1fr_1fr_1fr]"
         >
           <DashboardMetric
+            className="col-span-2 lg:col-span-1"
             detail="alunos vinculados ao seu espaço"
             featured
             icon={IconUsers}
@@ -194,6 +196,14 @@ export function HomeOverviewClient() {
               inactiveCount={students.inactive}
               totalCount={students.total}
             />
+            {students.total > 0 ? (
+              <Link
+                className="mt-4 inline-flex min-h-[52px] w-full items-center justify-center rounded-[14px] bg-brand-400 px-4 text-[15px] font-extrabold text-on-brand transition-colors hover:bg-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring lg:hidden"
+                href="/personal/students"
+              >
+                Convidar aluno
+              </Link>
+            ) : null}
           </DashboardMetric>
           <DashboardMetric
             detail="com vínculo ativo"
@@ -220,6 +230,7 @@ export function HomeOverviewClient() {
             />
           </DashboardMetric>
           <DashboardMetric
+            className="col-span-2 lg:col-span-1"
             detail="Exercícios ativos no catálogo"
             icon={IconBarbell}
             label="Biblioteca de exercícios"
@@ -281,7 +292,7 @@ export function HomeOverviewClient() {
 
         <dl
           aria-label="Resumo operacional"
-          className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4"
         >
           <DashboardMetric
             detail="convites aguardando aceite"
@@ -333,6 +344,38 @@ export function HomeOverviewClient() {
           </DashboardMetric>
         </dl>
       </div>
+
+      <section className="space-y-2 lg:hidden">
+        <h2 className="font-mono text-[11px] font-bold uppercase tracking-[1.4px] text-ink-tertiary">
+          Acessos rápidos
+        </h2>
+        <div className="grid gap-2">
+          <MobileQuickAction
+            hint="Ver carteira e detalhes"
+            href="/personal/students"
+            icon={IconUsers}
+            label="Alunos"
+          />
+          <MobileQuickAction
+            hint="Criar, listar e revogar"
+            href="/personal/invites"
+            icon={IconMail}
+            label="Convites"
+          />
+          <MobileQuickAction
+            hint="Modelos e planos semanais"
+            href="/personal/workouts"
+            icon={IconBarbell}
+            label="Treinos"
+          />
+          <MobileQuickAction
+            hint="Catálogo, cadastro e edição"
+            href="/personal/exercises"
+            icon={IconBarbell}
+            label="Exercícios"
+          />
+        </div>
+      </section>
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.72fr)]">
         <div className="min-w-0 space-y-5">
@@ -502,7 +545,7 @@ export function HomeOverviewClient() {
           </section>
         </div>
 
-        <aside className="min-w-0 self-start rounded-xl border border-border bg-surface p-5 shadow-card sm:p-6">
+        <aside className="hidden min-w-0 self-start rounded-xl border border-border bg-surface p-5 shadow-card sm:p-6 lg:block">
           <div className="mb-4">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-tertiary">
               Continue por aqui
@@ -524,6 +567,7 @@ export function HomeOverviewClient() {
 
 function DashboardMetric({
   children,
+  className,
   detail,
   featured = false,
   icon: Icon,
@@ -531,6 +575,7 @@ function DashboardMetric({
   value,
 }: {
   children?: ReactNode;
+  className?: string;
   detail: string;
   featured?: boolean;
   icon: ComponentType<IconProps>;
@@ -539,32 +584,85 @@ function DashboardMetric({
 }) {
   return (
     <div
-      className={`min-w-0 rounded-xl border p-5 shadow-card ${
-        featured ? "border-brand-400/30 bg-brand-400/5" : "border-border bg-surface"
-      }`}
+      className={cn(
+        "min-w-0 rounded-[20px] border p-4 lg:rounded-xl lg:p-5 lg:shadow-card",
+        featured ? "border-brand-400/30 bg-brand-400/5" : "border-border bg-surface",
+        className,
+      )}
     >
-      <div className="mb-5 flex items-start justify-between gap-4">
+      <div className="mb-3 flex items-start justify-between gap-3 lg:mb-5 lg:gap-4">
         <span
-          className={`grid size-10 shrink-0 place-items-center rounded-lg border ${
+          className={cn(
+            "hidden size-10 shrink-0 place-items-center rounded-lg border lg:grid",
             featured
               ? "border-brand-400/30 bg-brand-400/10 text-ink-brand"
-              : "border-border-muted bg-page text-ink-brand"
-          }`}
+              : "border-border-muted bg-page text-ink-brand",
+          )}
         >
           <Icon aria-hidden="true" size={20} stroke={1.8} />
         </span>
-        <dt className="pt-2 text-right text-sm font-semibold text-ink-secondary">
+        <dt
+          className={cn(
+            "text-left font-mono text-[11px] font-bold uppercase leading-[1.2] tracking-[0.12em] lg:pt-2 lg:text-right lg:font-sans lg:text-sm lg:font-semibold lg:normal-case lg:tracking-normal lg:text-ink-secondary",
+            featured ? "text-ink-brand" : "text-ink-tertiary",
+          )}
+        >
           {label}
         </dt>
       </div>
       <dd
-        className={`font-display tabular-nums tracking-normal text-ink-primary ${featured ? "text-4xl sm:text-5xl" : "text-3xl"}`}
+        className={cn(
+          "font-display tabular-nums tracking-normal text-ink-primary",
+          featured
+            ? "text-[52px] leading-[52px] lg:text-5xl lg:leading-[56px]"
+            : "text-[36px] leading-[36px] lg:text-3xl lg:leading-[38px]",
+        )}
       >
         {value}
       </dd>
-      <p className="mt-1 min-h-5 text-xs text-ink-secondary">{detail}</p>
+      <p className="mt-1 min-h-5 text-[13px] leading-5 text-ink-secondary lg:text-xs lg:leading-4">
+        {detail}
+      </p>
       {children}
     </div>
+  );
+}
+
+function MobileQuickAction({
+  hint,
+  href,
+  icon: Icon,
+  label,
+}: {
+  hint: string;
+  href: string;
+  icon: ComponentType<IconProps>;
+  label: string;
+}) {
+  return (
+    <Link
+      aria-label={`${label}: ${hint}`}
+      className="flex min-h-[68px] items-center gap-3 rounded-[20px] border border-border bg-surface px-4 py-3 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      href={href}
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-elevated text-ink-brand">
+        <Icon aria-hidden="true" size={22} stroke={2} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-base font-extrabold leading-5 text-ink-primary">
+          {label}
+        </span>
+        <span className="mt-0.5 block text-[13px] leading-5 text-ink-secondary">
+          {hint}
+        </span>
+      </span>
+      <IconChevronRight
+        aria-hidden="true"
+        className="shrink-0 text-ink-tertiary"
+        size={20}
+        stroke={2}
+      />
+    </Link>
   );
 }
 
@@ -583,10 +681,10 @@ function StudentStatusMeter({
   const inactivePercent = classifiedCount > 0 ? 100 - activePercent : 0;
 
   return (
-    <div className="mt-4">
+    <div className="mt-3 lg:mt-4">
       <div
         aria-label={`${activeCount} alunos ativos e ${inactiveCount} inativos, em ${totalCount} no total`}
-        className="flex h-2.5 overflow-hidden rounded-full bg-hover"
+        className="flex h-2 overflow-hidden rounded-full bg-hover lg:h-2.5"
         role="img"
       >
         <span className="h-full bg-brand-400" style={{ width: `${activePercent}%` }} />
@@ -622,7 +720,7 @@ function StudentShareMeter({
   const statusColor = status === "ativos" ? "bg-brand-400" : "bg-ink-tertiary/60";
 
   return (
-    <div className="mt-4">
+    <div className="mt-3 hidden lg:mt-4 lg:block">
       <div
         aria-label={`${count} alunos ${status} de ${totalCount}, ${share}% da carteira`}
         className="h-2 overflow-hidden rounded-full bg-hover"
@@ -694,8 +792,11 @@ function DashboardError({ error, retry }: { error: Error; retry: () => void }) {
   const onboarding = api?.status === 409 && api.code === "ONBOARDING_REQUIRED";
   const denied = api?.status === 403;
   return (
-    <section role="alert" className="rounded-lg border border-border bg-surface p-5">
-      <h1 className="text-lg font-bold text-ink-primary">
+    <section
+      role="alert"
+      className="rounded-[20px] border border-border bg-surface p-4 lg:rounded-lg lg:p-5"
+    >
+      <h1 className="font-display text-[21px] uppercase tracking-[0.3px] text-ink-primary lg:font-sans lg:text-lg lg:font-bold lg:normal-case lg:tracking-normal">
         {onboarding
           ? "Complete seu perfil profissional"
           : denied
@@ -716,12 +817,20 @@ function DashboardError({ error, retry }: { error: Error; retry: () => void }) {
         </p>
       ) : null}
       {onboarding ? (
-        <Button variant="outline" className="mt-4" asChild>
+        <Button
+          variant="outline"
+          className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
+          asChild
+        >
           <Link href="/onboarding">Completar perfil</Link>
         </Button>
       ) : null}
       {!onboarding && !denied ? (
-        <Button variant="outline" className="mt-4" onClick={retry}>
+        <Button
+          variant="outline"
+          className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
+          onClick={retry}
+        >
           Tentar novamente
         </Button>
       ) : null}
@@ -742,8 +851,8 @@ function SessionExpired() {
 
 function DashboardLoading() {
   return (
-    <div role="status" aria-label="Carregando Início" className="space-y-6">
-      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+    <div role="status" aria-label="Carregando Início" className="space-y-5 lg:space-y-6">
+      <div className="hidden justify-between gap-5 sm:flex-row sm:items-end lg:flex">
         <div className="space-y-2">
           <Skeleton className="h-4 w-36" />
           <Skeleton className="h-10 w-64" />

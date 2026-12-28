@@ -283,12 +283,58 @@ describe("students roster", () => {
       ),
     ).toBeInTheDocument();
     if (filtered) {
+      expect(screen.getByText("Nenhum aluno encontrado")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
       expect(navigation.params.has("search")).toBe(false);
-    } else
+    } else {
+      expect(screen.getByText("Ainda não há alunos vinculados")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Ver convites" })).toHaveAttribute(
+        "href",
+        "/personal/invites",
+      );
       expect(
         screen.queryByRole("button", { name: "Limpar filtros" }),
       ).not.toBeInTheDocument();
+    }
+  });
+  it("uses App-style mobile roster cards with initials, status pill and vínculo", async () => {
+    fetchMock.mockImplementation(studentFetch(() => page()));
+    renderRoster();
+    const cards = await screen.findByRole("list", { name: "Alunos vinculados" });
+    expect(within(cards).getByText("AR")).toHaveClass(
+      "size-10",
+      "rounded-full",
+      "border-border",
+      "bg-elevated",
+      "text-ink-brand",
+    );
+    expect(within(cards).getByText("Ana Ribeiro")).toHaveClass(
+      "truncate",
+      "text-base",
+      "font-extrabold",
+      "text-ink-primary",
+    );
+    expect(within(cards).getByText("Ativo")).toHaveClass(
+      "rounded-pill",
+      "bg-success-bg",
+      "text-success-text",
+    );
+    expect(within(cards).getByText("Vínculo desde 08/09/2026")).toHaveClass(
+      "text-xs",
+      "text-ink-tertiary",
+    );
+    expect(within(cards).getByRole("link")).toHaveClass(
+      "min-h-[76px]",
+      "rounded-xl",
+      "border-border",
+      "bg-surface",
+      "p-3",
+    );
+    expect(screen.getByRole("button", { name: "Convidar aluno" })).toHaveClass(
+      "min-h-[52px]",
+      "rounded-[14px]",
+      "w-full",
+    );
   });
   it("creates a student invitation and exposes the validated registration link", async () => {
     const invite = {
