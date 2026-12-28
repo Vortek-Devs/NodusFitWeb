@@ -1,15 +1,16 @@
 "use client";
 
 import {
-  IconBarbell,
+  IconArrowLeft,
   IconChevronDown,
-  IconLayoutDashboard,
   IconLogout,
+  IconSettings,
   IconUserCircle,
   IconX,
 } from "@tabler/icons-react";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
@@ -31,7 +32,10 @@ export function PersonalAccountMenu({
   signingOut: boolean;
   variant: "desktop" | "mobile";
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<"menu" | "settings">("menu");
+  const [isRefreshing, startRefresh] = useTransition();
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -54,10 +58,22 @@ export function PersonalAccountMenu({
     (restoreFocus: boolean) => {
       releaseBackgroundLock();
       setOpen(false);
+      setView("menu");
       if (restoreFocus) triggerRef.current?.focus();
     },
     [releaseBackgroundLock],
   );
+
+  function openMenu() {
+    setView("menu");
+    setOpen(true);
+  }
+
+  function refreshAccount() {
+    startRefresh(() => {
+      router.refresh();
+    });
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -139,17 +155,22 @@ export function PersonalAccountMenu({
           aria-haspopup="dialog"
           aria-label={`Abrir menu da conta de ${identity.name}`}
           className={cn(
-            "grid size-11 place-items-center rounded-full border border-border bg-elevated text-sm font-extrabold text-ink-brand transition-colors hover:bg-hover",
+            "grid size-11 place-items-center rounded-full transition-colors hover:bg-hover",
             focus,
           )}
           onClick={() => {
             if (open) closeMenu(true);
-            else setOpen(true);
+            else openMenu();
           }}
           ref={triggerRef}
           type="button"
         >
-          <span aria-hidden="true">{getInitials(identity.name)}</span>
+          <span
+            aria-hidden="true"
+            className="grid size-8 place-items-center rounded-full border border-border bg-elevated text-xs font-extrabold text-ink-brand"
+          >
+            {getInitials(identity.name)}
+          </span>
         </button>
       ) : (
         <button
@@ -163,7 +184,7 @@ export function PersonalAccountMenu({
           )}
           onClick={() => {
             if (open) closeMenu(true);
-            else setOpen(true);
+            else openMenu();
           }}
           ref={triggerRef}
           type="button"
@@ -207,53 +228,98 @@ export function PersonalAccountMenu({
                 ref={panelRef}
                 role="dialog"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <AccountHeader identity={identity} mobile />
-                  <button
-                    aria-label="Fechar menu da conta"
-                    className={cn(
-                      "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-ink-brand hover:bg-hover",
-                      focus,
-                    )}
-                    onClick={() => closeMenu(true)}
-                    type="button"
-                  >
-                    <IconX aria-hidden="true" size={18} stroke={2} />
-                    Fechar
-                  </button>
-                </div>
-                <MobileMenuItem
-                  href="/personal/profile"
-                  icon={IconUserCircle}
-                  label="Ver perfil"
-                  onClick={() => closeMenu(false)}
-                />
-                <MobileMenuItem
-                  href="/personal/exercises"
-                  icon={IconBarbell}
-                  label="Exercícios"
-                  onClick={() => closeMenu(false)}
-                />
-                <MobileMenuItem
-                  href="/personal/dashboard"
-                  icon={IconLayoutDashboard}
-                  label="Dashboard"
-                  onClick={() => closeMenu(false)}
-                />
-                <Button
-                  className="min-h-[52px] w-full justify-center rounded-[14px] text-[15px] font-extrabold text-ink-brand hover:bg-hover"
-                  disabled={signingOut}
-                  onClick={() => void handleSignOut()}
-                  variant="ghost"
-                >
-                  <IconLogout aria-hidden="true" size={18} stroke={2} />
-                  {signingOut ? "Saindo…" : "Sair"}
-                </Button>
-                {signOutError ? (
-                  <p className="text-sm text-danger-text" role="alert">
-                    {signOutError}
-                  </p>
-                ) : null}
+                {view === "menu" ? (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <AccountHeader identity={identity} mobile />
+                      <button
+                        aria-label="Fechar menu da conta"
+                        className={cn(
+                          "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-ink-brand hover:bg-hover",
+                          focus,
+                        )}
+                        onClick={() => closeMenu(true)}
+                        type="button"
+                      >
+                        <IconX aria-hidden="true" size={18} stroke={2} />
+                        Fechar
+                      </button>
+                    </div>
+                    <MobileMenuItem
+                      href="/personal/profile"
+                      icon={IconUserCircle}
+                      label="Perfil"
+                      onClick={() => closeMenu(false)}
+                    />
+                    <button
+                      className={cn(
+                        "flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] border border-border-muted bg-elevated px-4 text-[15px] font-extrabold text-ink-primary transition-colors hover:bg-hover",
+                        focus,
+                      )}
+                      onClick={() => setView("settings")}
+                      type="button"
+                    >
+                      <IconSettings aria-hidden="true" size={18} stroke={2} />
+                      Configurações
+                    </button>
+                    <Button
+                      className="min-h-[52px] w-full justify-center rounded-[14px] text-[15px] font-extrabold text-ink-brand hover:bg-hover"
+                      disabled={signingOut}
+                      onClick={() => void handleSignOut()}
+                      variant="ghost"
+                    >
+                      <IconLogout aria-hidden="true" size={18} stroke={2} />
+                      {signingOut ? "Saindo…" : "Sair"}
+                    </Button>
+                    {signOutError ? (
+                      <p className="text-sm text-danger-text" role="alert">
+                        {signOutError}
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        className={cn(
+                          "inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-ink-brand hover:bg-hover",
+                          focus,
+                        )}
+                        onClick={() => setView("menu")}
+                        type="button"
+                      >
+                        <IconArrowLeft aria-hidden="true" size={18} stroke={2} />
+                        Voltar
+                      </button>
+                      <button
+                        aria-label="Fechar menu da conta"
+                        className={cn(
+                          "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-ink-brand hover:bg-hover",
+                          focus,
+                        )}
+                        onClick={() => closeMenu(true)}
+                        type="button"
+                      >
+                        <IconX aria-hidden="true" size={18} stroke={2} />
+                        Fechar
+                      </button>
+                    </div>
+                    <h2 className="text-[19px] font-extrabold leading-6 text-ink-primary">
+                      Configurações
+                    </h2>
+                    <p className="text-sm leading-5 text-ink-secondary">
+                      Consulte novamente os dados canônicos da conta.
+                    </p>
+                    <Button
+                      className="min-h-[52px] w-full justify-center rounded-[14px] text-[15px] font-extrabold"
+                      disabled={isRefreshing}
+                      onClick={refreshAccount}
+                      type="button"
+                    >
+                      {isRefreshing ? "Atualizando…" : "Atualizar dados da conta"}
+                    </Button>
+                  </>
+                )}
               </div>
             </>,
             portalTarget,
