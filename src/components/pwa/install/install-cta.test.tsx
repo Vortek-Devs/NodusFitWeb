@@ -338,3 +338,80 @@ describe("install sheet interaction", () => {
     behind.remove();
   });
 });
+
+describe("appinstalled with focus and live announcement", () => {
+  function appendAccessHeading() {
+    const heading = document.createElement("h1");
+    heading.id = "auth-panel-heading";
+    heading.tabIndex = -1;
+    heading.textContent = "Acesso";
+    document.body.appendChild(heading);
+    return heading;
+  }
+
+  it("announces the install and moves focus from the CTA to the access heading", () => {
+    setDevice({ userAgent: ANDROID_UA });
+    const heading = appendAccessHeading();
+    render(<InstallAppCta tone="dark" />);
+    const trigger = installButton() as HTMLElement;
+    trigger.focus();
+    expect(trigger).toHaveFocus();
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent("");
+
+    act(() => {
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+
+    // O CTA some, mas o anúncio para leitor de tela continua no DOM.
+    expect(installButton()).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Sulco FitApp instalado.");
+    // O foco vai para o heading persistente da tela de acesso, não para o body.
+    expect(document.activeElement).toBe(heading);
+    expect(heading).toHaveFocus();
+    expect(document.activeElement).not.toBe(document.body);
+    heading.remove();
+  });
+
+  it("does not steal focus when appinstalled fires with focus outside the CTA", () => {
+    setDevice({ userAgent: ANDROID_UA });
+    const heading = appendAccessHeading();
+    render(<InstallAppCta tone="dark" />);
+    expect(installButton()).not.toBeNull();
+    heading.focus();
+    expect(heading).toHaveFocus();
+
+    act(() => {
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+
+    expect(installButton()).toBeNull();
+    expect(heading).toHaveFocus();
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole("status")).toHaveTextContent("Sulco FitApp instalado.");
+    heading.remove();
+  });
+
+  it("moves focus from the open sheet to the heading after the background leaves inert", () => {
+    setDevice({ userAgent: ANDROID_UA });
+    const heading = appendAccessHeading();
+    render(<InstallAppCta tone="dark" />);
+    fireEvent.click(installButton() as HTMLElement);
+    const sheet = screen.getByRole("dialog", { name: "Instalar no Android" });
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    // Com a folha aberta, o heading está no fundo inerte.
+    expect(heading.closest("[inert]")).not.toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+
+    expect(dialog()).toBeNull();
+    expect(installButton()).toBeNull();
+    expect(heading.closest("[inert]")).toBeNull();
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByRole("status")).toHaveTextContent("Sulco FitApp instalado.");
+    heading.remove();
+  });
+});

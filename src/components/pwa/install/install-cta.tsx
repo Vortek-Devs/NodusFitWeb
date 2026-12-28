@@ -37,6 +37,11 @@ const INITIAL_ENVIRONMENT: InstallEnvironmentState = {
   installed: false,
 };
 
+/** Anúncio para leitor de tela quando o app termina de instalar (o botão some). */
+export const INSTALLED_ANNOUNCEMENT = "Sulco FitApp instalado.";
+/** Heading persistente da tela de acesso (AccessAuthClient), focável por script. */
+const ACCESS_HEADING_ID = "auth-panel-heading";
+
 /**
  * Botão secundário "Instalar app" da tela de Acesso (/acesso), só em celular/tablet:
  * Android usa o beforeinstallprompt capturado cedo (uma vez; depois cai no passo a
@@ -46,8 +51,11 @@ const INITIAL_ENVIRONMENT: InstallEnvironmentState = {
 export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
   const [environment, setEnvironment] = useState(INITIAL_ENVIRONMENT);
   const [sheet, setSheet] = useState<{ guide: InstallGuideKind } | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const sheetId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const installedRef = useRef(false);
+  const focusReturnPendingRef = useRef(false);
 
   useEffect(() => {
     const matchMedia =
@@ -58,6 +66,12 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
       .standalone;
 
     const unsubscribe = subscribeInstallPrompt((state) => {
+      if (state.installed && !installedRef.current) {
+        installedRef.current = true;
+        setAnnouncement(INSTALLED_ANNOUNCEMENT);
+      } else {
+        installedRef.current = state.installed;
+      }
       setEnvironment((current) => ({
         ...current,
         hasPrompt: state.hasPrompt,
@@ -73,6 +87,7 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
         maxTouchPoints: window.navigator.maxTouchPoints,
       });
       const promptState = readInstallPromptState();
+      installedRef.current = promptState.installed;
       setEnvironment({
         mounted: true,
         platform,
@@ -90,6 +105,17 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
       captureInstallPrompt(event as unknown as BeforeInstallPromptEventLike);
     }
     function onAppInstalled() {
+      // Se o foco estava no botão ou na folha (portal), guarda a intenção de movê-lo
+      // para um elemento persistente da tela antes de o CTA sumir. Sem foco no CTA,
+      // não rouba o foco de quem está em outro campo.
+      const active = document.activeElement;
+      const trigger = triggerRef.current;
+      const sheetElement = document.querySelector<HTMLElement>("[data-install-sheet]");
+      const focusInCta =
+        active instanceof HTMLElement &&
+        ((trigger !== null && (active === trigger || trigger.contains(active))) ||
+          Boolean(sheetElement?.contains(active)));
+      if (focusInCta) focusReturnPendingRef.current = true;
       markPwaInstalled();
     }
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
@@ -117,7 +143,14 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
 
   const installed = environment.installed;
   useEffect(() => {
-    if (installed) setSheet(null);
+    if (!installed) return;
+    setSheet(null);
+    if (!focusReturnPendingRef.current) return;
+    focusReturnPendingRef.current = false;
+    // Quando a folha estava aberta, a limpeza do efeito dela (que tira o inert do
+    // fundo) roda antes deste efeito; o heading da tela de acesso é persistente e
+    // recebe tabIndex -1, então o foco não cai no body.
+    document.getElementById(ACCESS_HEADING_ID)?.focus();
   }, [installed]);
 
   // O foco volta ao botão pela limpeza do efeito da folha, depois de o fundo sair do
@@ -127,7 +160,6 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
   const visible =
     environment.mounted &&
     canOfferInstall(environment.platform, environment.standalone, environment.installed);
-  if (!visible) return null;
 
   const directPrompt =
     environment.platform === "android" &&
@@ -163,28 +195,36 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
   }
 
   return (
-    <div className="auth-install-area">
-      <button
-        aria-controls={sheet ? sheetId : undefined}
-        aria-expanded={sheet ? true : undefined}
-        aria-haspopup={directPrompt ? undefined : "dialog"}
-        className={`auth-install-trigger ${tone}`}
-        onClick={() => void handleTriggerClick()}
-        ref={triggerRef}
-        type="button"
-      >
-        <IconDownload aria-hidden="true" size={18} stroke={1.8} />
-        <span>Instalar app</span>
-      </button>
-      <InstallSheet
-        guide={sheet?.guide ?? null}
-        id={sheetId}
-        onClose={closeSheet}
-        open={sheet !== null}
-        platform={environment.platform}
-        returnFocusTo={triggerRef}
-        tone={tone}
-      />
-    </div>
+    <>
+      {/* Fica no DOM depois que o botão some (appinstalled): o leitor de tela ouve o resultado. */}
+      <p aria-atomic="true" aria-live="polite" className="auth-sr-only" role="status">
+        {announcement}
+      </p>
+      {visible ? (
+        <div className="auth-install-area">
+          <button
+            aria-controls={sheet ? sheetId : undefined}
+            aria-expanded={sheet ? true : undefined}
+            aria-haspopup={directPrompt ? undefined : "dialog"}
+            className={`auth-install-trigger ${tone}`}
+            onClick={() => void handleTriggerClick()}
+            ref={triggerRef}
+            type="button"
+          >
+            <IconDownload aria-hidden="true" size={18} stroke={1.8} />
+            <span>Instalar app</span>
+          </button>
+          <InstallSheet
+            guide={sheet?.guide ?? null}
+            id={sheetId}
+            onClose={closeSheet}
+            open={sheet !== null}
+            platform={environment.platform}
+            returnFocusTo={triggerRef}
+            tone={tone}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }

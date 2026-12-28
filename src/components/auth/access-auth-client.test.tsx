@@ -997,6 +997,11 @@ it("offers the install button inside the access content for Personal and Aluno t
   );
   const main = container.querySelector("main.auth-vor70");
   expect(main).toHaveAttribute("data-pwa-access-content");
+  // Alvo persistente para onde o foco vai se o app for instalado com o foco no CTA.
+  expect(container.querySelector("#auth-panel-heading")).toHaveAttribute(
+    "tabindex",
+    "-1",
+  );
 
   const personalButton = screen.getByRole("button", { name: "Instalar app" });
   expect(main).toContainElement(personalButton);
