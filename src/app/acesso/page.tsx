@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AccessAuthClient } from "@/components/auth/access-auth-client";
+import { PwaOpening } from "@/components/pwa/opening/pwa-opening";
 import { validateInviteToken } from "@/lib/auth/invite-validation";
 import { createPublicPageMetadata } from "@/lib/seo";
 
@@ -36,19 +37,23 @@ export default async function AccessPage({ searchParams }: AccessPageProps) {
       : undefined;
 
   return (
-    <AccessAuthClient
-      initialRole={initialRole}
-      invite={invite}
-      token={token}
-      emailVerifiedCallback={params.emailVerificado === "1"}
-      verificationPending={params.verificacao === "pendente"}
-      accountError={
-        params.erro === "conta-indisponivel" || params.erro === "acesso-negado"
-          ? params.erro
-          : undefined
-      }
-      oauthError={typeof params.error === "string" ? params.error : undefined}
-      oauthFlow={oauthFlow}
-    />
+    <>
+      {/* Só toca no PWA instalado (standalone); no navegador comum é uma camada oculta. */}
+      <PwaOpening />
+      <AccessAuthClient
+        initialRole={initialRole}
+        invite={invite}
+        token={token}
+        emailVerifiedCallback={params.emailVerificado === "1"}
+        verificationPending={params.verificacao === "pendente"}
+        accountError={
+          params.erro === "conta-indisponivel" || params.erro === "acesso-negado"
+            ? params.erro
+            : undefined
+        }
+        oauthError={typeof params.error === "string" ? params.error : undefined}
+        oauthFlow={oauthFlow}
+      />
+    </>
   );
 }

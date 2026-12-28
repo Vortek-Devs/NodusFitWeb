@@ -3766,3 +3766,66 @@ select {
 .auth-recovery .auth-form-panel.light .auth-input::placeholder {
   color: var(--auth-light-muted);
 }
+
+/* Abertura animada do PWA instalado em /acesso (src/components/pwa/opening).
+   A camada só aparece quando o script inline marca <html data-pwa-opening>; sem JS o
+   atributo não existe e o Acesso aparece normalmente. No navegador comum (ou numa aba
+   onde a abertura já tocou) o atributo também não é marcado. */
+.pwa-opening {
+  display: none;
+}
+
+html[data-pwa-opening] .pwa-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  background: #000000;
+  color: #ffffff;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  transform-origin: center;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+
+html[data-pwa-opening] [data-pwa-access-content] {
+  visibility: hidden;
+}
+
+.pwa-opening-scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pwa-opening-phrase {
+  position: absolute;
+  right: 24px;
+  left: 24px;
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0;
+}
+
+.pwa-opening.is-leaving {
+  opacity: 0;
+  transform: scale(1.04);
+  pointer-events: none;
+}
+
+.pwa-opening.is-leaving.is-still {
+  transform: none;
+}
