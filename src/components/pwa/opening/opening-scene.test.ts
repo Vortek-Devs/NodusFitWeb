@@ -73,4 +73,12 @@ describe("opening scene frames", () => {
     expect(moving).toContain('fill="#FF7416"');
     expect(still).not.toContain('fill="#FF7416"');
   });
+
+  it("keeps the formed vector logo when the approved image is not ready yet", () => {
+    const notReady = scene(OPENING_FORMED_TIME, { logoReady: false });
+    expect(notReady).not.toContain("<image");
+    expect(notReady).not.toContain(`href="${OPENING_LOGO_HREF}"`);
+    expect(notReady).not.toContain("NaN");
+    expect(notReady).toContain("<path");
+  });
 });

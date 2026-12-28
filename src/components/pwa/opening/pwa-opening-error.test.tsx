@@ -54,8 +54,8 @@ afterEach(() => {
 
 describe("PwaOpening failure path", () => {
   it("dismisses immediately when drawing throws and never blocks navigation", () => {
-    // Sem html[data-pwa-opening] a camada fica oculta e o acesso aparece; o atributo
-    // pendente do script inline é removido na mesma hora.
+    // O script inline já marcou "pending" na primeira pintura.
+    document.documentElement.setAttribute(PWA_OPENING_ATTRIBUTE, "pending");
     const navigate = vi.fn();
 
     expect(() => {

@@ -23,6 +23,12 @@ export interface OpeningSceneOptions {
   still: boolean;
   /** Caminho ou URL da logo aprovada usada na troca final. */
   logoHref: string;
+  /**
+   * false enquanto a logo aprovada ainda não carregou/decodificou: a cena mantém os
+   * contornos vetoriais já formados no lugar da imagem, sem buraco na troca.
+   * Ausente equivale a true (base HTML aprovada sempre tinha a imagem embutida).
+   */
+  logoReady?: boolean;
 }
 
 export interface OpeningLayout {
@@ -244,7 +250,9 @@ export function drawOpeningScene(t: number, o: OpeningSceneOptions): string {
     out += `<rect x="${card.x}" y="${card.y}" width="${card.w}" height="${card.h}" rx="${14}" fill="#000000" opacity="${openingSmooth(1.84, 2.02, t)}"/>`;
   }
 
-  const swap = openingSmooth(2.02, 2.18, t);
+  // Sem a imagem pronta (rede lenta) não há troca: os contornos, já no formato final da
+  // logo desde 1,74 s, seguem no lugar até a logo aprovada carregar.
+  const swap = o.logoReady === false ? 0 : openingSmooth(2.02, 2.18, t);
   if (swap < 1) {
     const depth = 11 * (1 - openingSmooth(1.45, 1.75, t));
     // Claro: contorno preto justo, acompanha as faixas e nunca toma a tela nem faz corte reto.

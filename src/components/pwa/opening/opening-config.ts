@@ -88,11 +88,13 @@ export function markOpeningPlayed(
 }
 
 /**
- * Script inline colocado no início do <body>: marca <html data-pwa-opening> antes da
- * primeira pintura para a camada preta cobrir o acesso e não haver flash do login.
- * Sem JS nada é marcado e o conteúdo de /acesso aparece normalmente. Se o restante do
- * JS falhar, o temporizador abaixo remove a marca e libera o conteúdo.
+ * Script inline colocado no início do <body>: marca <html data-pwa-opening="pending">
+ * antes da primeira pintura para a camada preta cobrir o acesso e não haver flash do
+ * login. Sem JS nada é marcado e o conteúdo de /acesso aparece normalmente. Se o
+ * restante do JS falhar, o temporizador abaixo remove a marca e libera o conteúdo —
+ * mas só quando o valor ainda é "pending": depois que o React assume ("playing"), quem
+ * controla o fim da abertura é a própria animação (não cortar aos 5 s).
  */
 export function buildPwaOpeningBootstrapScript(): string {
-  return `(function(){try{var d=document.documentElement;if(location.pathname!=="${PWA_OPENING_PATHNAME}")return;var s=(typeof window.matchMedia==="function"&&window.matchMedia("(display-mode: standalone)").matches)||window.navigator.standalone===true;if(!s)return;var r=false;try{r=window.sessionStorage.getItem("${PWA_OPENING_PLAYED_KEY}")==="1"}catch(e){}if(r)return;d.setAttribute("${PWA_OPENING_ATTRIBUTE}","pending");window.setTimeout(function(){d.removeAttribute("${PWA_OPENING_ATTRIBUTE}")},${PWA_OPENING_BOOTSTRAP_TIMEOUT_MS})}catch(e){}})();`;
+  return `(function(){try{var d=document.documentElement;if(location.pathname!=="${PWA_OPENING_PATHNAME}")return;var s=(typeof window.matchMedia==="function"&&window.matchMedia("(display-mode: standalone)").matches)||window.navigator.standalone===true;if(!s)return;var r=false;try{r=window.sessionStorage.getItem("${PWA_OPENING_PLAYED_KEY}")==="1"}catch(e){}if(r)return;d.setAttribute("${PWA_OPENING_ATTRIBUTE}","pending");window.setTimeout(function(){if(d.getAttribute("${PWA_OPENING_ATTRIBUTE}")==="pending")d.removeAttribute("${PWA_OPENING_ATTRIBUTE}")},${PWA_OPENING_BOOTSTRAP_TIMEOUT_MS})}catch(e){}})();`;
 }

@@ -154,11 +154,13 @@ describe("inline bootstrap script", () => {
     expect(script).toContain('d.setAttribute("data-pwa-opening","pending")');
   });
 
-  it("respects the played marker and has its own hard timeout", () => {
+  it("respects the played marker and only releases its own pending mark", () => {
     expect(script).toContain(`sessionStorage.getItem("${PWA_OPENING_PLAYED_KEY}")==="1"`);
+    // Depois que o React assume ("playing"), o temporizador inline não corta a abertura.
     expect(script).toContain(
-      `window.setTimeout(function(){d.removeAttribute("data-pwa-opening")},${PWA_OPENING_BOOTSTRAP_TIMEOUT_MS})`,
+      `window.setTimeout(function(){if(d.getAttribute("data-pwa-opening")==="pending")d.removeAttribute("data-pwa-opening")},${PWA_OPENING_BOOTSTRAP_TIMEOUT_MS})`,
     );
+    expect(script).not.toContain('function(){d.removeAttribute("data-pwa-opening")}');
     expect(PWA_OPENING_BOOTSTRAP_TIMEOUT_MS).toBe(5000);
   });
 });
