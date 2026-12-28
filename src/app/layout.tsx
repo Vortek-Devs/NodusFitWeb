@@ -67,20 +67,24 @@ export const metadata: Metadata = {
       follow: true,
     },
   },
-  // PWA instalado no iOS: título, modo standalone e barra de status clara sobre o
-  // fundo preto do Acesso/abertura (black-translucent desenha o conteúdo atrás da barra;
-  // o acesso e a abertura já têm fundo preto próprio).
+  // PWA instalado no iOS: barra de status PRETA opaca ("black"): o iOS reserva uma faixa
+  // preta no topo e começa o conteúdo abaixo dela — coerente com a marca e sem texto
+  // branco sobre o tema claro da área do Aluno. "black-translucent" fazia o conteúdo
+  // invadir a barra de status/notch em TODAS as rotas.
   appleWebApp: {
     capable: true,
     title: "Sulco FitApp",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "black",
   },
 };
 
 export const viewport: Viewport = {
   themeColor: "#000000",
   colorScheme: "dark light",
-  // Habilita env(safe-area-inset-*) no iPhone standalone (barra inferior do app).
+  // viewportFit "cover" mantém o env(safe-area-inset-bottom) usado pela barra inferior e
+  // sidebar do app no iPhone standalone. No Safari iOS com cover (e em qualquer modo em
+  // que a safe area de topo exista) o topo das superfícies fixas somam
+  // env(safe-area-inset-top) — ver PersonalAppShell, PublicHeader, landing e /acesso.
   viewportFit: "cover",
 };
 
@@ -94,6 +98,8 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
+      // O script inline de abertura adiciona data-pwa-opening antes da hidratação.
+      suppressHydrationWarning
       className={`${manrope.variable} ${geistMono.variable} ${anton.variable} dark h-full antialiased`}
     >
       <body className="min-h-full">

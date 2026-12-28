@@ -1745,7 +1745,9 @@ select {
 
   .auth-visual-panel {
     min-height: 430px;
-    padding: 32px 24px;
+    /* Empilhado no celular, o painel visual é o primeiro bloco (Acesso e recuperação de senha):
+       soma a safe area de cima para kicker/título não ficarem sob a barra de status no PWA iOS. */
+    padding: calc(32px + env(safe-area-inset-top)) 24px 32px;
   }
 
   .auth-form-panel {
@@ -2277,7 +2279,8 @@ select {
 }
 
 .sulco-lp .sulco-skip:focus {
-  top: 12px;
+  /* viewportFit "cover" no iOS: o link de pular fica abaixo da barra de status/notch. */
+  top: calc(12px + env(safe-area-inset-top));
 }
 
 .sulco-lp .sulco-reading {
@@ -2307,7 +2310,8 @@ select {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding-top: 102px;
+  /* O header absoluto soma a safe area no topo; o palco acompanha para não invadir o hero. */
+  padding-top: calc(102px + env(safe-area-inset-top));
 }
 
 .sulco-lp .sulco-header {
@@ -2320,7 +2324,7 @@ select {
   gap: 16px;
   margin: 0 var(--gutter);
   border-bottom: 1px solid #ffffff38;
-  padding: 22px 0;
+  padding: calc(22px + env(safe-area-inset-top)) 0 22px;
 }
 
 .sulco-lp .sulco-brand,
@@ -3221,7 +3225,7 @@ select {
 
 @media (max-width: 900px) {
   .sulco-lp .sulco-header {
-    padding: 14px 0;
+    padding: calc(14px + env(safe-area-inset-top)) 0 14px;
   }
 
   .sulco-lp .sulco-top {
@@ -3242,7 +3246,7 @@ select {
   }
 
   .sulco-lp .sulco-stage {
-    padding-top: 82px;
+    padding-top: calc(82px + env(safe-area-inset-top));
   }
 
   .sulco-lp .sulco-intro {

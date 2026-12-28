@@ -16,6 +16,10 @@ it("renders only canonical student identity without sample training data", async
   render(await StudentHomePage());
 
   expect(requireStudentAccess).toHaveBeenCalledOnce();
+  expect(screen.getByRole("main")).toHaveClass(
+    "pb-12",
+    "pt-[calc(3rem+env(safe-area-inset-top))]",
+  );
   expect(screen.getByRole("heading", { name: "Olá, Ana Costa" })).toBeVisible();
   expect(screen.getByText(/seus treinos aparecerão aqui/i)).toBeVisible();
   expect(screen.queryByText(/Joao Paulo|Treino B/i)).toBeNull();

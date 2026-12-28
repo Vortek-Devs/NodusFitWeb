@@ -185,7 +185,9 @@ export function PersonalAppShell({
       </aside>
 
       <div className="min-h-dvh min-w-0 pb-[calc(var(--spacing-nav)+var(--spacing-safe-bottom))] lg:ml-64 lg:pb-0">
-        <header className="sticky top-0 z-10 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:px-8">
+        {/* viewportFit "cover" + status bar translúcida (PWA instalado no iOS): o header fixo
+            no topo soma a safe area de cima, como a sidebar e a barra inferior já fazem. */}
+        <header className="sticky top-0 z-10 border-b border-border bg-surface px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 sm:px-6 lg:px-8">
           <div className="mx-auto flex min-h-11 w-full max-w-[1360px] items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="hidden text-xs font-semibold uppercase tracking-[0.1em] text-ink-tertiary sm:block">
