@@ -95,6 +95,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   delete (window as Window & { [PWA_INSTALL_GLOBAL]?: unknown })[PWA_INSTALL_GLOBAL];
+  for (const heading of document.querySelectorAll("#auth-panel-heading"))
+    heading.remove();
 });
 
 describe("InstallAppCta visibility", () => {
@@ -349,9 +351,31 @@ describe("appinstalled with focus and live announcement", () => {
     return heading;
   }
 
-  it("announces the install and moves focus from the CTA to the access heading", () => {
+  // Registra o estado do DOM no instante exato em que o heading recebe o focus().
+  function spyHeadingFocus(heading: HTMLElement) {
+    const calls: Array<{
+      buttonConnected: boolean;
+      headingInert: boolean;
+      sheetGone: boolean;
+    }> = [];
+    const original = heading.focus.bind(heading);
+    const spy = vi.fn(() => {
+      calls.push({
+        buttonConnected:
+          document.querySelector(".auth-install-trigger")?.isConnected === true,
+        headingInert: heading.closest("[inert]") !== null,
+        sheetGone: document.querySelector("[data-install-sheet]") === null,
+      });
+      original();
+    });
+    heading.focus = spy;
+    return { calls, spy };
+  }
+
+  it("moves focus to the access heading before the CTA leaves the DOM", () => {
     setDevice({ userAgent: ANDROID_UA });
     const heading = appendAccessHeading();
+    const { calls, spy } = spyHeadingFocus(heading);
     render(<InstallAppCta tone="dark" />);
     const trigger = installButton() as HTMLElement;
     trigger.focus();
@@ -364,10 +388,15 @@ describe("appinstalled with focus and live announcement", () => {
       window.dispatchEvent(new Event("appinstalled"));
     });
 
-    // O CTA some, mas o anúncio para leitor de tela continua no DOM.
+    // No instante do focus() o botão do CTA ainda estava conectado no DOM.
+    expect(spy).toHaveBeenCalledOnce();
+    expect(calls).toEqual([
+      { buttonConnected: true, headingInert: false, sheetGone: true },
+    ]);
+    // Depois do flush o CTA desmonta, o anúncio permanece e o foco ficou no heading.
+    expect(trigger.isConnected).toBe(false);
     expect(installButton()).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("Sulco FitApp instalado.");
-    // O foco vai para o heading persistente da tela de acesso, não para o body.
     expect(document.activeElement).toBe(heading);
     expect(heading).toHaveFocus();
     expect(document.activeElement).not.toBe(document.body);
@@ -381,11 +410,14 @@ describe("appinstalled with focus and live announcement", () => {
     expect(installButton()).not.toBeNull();
     heading.focus();
     expect(heading).toHaveFocus();
+    // O espião entra depois do foco inicial: só conta chamadas feitas pelo appinstalled.
+    const { spy } = spyHeadingFocus(heading);
 
     act(() => {
       window.dispatchEvent(new Event("appinstalled"));
     });
 
+    expect(spy).not.toHaveBeenCalled();
     expect(installButton()).toBeNull();
     expect(heading).toHaveFocus();
     expect(document.activeElement).toBe(heading);
@@ -393,9 +425,10 @@ describe("appinstalled with focus and live announcement", () => {
     heading.remove();
   });
 
-  it("moves focus from the open sheet to the heading after the background leaves inert", () => {
+  it("moves focus from the open sheet to the heading after inert is gone and before the CTA unmounts", () => {
     setDevice({ userAgent: ANDROID_UA });
     const heading = appendAccessHeading();
+    const { calls, spy } = spyHeadingFocus(heading);
     render(<InstallAppCta tone="dark" />);
     fireEvent.click(installButton() as HTMLElement);
     const sheet = screen.getByRole("dialog", { name: "Instalar no Android" });
@@ -407,6 +440,10 @@ describe("appinstalled with focus and live announcement", () => {
       window.dispatchEvent(new Event("appinstalled"));
     });
 
+    expect(spy).toHaveBeenCalledOnce();
+    expect(calls).toEqual([
+      { buttonConnected: true, headingInert: false, sheetGone: true },
+    ]);
     expect(dialog()).toBeNull();
     expect(installButton()).toBeNull();
     expect(heading.closest("[inert]")).toBeNull();

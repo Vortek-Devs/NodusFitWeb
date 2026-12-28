@@ -52,10 +52,11 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
   const [environment, setEnvironment] = useState(INITIAL_ENVIRONMENT);
   const [sheet, setSheet] = useState<{ guide: InstallGuideKind } | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  // Mantém o CTA no DOM enquanto o foco é movido para o heading no appinstalled.
+  const [focusHold, setFocusHold] = useState(false);
   const sheetId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const installedRef = useRef(false);
-  const focusReturnPendingRef = useRef(false);
 
   useEffect(() => {
     const matchMedia =
@@ -65,10 +66,35 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
     const navigatorStandalone = (window.navigator as Navigator & { standalone?: boolean })
       .standalone;
 
+    function moveFocusBeforeCtaLeaves() {
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement)) return;
+      const trigger = triggerRef.current;
+      const sheetElement = document.querySelector<HTMLElement>("[data-install-sheet]");
+      const focusInTrigger = Boolean(
+        trigger && (active === trigger || trigger.contains(active)),
+      );
+      const focusInSheet = Boolean(sheetElement?.contains(active));
+
+      if (focusInSheet) {
+        // Com a folha aberta o heading está no fundo inerte: segura o CTA no DOM,
+        // fecha a folha (a limpeza dela tira o inert) e só então o efeito de
+        // focusHold move o foco e libera o desmonte do CTA.
+        setFocusHold(true);
+        setSheet(null);
+        return;
+      }
+      if (focusInTrigger) {
+        // Sem folha aberta o heading não está inerte: move o foco antes de o CTA sair.
+        document.getElementById(ACCESS_HEADING_ID)?.focus();
+      }
+    }
+
     const unsubscribe = subscribeInstallPrompt((state) => {
       if (state.installed && !installedRef.current) {
         installedRef.current = true;
         setAnnouncement(INSTALLED_ANNOUNCEMENT);
+        moveFocusBeforeCtaLeaves();
       } else {
         installedRef.current = state.installed;
       }
@@ -105,17 +131,8 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
       captureInstallPrompt(event as unknown as BeforeInstallPromptEventLike);
     }
     function onAppInstalled() {
-      // Se o foco estava no botão ou na folha (portal), guarda a intenção de movê-lo
-      // para um elemento persistente da tela antes de o CTA sumir. Sem foco no CTA,
-      // não rouba o foco de quem está em outro campo.
-      const active = document.activeElement;
-      const trigger = triggerRef.current;
-      const sheetElement = document.querySelector<HTMLElement>("[data-install-sheet]");
-      const focusInCta =
-        active instanceof HTMLElement &&
-        ((trigger !== null && (active === trigger || trigger.contains(active))) ||
-          Boolean(sheetElement?.contains(active)));
-      if (focusInCta) focusReturnPendingRef.current = true;
+      // markPwaInstalled notifica o subscribe acima, que confere se o foco está no
+      // CTA/folha e o move antes de o botão sair do DOM (sem foco no CTA, nada muda).
       markPwaInstalled();
     }
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
@@ -144,14 +161,17 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
   const installed = environment.installed;
   useEffect(() => {
     if (!installed) return;
-    setSheet(null);
-    if (!focusReturnPendingRef.current) return;
-    focusReturnPendingRef.current = false;
-    // Quando a folha estava aberta, a limpeza do efeito dela (que tira o inert do
-    // fundo) roda antes deste efeito; o heading da tela de acesso é persistente e
-    // recebe tabIndex -1, então o foco não cai no body.
-    document.getElementById(ACCESS_HEADING_ID)?.focus();
-  }, [installed]);
+    if (focusHold) {
+      // A folha precisa sair primeiro; a limpeza do efeito dela (que tira o inert do
+      // fundo) roda antes deste efeito. Só então o heading recebe o foco e o CTA pode
+      // ser desmontado — o foco já está fora dele.
+      if (sheet !== null) return;
+      document.getElementById(ACCESS_HEADING_ID)?.focus();
+      setFocusHold(false);
+      return;
+    }
+    if (sheet !== null) setSheet(null);
+  }, [focusHold, installed, sheet]);
 
   // O foco volta ao botão pela limpeza do efeito da folha, depois de o fundo sair do
   // modo inerte (ver InstallSheet/returnFocusTo).
@@ -159,7 +179,11 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
 
   const visible =
     environment.mounted &&
-    canOfferInstall(environment.platform, environment.standalone, environment.installed);
+    canOfferInstall(
+      environment.platform,
+      environment.standalone,
+      environment.installed && !focusHold,
+    );
 
   const directPrompt =
     environment.platform === "android" &&
