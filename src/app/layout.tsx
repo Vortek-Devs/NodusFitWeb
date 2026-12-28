@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Manrope } from "next/font/google";
 import localFont from "next/font/local";
+import { PWA_INSTALL_CAPTURE_SCRIPT } from "@/components/pwa/install/install-prompt-store";
 import { buildPwaOpeningBootstrapScript } from "@/components/pwa/opening/opening-config";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { createJsonLd, openGraphImage, serializeJsonLd, siteConfig } from "@/lib/seo";
@@ -105,6 +106,8 @@ export default function RootLayout({
       <body className="min-h-full">
         {/* Antes de qualquer pintura: marca o PWA standalone em /acesso para a abertura cobrir o login. */}
         <script>{pwaOpeningBootstrap}</script>
+        {/* Cedo, antes do React montar: guarda o beforeinstallprompt em /acesso para o botão "Instalar app". */}
+        <script>{PWA_INSTALL_CAPTURE_SCRIPT}</script>
         <script type="application/ld+json">{jsonLd}</script>
         <ServiceWorkerRegistration />
         {children}

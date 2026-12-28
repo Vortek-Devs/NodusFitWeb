@@ -971,3 +971,40 @@ it("points both forgot password links to the recovery page of the active role", 
     "/recuperar-senha?perfil=aluno",
   );
 });
+
+it("offers the install button inside the access content for Personal and Aluno themes", () => {
+  Object.defineProperty(window.navigator, "userAgent", {
+    configurable: true,
+    value:
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  });
+  Object.defineProperty(window.navigator, "platform", { configurable: true, value: "" });
+  Object.defineProperty(window.navigator, "maxTouchPoints", {
+    configurable: true,
+    value: 5,
+  });
+  Object.defineProperty(window.navigator, "standalone", {
+    configurable: true,
+    value: false,
+  });
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+    media: query,
+  })) as unknown as typeof window.matchMedia;
+
+  const { container } = render(
+    <AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />,
+  );
+  const main = container.querySelector("main.auth-vor70");
+  expect(main).toHaveAttribute("data-pwa-access-content");
+
+  const personalButton = screen.getByRole("button", { name: "Instalar app" });
+  expect(main).toContainElement(personalButton);
+  expect(personalButton).toHaveClass("auth-install-trigger", "dark");
+
+  fireEvent.click(screen.getByRole("button", { name: "Aluno" }));
+  expect(main).toHaveAttribute("data-role", "aluno");
+  const alunoButton = screen.getByRole("button", { name: "Instalar app" });
+  expect(alunoButton).toHaveClass("auth-install-trigger", "light");
+  expect(main).toContainElement(alunoButton);
+});
