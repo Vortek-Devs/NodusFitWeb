@@ -17,6 +17,7 @@ import {
 } from "@tabler/icons-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import { navigateWhenPwaOpeningDone } from "@/components/pwa/opening/opening-gate";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import {
@@ -528,7 +529,12 @@ export function AccessAuthClient({
   }
 
   return (
-    <main className="auth-vor70" ref={rootRef} data-role={activeRole}>
+    <main
+      className="auth-vor70"
+      data-pwa-access-content=""
+      data-role={activeRole}
+      ref={rootRef}
+    >
       <section className="auth-split-shell" aria-label="Acesso Sulco FitApp">
         <VisualPanel role={activeRole} invite={invite} />
 
@@ -747,14 +753,19 @@ function SessionCompletion({
           setFailed(true);
           return;
         }
-        window.location.replace(accepted.redirectTo);
+        // No PWA instalado a ida para a área espera a abertura animada terminar.
+        navigateWhenPwaOpeningDone(accepted.redirectTo, (url) =>
+          window.location.replace(url),
+        );
       } else {
         if (!isAllowedPostAuthDestination(result.redirectTo)) {
           setMessage(ACCESS_CONFIRMATION_FAILURE);
           setFailed(true);
           return;
         }
-        window.location.replace(result.redirectTo);
+        navigateWhenPwaOpeningDone(result.redirectTo, (url) =>
+          window.location.replace(url),
+        );
       }
     })().catch(() => {
       if (!active.current) return;

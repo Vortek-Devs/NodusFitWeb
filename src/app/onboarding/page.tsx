@@ -190,7 +190,7 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-page px-4 py-10 text-ink-primary sm:px-6">
+    <main className="flex min-h-screen items-center justify-center bg-page px-4 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-10 text-ink-primary sm:px-6">
       <section
         aria-labelledby="onboarding-title"
         className="w-full max-w-lg rounded-2xl border border-border bg-elevated p-5 shadow-card sm:p-8"

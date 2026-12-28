@@ -12,7 +12,8 @@ const focus =
 
 export function PublicHeader() {
   return (
-    <header className="relative z-20 border-b border-border bg-background/90 backdrop-blur">
+    // Primeiro bloco da página: no PWA instalado no iOS (viewportFit "cover") o topo soma a safe area.
+    <header className="relative z-20 border-b border-border bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div className="mx-auto flex min-h-nav w-full max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
         <PublicBrand />
         <nav

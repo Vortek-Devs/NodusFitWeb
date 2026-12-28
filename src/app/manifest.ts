@@ -6,7 +6,11 @@ export default function manifest(): MetadataRoute.Manifest {
     name: siteConfig.name,
     short_name: "Sulco FitApp",
     description: siteConfig.description,
-    start_url: "/",
+    // Identidade estável: o id efetivo anterior era derivado de start_url "/" (https://<origem>/).
+    id: "/",
+    // O PWA instalado abre direto no Acesso; o navegador comum segue abrindo "/" (landing).
+    start_url: "/acesso",
+    lang: "pt-BR",
     scope: "/",
     display: "standalone",
     background_color: "#000000",

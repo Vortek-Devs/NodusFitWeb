@@ -555,3 +555,12 @@ it("recovers from network failure and navigates to the canonical roster after re
     expect(assign).toHaveBeenCalledExactlyOnceWith("/personal/students"),
   );
 });
+
+it("keeps the onboarding card below the iOS status bar area", () => {
+  render(<OnboardingPage />);
+
+  expect(screen.getByRole("main")).toHaveClass(
+    "pb-10",
+    "pt-[calc(2.5rem+env(safe-area-inset-top))]",
+  );
+});
