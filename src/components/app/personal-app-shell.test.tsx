@@ -28,7 +28,11 @@ const identity = {
   personalProfileId: "canonical-profile",
 };
 describe("PersonalAppShell", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
+  });
   beforeEach(() => {
     pathname.mockReturnValue("/personal/students");
     replace.mockReset();
@@ -611,8 +615,9 @@ describe("PersonalAppShell", () => {
     expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeInTheDocument();
   });
 
-  it("opens the mobile account sheet, exposes web routes, closes on Escape/outside and signs out", async () => {
+  it("renders the mobile sheet in a portal outside the header, locks the background and closes explicitly/outside/Escape/sign-out", async () => {
     render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
+    const banner = screen.getByRole("banner");
     const trigger = screen.getByLabelText(`Abrir menu da conta de ${identity.name}`);
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -620,8 +625,19 @@ describe("PersonalAppShell", () => {
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     const dialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    const overlay = screen.getByTestId("account-menu-overlay");
     expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(screen.getByTestId("account-menu-overlay")).toBeInTheDocument();
+    expect(banner).not.toContainElement(dialog);
+    expect(banner).not.toContainElement(overlay);
+    expect(dialog.parentElement).toBe(document.body);
+    expect(overlay.parentElement).toBe(document.body);
+    const background = Array.from(document.body.children).find(
+      (child) => child !== dialog && child !== overlay,
+    ) as HTMLElement;
+    expect(background).toHaveAttribute("inert");
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.documentElement.style.overflow).toBe("hidden");
+
     expect(within(dialog).getByRole("link", { name: "Ver perfil" })).toHaveAttribute(
       "href",
       "/personal/profile",
@@ -636,15 +652,29 @@ describe("PersonalAppShell", () => {
     );
     expect(within(dialog).getByText(identity.name)).toBeInTheDocument();
     expect(within(dialog).getByText(identity.email)).toBeInTheDocument();
-    await waitFor(() =>
-      expect(within(dialog).getByRole("link", { name: "Ver perfil" })).toHaveFocus(),
-    );
 
+    const closeButton = within(dialog).getByRole("button", {
+      name: "Fechar menu da conta",
+    });
+    expect(closeButton).toHaveTextContent("Fechar");
+    await waitFor(() => expect(closeButton).toHaveFocus());
+    fireEvent.click(closeButton);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
+    );
+    expect(trigger).toHaveFocus();
+    expect(background).not.toHaveAttribute("inert");
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
     );
     expect(trigger).toHaveFocus();
+    expect(background).not.toHaveAttribute("inert");
 
     fireEvent.click(trigger);
     expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeInTheDocument();
@@ -652,6 +682,9 @@ describe("PersonalAppShell", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
     );
+    expect(trigger).toHaveFocus();
+    expect(document.body.style.overflow).toBe("");
+    expect(background).not.toHaveAttribute("inert");
 
     fireEvent.click(trigger);
     fireEvent.click(
@@ -661,5 +694,39 @@ describe("PersonalAppShell", () => {
     );
     await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
     expect(replace).toHaveBeenCalledWith("/acesso");
+  });
+
+  it("traps Tab only inside the mobile account sheet", async () => {
+    render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
+
+    fireEvent.click(screen.getByLabelText(`Menu da conta de ${identity.name}`));
+    const desktopDialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    expect(desktopDialog).toHaveAttribute("aria-modal", "false");
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+    const desktopSair = within(desktopDialog).getByRole("button", { name: "Sair" });
+    desktopSair.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(desktopSair).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByLabelText(`Abrir menu da conta de ${identity.name}`));
+    const mobileDialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    const closeButton = within(mobileDialog).getByRole("button", {
+      name: "Fechar menu da conta",
+    });
+    const sairButton = within(mobileDialog).getByRole("button", { name: "Sair" });
+    await waitFor(() => expect(closeButton).toHaveFocus());
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(sairButton).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(closeButton).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
+    );
   });
 });

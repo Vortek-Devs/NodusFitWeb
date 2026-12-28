@@ -6,9 +6,11 @@ import {
   IconLayoutDashboard,
   IconLogout,
   IconUserCircle,
+  IconX,
 } from "@tabler/icons-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
 import { cn } from "@/lib/utils";
@@ -33,28 +35,64 @@ export function PersonalAccountMenu({
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const lockedOverflowRef = useRef<{ body: string; html: string } | null>(null);
+  const inertElementsRef = useRef<HTMLElement[]>([]);
+
+  const releaseBackgroundLock = useCallback(() => {
+    const previousOverflow = lockedOverflowRef.current;
+    if (previousOverflow) {
+      document.documentElement.style.overflow = previousOverflow.html;
+      document.body.style.overflow = previousOverflow.body;
+      lockedOverflowRef.current = null;
+    }
+    for (const element of inertElementsRef.current) element.removeAttribute("inert");
+    inertElementsRef.current = [];
+  }, []);
+
+  const closeMenu = useCallback(
+    (restoreFocus: boolean) => {
+      releaseBackgroundLock();
+      setOpen(false);
+      if (restoreFocus) triggerRef.current?.focus();
+    },
+    [releaseBackgroundLock],
+  );
 
   useEffect(() => {
     if (!open) return;
+    const isMobile = variant === "mobile";
     const panel = panelRef.current;
-    const focusable = panel?.querySelector<HTMLElement>(
-      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    );
+    const focusableSelector =
+      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusable = panel?.querySelector<HTMLElement>(focusableSelector);
     focusable?.focus();
+
+    if (isMobile) {
+      lockedOverflowRef.current = {
+        body: document.body.style.overflow,
+        html: document.documentElement.style.overflow,
+      };
+      document.documentElement.style.overflow = "hidden";
+      document.body.style.overflow = "hidden";
+      const overlay = overlayRef.current;
+      for (const child of Array.from(document.body.children)) {
+        if (child === overlay || child === panel) continue;
+        if (child instanceof HTMLElement && !child.hasAttribute("inert")) {
+          child.setAttribute("inert", "");
+          inertElementsRef.current.push(child);
+        }
+      }
+    }
 
     function onKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
-        triggerRef.current?.focus();
+        closeMenu(true);
         return;
       }
-      if (event.key !== "Tab" || !panel) return;
-      const items = Array.from(
-        panel.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      );
+      if (event.key !== "Tab" || !panel || !isMobile) return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector));
       if (items.length === 0) return;
       const first = items[0];
       const last = items[items.length - 1];
@@ -71,7 +109,8 @@ export function PersonalAccountMenu({
       if (!(event.target instanceof Node)) return;
       if (panel?.contains(event.target)) return;
       if (triggerRef.current?.contains(event.target)) return;
-      setOpen(false);
+      if (isMobile) closeMenu(true);
+      else setOpen(false);
     }
 
     document.addEventListener("keydown", onKeyDown);
@@ -79,15 +118,18 @@ export function PersonalAccountMenu({
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown);
+      if (isMobile) releaseBackgroundLock();
     };
-  }, [open]);
+  }, [closeMenu, open, releaseBackgroundLock, variant]);
 
   async function handleSignOut() {
     const succeeded = await onSignOut();
-    if (succeeded) setOpen(false);
+    if (succeeded) closeMenu(false);
   }
 
   const isMobile = variant === "mobile";
+  const portalTarget = typeof document !== "undefined" ? document.body : null;
+
   return (
     <div className={cn("relative shrink-0", isMobile && "lg:hidden")}>
       {isMobile ? (
@@ -100,7 +142,10 @@ export function PersonalAccountMenu({
             "grid size-11 place-items-center rounded-full border border-border bg-elevated text-sm font-extrabold text-ink-brand transition-colors hover:bg-hover",
             focus,
           )}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            if (open) closeMenu(true);
+            else setOpen(true);
+          }}
           ref={triggerRef}
           type="button"
         >
@@ -116,7 +161,10 @@ export function PersonalAccountMenu({
             "flex min-h-11 max-w-[min(64vw,20rem)] cursor-pointer items-center gap-2 rounded-lg border border-border bg-page px-2 py-1 text-left hover:bg-hover",
             focus,
           )}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            if (open) closeMenu(true);
+            else setOpen(true);
+          }}
           ref={triggerRef}
           type="button"
         >
@@ -142,57 +190,75 @@ export function PersonalAccountMenu({
         </button>
       )}
 
-      {open && isMobile ? (
-        <>
-          <div
-            aria-hidden="true"
-            className="fixed inset-0 z-40 bg-black/45"
-            data-testid="account-menu-overlay"
-          />
-          <div
-            aria-label="Menu da conta"
-            aria-modal="true"
-            className="fixed right-3 top-[calc(env(safe-area-inset-top,0px)+12px)] z-50 flex max-h-[84dvh] w-[88%] max-w-[360px] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-modal"
-            id={panelId}
-            ref={panelRef}
-            role="dialog"
-          >
-            <AccountHeader identity={identity} mobile />
-            <MobileMenuItem
-              href="/personal/profile"
-              icon={IconUserCircle}
-              label="Ver perfil"
-              onClick={() => setOpen(false)}
-            />
-            <MobileMenuItem
-              href="/personal/exercises"
-              icon={IconBarbell}
-              label="Exercícios"
-              onClick={() => setOpen(false)}
-            />
-            <MobileMenuItem
-              href="/personal/dashboard"
-              icon={IconLayoutDashboard}
-              label="Dashboard"
-              onClick={() => setOpen(false)}
-            />
-            <Button
-              className="min-h-[52px] w-full justify-center rounded-[14px] text-[15px] font-extrabold text-ink-brand hover:bg-hover"
-              disabled={signingOut}
-              onClick={() => void handleSignOut()}
-              variant="ghost"
-            >
-              <IconLogout aria-hidden="true" size={18} stroke={2} />
-              {signingOut ? "Saindo…" : "Sair"}
-            </Button>
-            {signOutError ? (
-              <p className="text-sm text-danger-text" role="alert">
-                {signOutError}
-              </p>
-            ) : null}
-          </div>
-        </>
-      ) : null}
+      {open && isMobile && portalTarget
+        ? createPortal(
+            <>
+              <div
+                aria-hidden="true"
+                className="fixed inset-0 z-40 bg-black/45"
+                data-testid="account-menu-overlay"
+                ref={overlayRef}
+              />
+              <div
+                aria-label="Menu da conta"
+                aria-modal="true"
+                className="fixed right-3 top-[calc(env(safe-area-inset-top,0px)+12px)] z-50 flex max-h-[84dvh] w-[88%] max-w-[360px] flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-modal"
+                id={panelId}
+                ref={panelRef}
+                role="dialog"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <AccountHeader identity={identity} mobile />
+                  <button
+                    aria-label="Fechar menu da conta"
+                    className={cn(
+                      "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-ink-brand hover:bg-hover",
+                      focus,
+                    )}
+                    onClick={() => closeMenu(true)}
+                    type="button"
+                  >
+                    <IconX aria-hidden="true" size={18} stroke={2} />
+                    Fechar
+                  </button>
+                </div>
+                <MobileMenuItem
+                  href="/personal/profile"
+                  icon={IconUserCircle}
+                  label="Ver perfil"
+                  onClick={() => closeMenu(false)}
+                />
+                <MobileMenuItem
+                  href="/personal/exercises"
+                  icon={IconBarbell}
+                  label="Exercícios"
+                  onClick={() => closeMenu(false)}
+                />
+                <MobileMenuItem
+                  href="/personal/dashboard"
+                  icon={IconLayoutDashboard}
+                  label="Dashboard"
+                  onClick={() => closeMenu(false)}
+                />
+                <Button
+                  className="min-h-[52px] w-full justify-center rounded-[14px] text-[15px] font-extrabold text-ink-brand hover:bg-hover"
+                  disabled={signingOut}
+                  onClick={() => void handleSignOut()}
+                  variant="ghost"
+                >
+                  <IconLogout aria-hidden="true" size={18} stroke={2} />
+                  {signingOut ? "Saindo…" : "Sair"}
+                </Button>
+                {signOutError ? (
+                  <p className="text-sm text-danger-text" role="alert">
+                    {signOutError}
+                  </p>
+                ) : null}
+              </div>
+            </>,
+            portalTarget,
+          )
+        : null}
 
       {open && !isMobile ? (
         <div
@@ -216,7 +282,7 @@ export function PersonalAccountMenu({
               focus,
             )}
             href="/personal/profile"
-            onClick={() => setOpen(false)}
+            onClick={() => closeMenu(false)}
           >
             <IconUserCircle aria-hidden="true" size={18} />
             Ver perfil
@@ -250,7 +316,7 @@ function AccountHeader({
 }) {
   if (mobile) {
     return (
-      <div className="space-y-1">
+      <div className="min-w-0 flex-1 space-y-1">
         <p className="break-words text-[19px] font-extrabold leading-6 text-ink-primary">
           {identity.name || "Não informado"}
         </p>
