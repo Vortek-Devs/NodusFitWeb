@@ -1,11 +1,14 @@
 // Regras da abertura animada do PWA instalado (Sulco FitApp).
 // A sequência "a pista vira a logo" (etapa-3.html, aprovada em 23/12/2026) só toca no
-// PWA instalado (display-mode: standalone) ao abrir /acesso a frio, uma vez por sessão
-// da página. No navegador comum nada toca, em nenhuma rota.
+// PWA instalado (display-mode: standalone) ao abrir /acesso-pwa a frio, uma vez por
+// sessão da página. No navegador comum nada toca, em nenhuma rota; em /acesso e / o
+// PWA instalado só é redirecionado para /acesso-pwa (sem abertura dupla).
+
 import { OPENING_EXIT_SECONDS, OPENING_INTRO_SECONDS } from "./opening-scene";
+import { PWA_ACCESS_PATHNAME } from "./standalone-compat";
 
 /** Rota inicial do PWA instalado (start_url do manifest). */
-export const PWA_OPENING_PATHNAME = "/acesso";
+export const PWA_OPENING_PATHNAME = PWA_ACCESS_PATHNAME;
 /** Marca na sessão da página: a abertura já tocou nesta aba/janela. */
 export const PWA_OPENING_PLAYED_KEY = "sulco-pwa-opening-played";
 /** Atributo em <html> que, aplicado antes da primeira pintura, mostra a camada e esconde o acesso. */

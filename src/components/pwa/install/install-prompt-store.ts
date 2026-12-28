@@ -2,7 +2,11 @@
 // do convite de instalação lido pelo React. O evento só pode ser usado uma vez:
 // `consumeInstallPrompt` já o retira do estado antes de abrir o prompt nativo.
 export const PWA_INSTALL_GLOBAL = "__sulcoPwaInstall";
-export const PWA_INSTALL_PATHNAME = "/acesso";
+/** Rotas em que o convite "Instalar app" existe: o acesso desktop e o acesso do PWA. */
+export const PWA_INSTALL_PATHNAMES = ["/acesso", "/acesso-pwa"] as const;
+const PWA_INSTALL_PATH_CHECK = PWA_INSTALL_PATHNAMES.map(
+  (pathname) => `p===${JSON.stringify(pathname)}`,
+).join("||");
 
 export interface BeforeInstallPromptEventLike {
   prompt(): Promise<void>;
@@ -95,11 +99,11 @@ export function subscribeInstallPrompt(
 }
 
 /**
- * Script inline do layout (início do <body>, antes do React montar): só em /acesso,
- * guarda o beforeinstallprompt sem abrir o prompt do navegador e escuta appinstalled.
- * Em outras rotas não faz nada para não interferir no convite nativo do navegador.
- * A rota é conferida de novo no instante do evento: quem abriu em /acesso e navegou
- * por dentro para outra página deixa de suprimir/guardar o convite; appinstalled
- * continua valendo em qualquer rota.
+ * Script inline do layout (início do <body>, antes do React montar): em /acesso e
+ * /acesso-pwa, guarda o beforeinstallprompt sem abrir o prompt do navegador e escuta
+ * appinstalled. Em outras rotas não faz nada para não interferir no convite nativo do
+ * navegador. A rota é conferida de novo no instante do evento: quem abriu em uma das
+ * rotas de acesso e navegou por dentro para outra página deixa de suprimir/guardar o
+ * convite; appinstalled continua valendo em qualquer rota.
  */
-export const PWA_INSTALL_CAPTURE_SCRIPT = `(function(){try{var w=window;var key="${PWA_INSTALL_GLOBAL}";function isAccess(){return location.pathname.replace(/\\/+$/,"")==="${PWA_INSTALL_PATHNAME}"}if(!isAccess())return;var s=w[key]||(w[key]={prompt:null,installed:false,listeners:[]});function notify(){var st={hasPrompt:!!s.prompt,installed:!!s.installed};for(var i=0;i<s.listeners.length;i++){try{s.listeners[i](st)}catch(e){}}}w.addEventListener("beforeinstallprompt",function(e){if(!isAccess())return;e.preventDefault();if(s.installed)return;s.prompt=e;notify()});w.addEventListener("appinstalled",function(){s.prompt=null;s.installed=true;notify()})}catch(e){}})();`;
+export const PWA_INSTALL_CAPTURE_SCRIPT = `(function(){try{var w=window;var key="${PWA_INSTALL_GLOBAL}";function isAccess(){var p=location.pathname.replace(/\\/+$/,"");return ${PWA_INSTALL_PATH_CHECK}}if(!isAccess())return;var s=w[key]||(w[key]={prompt:null,installed:false,listeners:[]});function notify(){var st={hasPrompt:!!s.prompt,installed:!!s.installed};for(var i=0;i<s.listeners.length;i++){try{s.listeners[i](st)}catch(e){}}}w.addEventListener("beforeinstallprompt",function(e){if(!isAccess())return;e.preventDefault();if(s.installed)return;s.prompt=e;notify()});w.addEventListener("appinstalled",function(){s.prompt=null;s.installed=true;notify()})}catch(e){}})();`;

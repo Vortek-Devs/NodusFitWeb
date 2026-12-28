@@ -31,6 +31,7 @@ const legacyRoutePaths = [
 
 const publicRouteFiles = [
   "src/app/acesso/page.tsx",
+  "src/app/acesso-pwa/page.tsx",
   "src/app/cadastro/page.tsx",
   "src/app/onboarding/page.tsx",
   "src/app/api/backend/[...path]/route.ts",

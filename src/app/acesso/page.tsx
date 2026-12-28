@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { AccessAuthClient } from "@/components/auth/access-auth-client";
-import { PwaOpening } from "@/components/pwa/opening/pwa-opening";
+import { type AccessSearchParams, parseAccessParams } from "@/lib/auth/access-params";
 import { validateInviteToken } from "@/lib/auth/invite-validation";
 import { createPublicPageMetadata } from "@/lib/seo";
 
@@ -12,48 +12,23 @@ export const metadata: Metadata = createPublicPageMetadata({
 });
 
 type AccessPageProps = {
-  searchParams: Promise<{
-    perfil?: string;
-    role?: string;
-    token?: string;
-    convite?: string;
-    emailVerificado?: string;
-    verificacao?: string;
-    erro?: string;
-    error?: string;
-    oauthFluxo?: string;
-  }>;
+  searchParams: Promise<AccessSearchParams>;
 };
 
 export default async function AccessPage({ searchParams }: AccessPageProps) {
-  const params = await searchParams;
-  const token = params.token ?? params.convite;
-  const requestedRole = params.perfil ?? params.role;
-  const initialRole = requestedRole === "aluno" ? "aluno" : "personal";
-  const invite = await validateInviteToken(token);
-  const oauthFlow =
-    params.oauthFluxo === "login" || params.oauthFluxo === "signup"
-      ? params.oauthFluxo
-      : undefined;
+  const params = parseAccessParams(await searchParams);
+  const invite = await validateInviteToken(params.token);
 
   return (
-    <>
-      {/* Só toca no PWA instalado (standalone); no navegador comum é uma camada oculta. */}
-      <PwaOpening />
-      <AccessAuthClient
-        initialRole={initialRole}
-        invite={invite}
-        token={token}
-        emailVerifiedCallback={params.emailVerificado === "1"}
-        verificationPending={params.verificacao === "pendente"}
-        accountError={
-          params.erro === "conta-indisponivel" || params.erro === "acesso-negado"
-            ? params.erro
-            : undefined
-        }
-        oauthError={typeof params.error === "string" ? params.error : undefined}
-        oauthFlow={oauthFlow}
-      />
-    </>
+    <AccessAuthClient
+      initialRole={params.initialRole}
+      invite={invite}
+      token={params.token}
+      emailVerifiedCallback={params.emailVerifiedCallback}
+      verificationPending={params.verificationPending}
+      accountError={params.accountError}
+      oauthError={params.oauthError}
+      oauthFlow={params.oauthFlow}
+    />
   );
 }
