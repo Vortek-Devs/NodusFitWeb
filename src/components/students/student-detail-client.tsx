@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { formatNodusDate } from "@/features/students/format-student-date";
 import { studentQueryKeys } from "@/features/students/student-query-keys";
 import { getStudent } from "@/features/students/students-api";
+import { cn } from "@/lib/utils";
 import { StudentLoading, StudentQueryError } from "./student-query-state";
 import { StudentStatusBadge } from "./student-status-badge";
 
@@ -16,8 +17,12 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
   });
   const student = query.data;
   return (
-    <div className="space-y-5">
-      <Button variant="outline" asChild>
+    <div className="space-y-4 lg:space-y-5">
+      <Button
+        asChild
+        className="min-h-11 w-fit rounded-[12px] lg:rounded-lg"
+        variant="outline"
+      >
         <Link href="/personal/students">Voltar para alunos</Link>
       </Button>
       {query.isPending ? (
@@ -32,12 +37,17 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
         />
       ) : (
         student && (
-          <article className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-            <p className="text-sm font-semibold text-ink-brand">Aluno vinculado</p>
-            <h1 className="mt-1 break-words font-display text-2xl tracking-normal text-ink-primary">
+          <article className="rounded-xl border border-border bg-surface p-4 sm:p-5 lg:rounded-lg lg:p-6">
+            <p className="hidden text-sm font-semibold text-ink-brand lg:block">
+              Aluno vinculado
+            </p>
+            <h1 className="break-words text-[22px] font-extrabold leading-7 tracking-normal text-ink-primary lg:mt-1 lg:font-display lg:text-2xl lg:font-normal">
               {student.name}
             </h1>
-            <Button className="mt-4" asChild>
+            <Button
+              asChild
+              className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
+            >
               <Link
                 href={`/personal/workouts/new?tipo=plano&studentId=${encodeURIComponent(student.id)}`}
               >
@@ -45,11 +55,12 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
               </Link>
             </Button>
             <div className="mt-3">
-              <StudentStatusBadge status={student.status} />
+              <StudentStatusBadge appearance="app" status={student.status} />
             </div>
-            <dl className="mt-6 grid gap-5 sm:grid-cols-2">
+            <dl className="mt-5 grid gap-4 lg:mt-6 lg:grid-cols-2 lg:gap-5">
               <Detail label="E-mail" value={student.email} />
               <Detail
+                className="hidden lg:block"
                 label="Status"
                 value={student.status === "ACTIVE" ? "Ativo" : "Inativo"}
               />
@@ -68,13 +79,24 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
     </div>
   );
 }
-function Detail({ label, value }: { label: string; value: string }) {
+
+function Detail({
+  className,
+  label,
+  value,
+}: {
+  className?: string;
+  label: string;
+  value: string;
+}) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs font-semibold uppercase tracking-wide text-ink-tertiary">
+    <div className={cn("min-w-0", className)}>
+      <dt className="text-xs font-extrabold text-ink-tertiary lg:font-semibold lg:uppercase lg:tracking-wide">
         {label}
       </dt>
-      <dd className="mt-1 break-words text-sm text-ink-primary">{value}</dd>
+      <dd className="mt-1 break-words text-[15px] text-ink-primary lg:text-sm">
+        {value}
+      </dd>
     </div>
   );
 }

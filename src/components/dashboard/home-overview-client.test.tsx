@@ -858,4 +858,38 @@ describe("HomeOverviewClient", () => {
     expect(screen.queryByText("Não foi possível consultar o catálogo.")).toBeNull();
     expect(metricValues()[3]).toBe("12");
   });
+
+  it("exposes App-style mobile quick access to all web Personal routes without dropping metrics", async () => {
+    fetchMock.mockImplementation(async (input) => responseFor(input));
+    renderDashboard();
+
+    expect(
+      await screen.findByRole("link", { name: "Alunos: Ver carteira e detalhes" }),
+    ).toHaveAttribute("href", "/personal/students");
+    expect(
+      screen.getByRole("link", { name: "Convites: Criar, listar e revogar" }),
+    ).toHaveAttribute("href", "/personal/invites");
+    expect(
+      screen.getByRole("link", { name: "Treinos: Modelos e planos semanais" }),
+    ).toHaveAttribute("href", "/personal/workouts");
+    expect(
+      screen.getByRole("link", { name: "Exercícios: Catálogo, cadastro e edição" }),
+    ).toHaveAttribute("href", "/personal/exercises");
+    expect(screen.getByRole("heading", { name: "Acessos rápidos" })).toHaveClass(
+      "font-mono",
+      "text-ink-tertiary",
+    );
+    const quickInvite = screen.getByRole("link", { name: "Convidar aluno" });
+    expect(quickInvite).toHaveAttribute("href", "/personal/students");
+    expect(quickInvite).toHaveClass(
+      "rounded-[14px]",
+      "bg-brand-400",
+      "text-on-brand",
+      "font-extrabold",
+    );
+    expect(metricValues()).toEqual(["6", "4", "2", "12", "2", "3", "2", "3"]);
+    const featured = screen.getByText("Sua carteira", { selector: "dt" }).parentElement
+      ?.parentElement;
+    expect(featured).toHaveClass("rounded-[20px]", "border-brand-400/30");
+  });
 });

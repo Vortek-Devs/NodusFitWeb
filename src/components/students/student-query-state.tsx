@@ -9,14 +9,19 @@ import { NodusApiError } from "@/lib/api/nodus-api-client";
 
 export function StudentLoading({ detail = false }: { detail?: boolean }) {
   return (
-    <div
-      role="status"
-      aria-label={detail ? "Carregando aluno" : "Carregando alunos"}
-      className="space-y-3"
-    >
-      <Skeleton className="h-20 w-full" />
-      <Skeleton className="h-20 w-full" />
-      <Skeleton className="h-20 w-full" />
+    <div role="status" aria-label={detail ? "Carregando aluno" : "Carregando alunos"}>
+      <div className="flex items-center justify-center gap-2 rounded-[20px] border border-border bg-surface p-4 py-5 text-sm text-ink-secondary lg:hidden">
+        <span
+          aria-hidden="true"
+          className="size-5 shrink-0 animate-spin rounded-full border-2 border-brand-400 border-t-transparent"
+        />
+        <span>{detail ? "Carregando dados do aluno…" : "Carregando alunos…"}</span>
+      </div>
+      <div className="hidden space-y-3 lg:block">
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-20 w-full" />
+      </div>
     </div>
   );
 }
@@ -43,8 +48,11 @@ export function StudentQueryError({
   const remediation = api ? remediationFor(api.code) : null;
   const onboarding = api?.status === 409 && api.code === "ONBOARDING_REQUIRED";
   return (
-    <section role="alert" className="rounded-lg border border-border bg-surface p-5">
-      <h2 className="text-lg font-bold text-ink-primary">
+    <section
+      role="alert"
+      className="rounded-[20px] border border-border bg-surface p-4 lg:rounded-lg lg:p-5"
+    >
+      <h2 className="font-display text-[21px] uppercase tracking-[0.3px] text-ink-primary lg:font-sans lg:text-lg lg:font-bold lg:normal-case lg:tracking-normal">
         {remediation
           ? remediation.title
           : notFound
@@ -71,12 +79,20 @@ export function StudentQueryError({
         </p>
       )}
       {onboarding && (
-        <Button variant="outline" className="mt-4" asChild>
+        <Button
+          variant="outline"
+          className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
+          asChild
+        >
           <Link href="/onboarding">Completar perfil</Link>
         </Button>
       )}
       {!notFound && !denied && !remediation && (
-        <Button variant="outline" className="mt-4" onClick={retry}>
+        <Button
+          variant="outline"
+          className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
+          onClick={retry}
+        >
           Tentar novamente
         </Button>
       )}

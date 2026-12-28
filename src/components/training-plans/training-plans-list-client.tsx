@@ -19,18 +19,33 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  getTrainingPlan,
+  getWorkoutTemplate,
   trainingPlanListOptions,
   workoutTemplateListOptions,
 } from "@/features/training/training-api";
-import { DEFAULT_TRAINING_FILTER } from "@/features/training/training-query-keys";
+import {
+  DEFAULT_TRAINING_FILTER,
+  trainingQueryKeys,
+} from "@/features/training/training-query-keys";
 import { NodusApiError } from "@/lib/api/nodus-api-client";
-import type { TrainingListItem, TrainingStatus } from "@/lib/contracts/training";
+import type {
+  TrainingListItem,
+  TrainingPlan,
+  TrainingStatus,
+  WorkoutTemplate,
+} from "@/lib/contracts/training";
+import { cn } from "@/lib/utils";
 
 const EMPTY_ITEMS: TrainingListItem[] = [];
 
 export function TrainingPlansListClient() {
   const [templatePage, setTemplatePage] = useState(1);
   const [planPage, setPlanPage] = useState(1);
+  const [selected, setSelected] = useState<{
+    id: string;
+    kind: "modelo" | "plano";
+  } | null>(null);
   const templateFilter = { ...DEFAULT_TRAINING_FILTER, page: templatePage };
   const planFilter = { ...DEFAULT_TRAINING_FILTER, page: planPage };
   const templates = useQuery({
@@ -41,11 +56,16 @@ export function TrainingPlansListClient() {
     ...trainingPlanListOptions(planFilter),
     placeholderData: keepPreviousData,
   });
+  const templateNameByVersion = new Map(
+    (templates.data?.items ?? [])
+      .filter((item) => item.currentPublishedVersionId)
+      .map((item) => [item.currentPublishedVersionId as string, item.name]),
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="hidden lg:block">
           <p className="text-sm font-semibold text-ink-brand">Prescrição de treino</p>
           <h1 className="mt-1 flex items-center gap-2 font-display text-3xl tracking-normal text-ink-primary">
             <IconBarbell aria-hidden="true" size={28} />
@@ -55,14 +75,26 @@ export function TrainingPlansListClient() {
             Organize modelos de treino e monte planos semanais para sua carteira.
           </p>
         </div>
+        <div className="lg:hidden">
+          <p className="font-mono text-[11px] font-bold uppercase tracking-[1.4px] text-ink-brand">
+            Biblioteca de treino
+          </p>
+          <h2 className="mt-1 text-xl font-extrabold tracking-normal text-ink-primary">
+            Modelos e planos semanais
+          </h2>
+          <p className="mt-1 text-sm leading-5 text-ink-secondary">
+            Consulte os modelos reutilizáveis e os planos publicados pela equipe. Criação
+            e edição continuam disponíveis no web.
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
+          <Button asChild className="flex-1 lg:flex-none" variant="outline">
             <Link href="/personal/workouts/new?tipo=modelo">
               <IconPlus aria-hidden="true" size={18} />
               Novo treino
             </Link>
           </Button>
-          <Button asChild>
+          <Button asChild className="flex-1 lg:flex-none">
             <Link href="/personal/workouts/new?tipo=plano">
               <IconPlus aria-hidden="true" size={18} />
               Novo plano
@@ -71,7 +103,7 @@ export function TrainingPlansListClient() {
         </div>
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="hidden gap-4 sm:grid sm:grid-cols-2">
         <SummaryCard
           label="Biblioteca de treinos"
           value={templates.data?.totalCount}
@@ -97,8 +129,25 @@ export function TrainingPlansListClient() {
           error={templates.isError ? templates.error : null}
           onRetry={() => void templates.refetch()}
           onPageChange={setTemplatePage}
+          selectedId={selected?.kind === "modelo" ? selected.id : ""}
+          onSelect={(id) =>
+            setSelected((current) =>
+              current?.kind === "modelo" && current.id === id
+                ? null
+                : { id, kind: "modelo" },
+            )
+          }
           kind="modelo"
         />
+        {selected?.kind === "modelo" ? (
+          <MobileResourceDetail
+            id={selected.id}
+            key={`modelo-${selected.id}`}
+            kind="modelo"
+            onClose={() => setSelected(null)}
+            templateNameByVersion={templateNameByVersion}
+          />
+        ) : null}
         <TrainingCollection
           title="Planos semanais"
           description="Sequências de treinos organizadas por dia da semana."
@@ -111,8 +160,25 @@ export function TrainingPlansListClient() {
           error={plans.isError ? plans.error : null}
           onRetry={() => void plans.refetch()}
           onPageChange={setPlanPage}
+          selectedId={selected?.kind === "plano" ? selected.id : ""}
+          onSelect={(id) =>
+            setSelected((current) =>
+              current?.kind === "plano" && current.id === id
+                ? null
+                : { id, kind: "plano" },
+            )
+          }
           kind="plano"
         />
+        {selected?.kind === "plano" ? (
+          <MobileResourceDetail
+            id={selected.id}
+            key={`plano-${selected.id}`}
+            kind="plano"
+            onClose={() => setSelected(null)}
+            templateNameByVersion={templateNameByVersion}
+          />
+        ) : null}
       </div>
     </div>
   );
@@ -150,6 +216,8 @@ function TrainingCollection({
   error,
   onRetry,
   onPageChange,
+  selectedId,
+  onSelect,
   kind,
 }: {
   title: string;
@@ -163,16 +231,20 @@ function TrainingCollection({
   error: Error | null;
   onRetry: () => void;
   onPageChange: (page: number) => void;
+  selectedId: string;
+  onSelect: (id: string) => void;
   kind: "modelo" | "plano";
 }) {
   const pageCount = Math.max(1, Math.ceil(totalCount / DEFAULT_TRAINING_FILTER.pageSize));
+  const mobileTitle = kind === "modelo" ? "Modelos de treino" : "Planos semanais";
 
   return (
     <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-5">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4 lg:p-5">
         <div>
           <h2 className="font-display text-xl tracking-normal text-ink-primary">
-            {title}
+            <span className="lg:hidden">{mobileTitle}</span>
+            <span className="hidden lg:inline">{title}</span>
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">{description}</p>
         </div>
@@ -185,7 +257,7 @@ function TrainingCollection({
       </header>
 
       {isPending ? (
-        <p role="status" className="p-5 text-sm text-ink-secondary">
+        <p role="status" className="p-4 text-sm text-ink-secondary lg:p-5">
           Carregando…
         </p>
       ) : error ? (
@@ -211,7 +283,7 @@ function TrainingCollection({
         </div>
       ) : (
         <>
-          <div className="hidden overflow-x-auto md:block">
+          <div className="hidden overflow-x-auto lg:block">
             <Table aria-label={title}>
               <TableHeader>
                 <TableRow>
@@ -243,23 +315,35 @@ function TrainingCollection({
             </Table>
           </div>
 
-          <ul className="space-y-3 p-4 md:hidden" aria-label={title}>
-            {items.map((item) => (
-              <li key={item.id}>
-                <Link
-                  className="block rounded-lg border border-border p-4 focus-visible:outline-2 focus-visible:outline-focus-ring"
-                  href={`/personal/workouts/${item.id}?tipo=${kind}`}
-                >
-                  <span className="flex items-start justify-between gap-3">
-                    <span className="font-semibold text-ink-primary">{item.name}</span>
-                    <TrainingStatusBadge status={item.status} />
-                  </span>
-                  <span className="mt-2 block text-sm text-ink-secondary">
-                    Versão {item.version} · Atualizado {formatDate(item.updatedAt)}
-                  </span>
-                </Link>
-              </li>
-            ))}
+          <ul className="space-y-3 p-4 lg:hidden" aria-label={mobileTitle}>
+            {items.map((item) => {
+              const selected = selectedId === item.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    aria-pressed={selected}
+                    className={cn(
+                      "w-full rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                      selected
+                        ? "border-brand-600 bg-hover"
+                        : "border-border-muted bg-surface hover:bg-hover",
+                    )}
+                    onClick={() => onSelect(item.id)}
+                    type="button"
+                  >
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 flex-1 break-words text-base font-extrabold leading-5 text-ink-primary">
+                        {item.name}
+                      </span>
+                      <TrainingStatusBadge appearance="app" status={item.status} />
+                    </span>
+                    <span className="mt-1 block text-xs text-ink-secondary">
+                      Versão {item.version} · Atualizado {formatDate(item.updatedAt)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
 
           {pageCount > 1 ? (
@@ -297,7 +381,181 @@ function TrainingCollection({
   );
 }
 
-function TrainingStatusBadge({ status }: { status: TrainingStatus }) {
+function MobileResourceDetail({
+  id,
+  kind,
+  onClose,
+  templateNameByVersion,
+}: {
+  id: string;
+  kind: "modelo" | "plano";
+  onClose: () => void;
+  templateNameByVersion: Map<string, string>;
+}) {
+  const query = useQuery<WorkoutTemplate | TrainingPlan>({
+    queryKey:
+      kind === "modelo"
+        ? trainingQueryKeys.templateDetail(id)
+        : trainingQueryKeys.planDetail(id),
+    queryFn: ({ signal }) =>
+      kind === "modelo" ? getWorkoutTemplate(id, signal) : getTrainingPlan(id, signal),
+  });
+
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-surface p-4 lg:hidden">
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          className="min-h-11 px-2 text-ink-brand lg:min-h-11"
+          onClick={onClose}
+          variant="ghost"
+        >
+          Fechar detalhes
+        </Button>
+        <Link
+          className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-ink-brand underline-offset-4 hover:bg-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          href={`/personal/workouts/${id}?tipo=${kind}`}
+        >
+          {kind === "modelo" ? "Editar modelo" : "Editar plano"}
+        </Link>
+      </div>
+      {query.isPending ? (
+        <p className="py-3 text-center text-sm text-ink-secondary" role="status">
+          Carregando detalhes…
+        </p>
+      ) : null}
+      {query.isError ? (
+        <div
+          className="rounded-xl border border-border bg-page p-4 text-center"
+          role="alert"
+        >
+          <p className="font-semibold text-ink-primary">
+            Não foi possível carregar os detalhes
+          </p>
+          <p className="mt-1 text-sm text-ink-secondary">
+            {query.error instanceof NodusApiError
+              ? query.error.message
+              : "Tente novamente."}
+          </p>
+          <Button
+            className="mt-3 w-full rounded-[14px]"
+            onClick={() => void query.refetch()}
+            variant="outline"
+          >
+            Tentar novamente
+          </Button>
+        </div>
+      ) : null}
+      {query.data && kind === "modelo" ? (
+        <MobileTemplateDetail template={query.data as WorkoutTemplate} />
+      ) : null}
+      {query.data && kind === "plano" ? (
+        <MobilePlanDetail
+          plan={query.data as TrainingPlan}
+          templateNameByVersion={templateNameByVersion}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function MobileTemplateDetail({ template }: { template: WorkoutTemplate }) {
+  const exerciseCount = template.blocks.reduce(
+    (total, block) => total + block.exercises.length,
+    0,
+  );
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="min-w-0 flex-1 break-words text-lg font-extrabold leading-6 text-ink-primary">
+          {template.name}
+        </h3>
+        <TrainingStatusBadge appearance="app" status={template.status} />
+      </div>
+      {template.notes ? (
+        <p className="text-sm leading-5 text-ink-secondary">{template.notes}</p>
+      ) : null}
+      <p className="text-sm text-ink-secondary">
+        {countLabel(template.blocks.length, "bloco", "blocos")} ·{" "}
+        {countLabel(exerciseCount, "exercício", "exercícios")}
+      </p>
+      {template.blocks.length === 0 ? (
+        <p className="rounded-xl border border-border-muted bg-page p-3 text-sm text-ink-secondary">
+          Nenhum bloco cadastrado neste modelo.
+        </p>
+      ) : (
+        template.blocks.map((block) => (
+          <div className="space-y-1 border-t border-border-muted pt-2" key={block.id}>
+            <p className="text-sm font-extrabold text-ink-primary">
+              {block.label || `Bloco ${block.position}`}
+            </p>
+            {block.exercises.map((exercise) => (
+              <p className="text-sm leading-5 text-ink-secondary" key={exercise.id}>
+                {exercise.prescription.sets} séries · {exercise.prescription.repsMin}–
+                {exercise.prescription.repsMax} reps · {exercise.prescription.restSeconds}
+                s descanso
+              </p>
+            ))}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function MobilePlanDetail({
+  plan,
+  templateNameByVersion,
+}: {
+  plan: TrainingPlan;
+  templateNameByVersion: Map<string, string>;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="min-w-0 flex-1 break-words text-lg font-extrabold leading-6 text-ink-primary">
+          {plan.name}
+        </h3>
+        <TrainingStatusBadge appearance="app" status={plan.status} />
+      </div>
+      <p className="text-sm text-ink-secondary">
+        Versão {plan.version} ·{" "}
+        {countLabel(plan.workouts.length, "sessão semanal", "sessões semanais")}
+      </p>
+      {plan.workouts.length === 0 ? (
+        <p className="rounded-xl border border-border-muted bg-page p-3 text-sm text-ink-secondary">
+          Nenhuma sessão semanal cadastrada neste plano.
+        </p>
+      ) : (
+        plan.workouts
+          .slice()
+          .sort((left, right) => left.position - right.position)
+          .map((workout) => (
+            <div
+              className="space-y-0.5 border-t border-border-muted pt-2"
+              key={workout.id}
+            >
+              <p className="text-sm font-extrabold text-ink-primary">
+                {weekdayName(workout.weekday)}
+              </p>
+              <p className="text-sm leading-5 text-ink-secondary">
+                {templateNameByVersion.get(workout.workoutTemplateVersionId) ??
+                  "Treino de versão anterior"}
+                {workout.label ? ` · ${workout.label}` : ""}
+              </p>
+            </div>
+          ))
+      )}
+    </div>
+  );
+}
+
+function TrainingStatusBadge({
+  appearance = "default",
+  status,
+}: {
+  appearance?: "default" | "app";
+  status: TrainingStatus;
+}) {
   const label =
     status === "PUBLISHED"
       ? "Publicado"
@@ -305,11 +563,17 @@ function TrainingStatusBadge({ status }: { status: TrainingStatus }) {
         ? "Arquivado"
         : "Rascunho";
   const className =
-    status === "PUBLISHED"
-      ? "inline-flex rounded-full bg-success-bg px-2.5 py-1 text-xs font-semibold text-success-text"
-      : status === "ARCHIVED"
-        ? "inline-flex rounded-full bg-page px-2.5 py-1 text-xs font-semibold text-ink-tertiary"
-        : "inline-flex rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-ink-secondary";
+    appearance === "app"
+      ? status === "PUBLISHED"
+        ? "inline-flex shrink-0 rounded-full bg-success-bg px-2.5 py-1 text-[11px] font-extrabold tracking-[0.3px] text-success-text"
+        : status === "ARCHIVED"
+          ? "inline-flex shrink-0 rounded-full bg-warning-bg px-2.5 py-1 text-[11px] font-extrabold tracking-[0.3px] text-warning-text"
+          : "inline-flex shrink-0 rounded-full bg-info-bg px-2.5 py-1 text-[11px] font-extrabold tracking-[0.3px] text-info-text"
+      : status === "PUBLISHED"
+        ? "inline-flex rounded-full bg-success-bg px-2.5 py-1 text-xs font-semibold text-success-text"
+        : status === "ARCHIVED"
+          ? "inline-flex rounded-full bg-page px-2.5 py-1 text-xs font-semibold text-ink-tertiary"
+          : "inline-flex rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-ink-secondary";
   return <span className={className}>{label}</span>;
 }
 
@@ -333,6 +597,24 @@ function CollectionError({ error, onRetry }: { error: Error; onRetry: () => void
         </Button>
       )}
     </div>
+  );
+}
+
+function countLabel(count: number, singular: string, plural: string) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function weekdayName(weekday: number) {
+  return (
+    [
+      "Segunda-feira",
+      "Terça-feira",
+      "Quarta-feira",
+      "Quinta-feira",
+      "Sexta-feira",
+      "Sábado",
+      "Domingo",
+    ][weekday - 1] ?? "Dia inválido"
   );
 }
 

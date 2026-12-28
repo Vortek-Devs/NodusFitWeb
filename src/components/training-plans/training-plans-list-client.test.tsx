@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrainingPlansListClient } from "./training-plans-list-client";
 
@@ -87,6 +87,142 @@ describe("training hub", () => {
     expect(fetcher).toHaveBeenCalledWith(
       expect.stringContaining("/api/backend/v1/training-plans"),
       expect.any(Object),
+    );
+  });
+
+  it("opens inline App-style detail from mobile cards and keeps the editor link", async () => {
+    const templateId = "10000000-0000-4000-8000-000000000001";
+    const versionId = "10000000-0000-4000-8000-000000000002";
+    const planId = "20000000-0000-4000-8000-000000000001";
+    const templateDetail = {
+      id: templateId,
+      name: "Treino A",
+      status: "PUBLISHED",
+      version: 2,
+      currentPublishedVersionId: versionId,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      notes: "Foco em força",
+      blocks: [
+        {
+          id: "30000000-0000-4000-8000-000000000001",
+          position: 1,
+          label: "Bloco A",
+          exercises: [
+            {
+              id: "40000000-0000-4000-8000-000000000001",
+              position: 1,
+              exerciseId: "50000000-0000-4000-8000-000000000001",
+              notes: null,
+              prescription: {
+                id: "60000000-0000-4000-8000-000000000001",
+                sets: 4,
+                repsMin: 8,
+                repsMax: 10,
+                suggestedLoadKg: null,
+                restSeconds: 60,
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const planDetail = {
+      id: planId,
+      name: "Plano semanal",
+      status: "PUBLISHED",
+      version: 1,
+      currentPublishedVersionId: planId,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      workouts: [
+        {
+          id: "70000000-0000-4000-8000-000000000001",
+          position: 1,
+          weekday: 1,
+          label: "Peito",
+          workoutTemplateVersionId: versionId,
+        },
+      ],
+    };
+    const templatesPage = {
+      items: [
+        {
+          id: templateId,
+          name: "Treino A",
+          status: "PUBLISHED",
+          version: 2,
+          currentPublishedVersionId: versionId,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      totalCount: 1,
+    };
+    const plansPage = {
+      items: [
+        {
+          id: planId,
+          name: "Plano semanal",
+          status: "PUBLISHED",
+          version: 1,
+          currentPublishedVersionId: planId,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      totalCount: 1,
+    };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes(`/v1/workout-templates/${templateId}`)) {
+        return Response.json(templateDetail);
+      }
+      if (url.includes(`/v1/training-plans/${planId}`)) {
+        return Response.json(planDetail);
+      }
+      if (url.includes("/v1/workout-templates?")) return Response.json(templatesPage);
+      if (url.includes("/v1/training-plans?")) return Response.json(plansPage);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TrainingPlansListClient />
+      </QueryClientProvider>,
+    );
+
+    const templateButton = await screen.findByRole("button", { name: /Treino A/ });
+    expect(templateButton).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(templateButton);
+
+    expect(await screen.findByText("Foco em força")).toBeInTheDocument();
+    expect(screen.getByText("1 bloco · 1 exercício")).toBeInTheDocument();
+    expect(screen.getByText("Bloco A")).toBeInTheDocument();
+    expect(screen.getByText("4 séries · 8–10 reps · 60s descanso")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Editar modelo" })).toHaveAttribute(
+      "href",
+      `/personal/workouts/${templateId}?tipo=modelo`,
+    );
+    expect(templateButton).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar detalhes" }));
+    expect(screen.queryByText("Foco em força")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Plano semanal/ }));
+    expect(await screen.findByText("Segunda-feira")).toBeInTheDocument();
+    expect(screen.getByText("Treino A · Peito")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Editar plano" })).toHaveAttribute(
+      "href",
+      `/personal/workouts/${planId}?tipo=plano`,
     );
   });
 });

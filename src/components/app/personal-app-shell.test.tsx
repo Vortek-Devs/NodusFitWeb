@@ -22,13 +22,17 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut } }));
 const identity = {
   userId: "canonical-user",
-  name: "Personal canônico",
+  name: "Carlos Personal",
   email: "personal@example.test",
   role: "PERSONAL" as const,
   personalProfileId: "canonical-profile",
 };
 describe("PersonalAppShell", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
+  });
   beforeEach(() => {
     pathname.mockReturnValue("/personal/students");
     replace.mockReset();
@@ -172,7 +176,7 @@ describe("PersonalAppShell", () => {
     expect(plannedRow?.parentElement?.querySelector("svg")).not.toBeNull();
   });
 
-  it("preserves mobile navigation, sticky header and safe-area spacing", () => {
+  it("preserves the desktop shell while mobile has the four App tabs and 78px safe-area bar", () => {
     pathname.mockReturnValue("/personal/students");
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
 
@@ -190,13 +194,17 @@ describe("PersonalAppShell", () => {
       "sticky",
       "top-0",
       "z-10",
-      "pb-3",
-      "pt-[calc(0.75rem+env(safe-area-inset-top))]",
+      "pb-2",
+      "pt-[max(12px,env(safe-area-inset-top))]",
     );
-    expect(mainHeader).not.toHaveClass("py-3");
+    expect(mainHeader).not.toHaveClass("pt-[calc(0.75rem+env(safe-area-inset-top))]");
+    expect(mainHeader).not.toHaveClass("pb-3");
     const main = screen.getByRole("main");
     expect(main.parentElement).toHaveClass(
-      "pb-[calc(var(--spacing-nav)+var(--spacing-safe-bottom))]",
+      "min-h-dvh",
+      "min-w-0",
+      "pb-[calc(78px+env(safe-area-inset-bottom))]",
+      "lg:ml-64",
       "lg:pb-0",
     );
 
@@ -207,13 +215,50 @@ describe("PersonalAppShell", () => {
       "fixed",
       "inset-x-0",
       "bottom-0",
-      "pb-safe-bottom",
+      "z-20",
+      "border-t",
+      "border-border",
+      "bg-surface",
+      "h-[calc(78px+env(safe-area-inset-bottom))]",
+      "pb-[calc(12px+env(safe-area-inset-bottom))]",
+      "pt-[6px]",
       "lg:hidden",
     );
-    expect(within(mobileNav).getAllByRole("link")).toHaveLength(5);
+    const links = within(mobileNav).getAllByRole("link");
+    expect(links).toHaveLength(4);
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Painel",
+      "Alunos",
+      "Treinos",
+      "Convites",
+    ]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/personal",
+      "/personal/students",
+      "/personal/workouts",
+      "/personal/invites",
+    ]);
+    expect(within(mobileNav).queryByRole("link", { name: "Dashboard" })).toBeNull();
+    expect(within(mobileNav).queryByRole("link", { name: "Exercícios" })).toBeNull();
+
     const activeMobile = within(mobileNav).getByRole("link", { name: "Alunos" });
     expect(activeMobile).toHaveAttribute("aria-current", "page");
-    expect(activeMobile).toHaveClass("bg-hover", "text-ink-brand");
+    expect(activeMobile).toHaveClass("text-ink-brand", "font-bold");
+    expect(activeMobile).toHaveTextContent("Alunos");
+    const indicator = activeMobile.querySelector('span[aria-hidden="true"]');
+    expect(indicator).not.toBeNull();
+    expect(indicator).toHaveClass(
+      "absolute",
+      "-top-3",
+      "h-[3px]",
+      "w-[26px]",
+      "rounded-[2px]",
+      "bg-ink-brand",
+    );
+    const inactiveMobile = within(mobileNav).getByRole("link", { name: "Painel" });
+    expect(inactiveMobile).not.toHaveAttribute("aria-current");
+    expect(inactiveMobile).toHaveClass("text-ink-tertiary");
+    expect(inactiveMobile.querySelector('span[aria-hidden="true"]')).toBeNull();
   });
 
   it("falls back to the Sulco FitApp title for routes without a specific heading", () => {
@@ -242,22 +287,46 @@ describe("PersonalAppShell", () => {
     expect(screen.getByRole("main")).toContainElement(
       screen.getByRole("heading", { name: "Alunos vinculados" }),
     );
-    for (const nav of screen.getAllByRole("navigation")) {
-      const studentsLink = within(nav).getByRole("link", { name: "Alunos" });
-      const exercisesLink = within(nav).getByRole("link", { name: "Exercícios" });
-      const dashboardLink = within(nav).getByRole("link", { name: "Dashboard" });
-      expect(within(nav).getByRole("link", { name: "Início" })).not.toHaveAttribute(
-        "aria-current",
-      );
-      expect(studentsLink).toHaveAttribute("href", "/personal/students");
-      expect(studentsLink).toHaveAttribute("aria-current", "page");
-      expect(exercisesLink).toHaveAttribute("href", "/personal/exercises");
-      expect(exercisesLink).not.toHaveAttribute("aria-current");
-      expect(dashboardLink).not.toHaveAttribute("aria-current");
-      expect(within(nav).getAllByRole("link")).toHaveLength(5);
-    }
-    expect(within(screen.getByRole("banner")).getByText("Alunos")).toBeInTheDocument();
-    expect(screen.getAllByText(identity.email)).toHaveLength(3);
+    const desktopNav = screen.getByRole("navigation", {
+      name: "Navegação principal",
+    });
+    expect(within(desktopNav).getByRole("link", { name: "Início" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(within(desktopNav).getByRole("link", { name: "Alunos" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(desktopNav).getByRole("link", { name: "Exercícios" })).toHaveAttribute(
+      "href",
+      "/personal/exercises",
+    );
+    expect(
+      within(desktopNav).getByRole("link", { name: "Exercícios" }),
+    ).not.toHaveAttribute("aria-current");
+    expect(
+      within(desktopNav).getByRole("link", { name: "Dashboard" }),
+    ).not.toHaveAttribute("aria-current");
+    expect(within(desktopNav).getAllByRole("link")).toHaveLength(5);
+
+    const mobileNav = screen.getByRole("navigation", {
+      name: "Navegação principal no celular",
+    });
+    expect(within(mobileNav).getAllByRole("link")).toHaveLength(4);
+    expect(within(mobileNav).getByRole("link", { name: "Alunos" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(mobileNav).getByRole("link", { name: "Painel" })).not.toHaveAttribute(
+      "aria-current",
+    );
+
+    const banner = screen.getByRole("banner");
+    expect(within(banner).getByText("Alunos")).toBeInTheDocument();
+    expect(
+      within(banner).getByText(path.endsWith("/real-student") ? "Aluno" : "Meus alunos"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(identity.email)).toHaveLength(2);
     for (const email of screen.getAllByText(identity.email)) {
       expect(email).toHaveClass("text-ink-secondary");
     }
@@ -276,18 +345,51 @@ describe("PersonalAppShell", () => {
     pathname.mockReturnValue(path);
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
 
-    for (const nav of screen.getAllByRole("navigation")) {
-      const studentsLink = within(nav).getByRole("link", { name: "Alunos" });
-      const exercisesLink = within(nav).getByRole("link", { name: "Exercícios" });
-      const homeLink = within(nav).getByRole("link", { name: "Início" });
-      expect(studentsLink).not.toHaveAttribute("aria-current");
-      expect(exercisesLink).toHaveAttribute("aria-current", "page");
-      expect(homeLink).not.toHaveAttribute("aria-current");
-      expect(within(nav).getAllByRole("link")).toHaveLength(5);
+    const desktopNav = screen.getByRole("navigation", {
+      name: "Navegação principal",
+    });
+    expect(within(desktopNav).getByRole("link", { name: "Alunos" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(within(desktopNav).getByRole("link", { name: "Exercícios" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(desktopNav).getByRole("link", { name: "Início" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(within(desktopNav).getAllByRole("link")).toHaveLength(5);
+
+    const mobileNav = screen.getByRole("navigation", {
+      name: "Navegação principal no celular",
+    });
+    expect(within(mobileNav).getAllByRole("link")).toHaveLength(4);
+    for (const link of within(mobileNav).getAllByRole("link")) {
+      expect(link).not.toHaveAttribute("aria-current");
     }
     expect(
       within(screen.getByRole("banner")).getByText("Exercícios"),
     ).toBeInTheDocument();
+  });
+
+  it("marks Convites active only in the mobile tab bar", () => {
+    pathname.mockReturnValue("/personal/invites");
+    render(<PersonalAppShell identity={identity}>Convites</PersonalAppShell>);
+
+    const desktopNav = screen.getByRole("navigation", {
+      name: "Navegação principal",
+    });
+    for (const link of within(desktopNav).getAllByRole("link")) {
+      expect(link).not.toHaveAttribute("aria-current");
+    }
+    const mobileNav = screen.getByRole("navigation", {
+      name: "Navegação principal no celular",
+    });
+    expect(within(mobileNav).getByRole("link", { name: "Convites" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(screen.getByRole("banner")).getByText("Convites")).toBeInTheDocument();
   });
 
   it("does not mark an unrelated prefix active", () => {
@@ -295,18 +397,26 @@ describe("PersonalAppShell", () => {
       "/personal/students-arquivados",
       "/personal/exercises-legados",
       "/personal/workouts-legados",
+      "/personal/invites-legados",
     ]) {
       pathname.mockReturnValue(path);
       const { unmount } = render(
         <PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>,
       );
-      for (const nav of screen.getAllByRole("navigation")) {
-        expect(within(nav).getByRole("link", { name: "Alunos" })).not.toHaveAttribute(
-          "aria-current",
-        );
-        expect(within(nav).getByRole("link", { name: "Exercícios" })).not.toHaveAttribute(
-          "aria-current",
-        );
+      const desktopNav = screen.getByRole("navigation", {
+        name: "Navegação principal",
+      });
+      expect(
+        within(desktopNav).getByRole("link", { name: "Alunos" }),
+      ).not.toHaveAttribute("aria-current");
+      expect(
+        within(desktopNav).getByRole("link", { name: "Exercícios" }),
+      ).not.toHaveAttribute("aria-current");
+      const mobileNav = screen.getByRole("navigation", {
+        name: "Navegação principal no celular",
+      });
+      for (const link of within(mobileNav).getAllByRole("link")) {
+        expect(link).not.toHaveAttribute("aria-current");
       }
       unmount();
     }
@@ -323,14 +433,23 @@ describe("PersonalAppShell", () => {
       </PersonalAppShell>,
     );
 
-    for (const nav of screen.getAllByRole("navigation")) {
-      const dashboardLink = within(nav).getByRole("link", { name: "Dashboard" });
-      expect(dashboardLink).toHaveAttribute("href", "/personal/dashboard");
-      expect(dashboardLink).toHaveAttribute("aria-current", "page");
-      expect(within(nav).getByRole("link", { name: "Início" })).not.toHaveAttribute(
-        "aria-current",
-      );
-      expect(within(nav).getAllByRole("link")).toHaveLength(5);
+    const desktopNav = screen.getByRole("navigation", {
+      name: "Navegação principal",
+    });
+    const dashboardLink = within(desktopNav).getByRole("link", { name: "Dashboard" });
+    expect(dashboardLink).toHaveAttribute("href", "/personal/dashboard");
+    expect(dashboardLink).toHaveAttribute("aria-current", "page");
+    expect(within(desktopNav).getByRole("link", { name: "Início" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(within(desktopNav).getAllByRole("link")).toHaveLength(5);
+
+    const mobileNav = screen.getByRole("navigation", {
+      name: "Navegação principal no celular",
+    });
+    expect(within(mobileNav).getAllByRole("link")).toHaveLength(4);
+    for (const link of within(mobileNav).getAllByRole("link")) {
+      expect(link).not.toHaveAttribute("aria-current");
     }
 
     const banner = screen.getByRole("banner");
@@ -338,10 +457,26 @@ describe("PersonalAppShell", () => {
     expect(
       within(banner).getByText("sexta-feira, 25 de setembro de 2026"),
     ).toBeInTheDocument();
-    expect(within(banner).getAllByText(identity.name)).toHaveLength(2);
+    expect(within(banner).getAllByText(identity.name)).toHaveLength(1);
     expect(
       within(banner).getByLabelText(`Menu da conta de ${identity.name}`),
     ).toBeInTheDocument();
+
+    const mobileAccount = screen.getByLabelText(
+      `Abrir menu da conta de ${identity.name}`,
+    );
+    fireEvent.click(mobileAccount);
+    const mobileDialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    expect(
+      within(mobileDialog).getByRole("link", { name: "Exercícios" }),
+    ).toHaveAttribute("href", "/personal/exercises");
+    expect(within(mobileDialog).getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+      "href",
+      "/personal/dashboard",
+    );
+    fireEvent.click(screen.getByLabelText(`Abrir menu da conta de ${identity.name}`));
+    expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull();
+
     expect(
       within(banner).queryByRole("link", { name: "Cadastrar exercício" }),
     ).toBeNull();
@@ -361,7 +496,7 @@ describe("PersonalAppShell", () => {
     }
   });
 
-  it("distinguishes operational Home from analytics Dashboard", () => {
+  it("distinguishes operational Home from analytics Dashboard and greets the personal on mobile", () => {
     pathname.mockReturnValue("/personal");
     render(
       <PersonalAppShell identity={identity}>
@@ -374,15 +509,30 @@ describe("PersonalAppShell", () => {
     expect(
       within(banner).getByRole("link", { name: "Gerenciar alunos" }),
     ).toHaveAttribute("href", "/personal/students");
-    for (const nav of screen.getAllByRole("navigation")) {
-      expect(within(nav).getByRole("link", { name: "Início" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(within(nav).getByRole("link", { name: "Dashboard" })).not.toHaveAttribute(
-        "aria-current",
-      );
-    }
+
+    expect(screen.getByRole("heading", { name: "OLÁ, CARLOS" })).toBeInTheDocument();
+    expect(screen.getByText("PERSONAL")).toBeInTheDocument();
+    expect(screen.getByText("Seu painel de treinos e alunos.")).toBeInTheDocument();
+
+    const desktopNav = screen.getByRole("navigation", {
+      name: "Navegação principal",
+    });
+    expect(within(desktopNav).getByRole("link", { name: "Início" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      within(desktopNav).getByRole("link", { name: "Dashboard" }),
+    ).not.toHaveAttribute("aria-current");
+
+    const mobileNav = screen.getByRole("navigation", {
+      name: "Navegação principal no celular",
+    });
+    expect(within(mobileNav).getByRole("link", { name: "Painel" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(mobileNav).queryByRole("link", { name: "Dashboard" })).toBeNull();
   });
 
   it.each([
@@ -412,13 +562,22 @@ describe("PersonalAppShell", () => {
   ])("marks the training plan section active at %s", (path) => {
     pathname.mockReturnValue(path);
     render(<PersonalAppShell identity={identity}>Planos</PersonalAppShell>);
-    for (const nav of screen.getAllByRole("navigation")) {
-      expect(within(nav).getByRole("link", { name: "Treinos" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(within(nav).getAllByRole("link")).toHaveLength(5);
-    }
+    const desktopNav = screen.getByRole("navigation", {
+      name: "Navegação principal",
+    });
+    expect(within(desktopNav).getByRole("link", { name: "Treinos" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(desktopNav).getAllByRole("link")).toHaveLength(5);
+    const mobileNav = screen.getByRole("navigation", {
+      name: "Navegação principal no celular",
+    });
+    expect(within(mobileNav).getByRole("link", { name: "Treinos" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(mobileNav).getAllByRole("link")).toHaveLength(4);
     expect(within(screen.getByRole("banner")).getByText("Treinos")).toBeInTheDocument();
   });
 
@@ -431,21 +590,25 @@ describe("PersonalAppShell", () => {
     );
   });
 
-  it("opens the account menu with a profile link and signs out through Better Auth", async () => {
+  it("opens the desktop account menu with a profile link and signs out through Better Auth", async () => {
     render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
 
-    fireEvent.click(screen.getByLabelText(`Menu da conta de ${identity.name}`));
-    expect(screen.getByRole("link", { name: "Ver perfil" })).toHaveAttribute(
+    const trigger = screen.getByLabelText(`Menu da conta de ${identity.name}`);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const dialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    expect(within(dialog).getByRole("link", { name: "Ver perfil" })).toHaveAttribute(
       "href",
       "/personal/profile",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sair" }));
 
     await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
     expect(replace).toHaveBeenCalledWith("/acesso");
   });
 
-  it("keeps the account menu open and reports a safe message when sign-out fails", async () => {
+  it("keeps the desktop account menu open and reports a safe message when sign-out fails", async () => {
     signOut.mockResolvedValueOnce({ error: { message: "sensitive upstream detail" } });
     render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
 
@@ -457,5 +620,121 @@ describe("PersonalAppShell", () => {
     );
     expect(screen.queryByText("sensitive upstream detail")).toBeNull();
     expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeInTheDocument();
+  });
+
+  it("renders the mobile sheet in a portal outside the header, locks the background and closes explicitly/outside/Escape/sign-out", async () => {
+    render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
+    const banner = screen.getByRole("banner");
+    const trigger = screen.getByLabelText(`Abrir menu da conta de ${identity.name}`);
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const dialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    const overlay = screen.getByTestId("account-menu-overlay");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(banner).not.toContainElement(dialog);
+    expect(banner).not.toContainElement(overlay);
+    expect(dialog.parentElement).toBe(document.body);
+    expect(overlay.parentElement).toBe(document.body);
+    const background = Array.from(document.body.children).find(
+      (child) => child !== dialog && child !== overlay,
+    ) as HTMLElement;
+    expect(background).toHaveAttribute("inert");
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.documentElement.style.overflow).toBe("hidden");
+
+    expect(within(dialog).getByRole("link", { name: "Ver perfil" })).toHaveAttribute(
+      "href",
+      "/personal/profile",
+    );
+    expect(within(dialog).getByRole("link", { name: "Exercícios" })).toHaveAttribute(
+      "href",
+      "/personal/exercises",
+    );
+    expect(within(dialog).getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+      "href",
+      "/personal/dashboard",
+    );
+    expect(within(dialog).getByText(identity.name)).toBeInTheDocument();
+    expect(within(dialog).getByText(identity.email)).toBeInTheDocument();
+
+    const closeButton = within(dialog).getByRole("button", {
+      name: "Fechar menu da conta",
+    });
+    expect(closeButton).toHaveTextContent("Fechar");
+    await waitFor(() => expect(closeButton).toHaveFocus());
+    fireEvent.click(closeButton);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
+    );
+    expect(trigger).toHaveFocus();
+    expect(background).not.toHaveAttribute("inert");
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
+    );
+    expect(trigger).toHaveFocus();
+    expect(background).not.toHaveAttribute("inert");
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
+    );
+    expect(trigger).toHaveFocus();
+    expect(document.body.style.overflow).toBe("");
+    expect(background).not.toHaveAttribute("inert");
+
+    fireEvent.click(trigger);
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Menu da conta" })).getByRole("button", {
+        name: "Sair",
+      }),
+    );
+    await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+    expect(replace).toHaveBeenCalledWith("/acesso");
+  });
+
+  it("traps Tab only inside the mobile account sheet", async () => {
+    render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
+
+    fireEvent.click(screen.getByLabelText(`Menu da conta de ${identity.name}`));
+    const desktopDialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    expect(desktopDialog).toHaveAttribute("aria-modal", "false");
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+    const desktopSair = within(desktopDialog).getByRole("button", { name: "Sair" });
+    desktopSair.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(desktopSair).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByLabelText(`Abrir menu da conta de ${identity.name}`));
+    const mobileDialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    const closeButton = within(mobileDialog).getByRole("button", {
+      name: "Fechar menu da conta",
+    });
+    const sairButton = within(mobileDialog).getByRole("button", { name: "Sair" });
+    await waitFor(() => expect(closeButton).toHaveFocus());
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(sairButton).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(closeButton).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull(),
+    );
   });
 });
