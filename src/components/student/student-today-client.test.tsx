@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localCalendarDate } from "@/features/student/student-home-api";
 import type { MyWorkoutAssignment } from "@/lib/contracts/training";
@@ -67,6 +74,7 @@ function planCard(container: HTMLElement): HTMLElement {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -314,7 +322,11 @@ describe("StudentTodayClient — Hoje (API decide o plano)", () => {
       () => problemResponse(409, "ONBOARDING_REQUIRED", "Conclua seu vínculo."),
       "Cadastro incompleto",
       "Conclua seu cadastro de aluno para acessar seus treinos.",
-      null,
+      {
+        role: "link",
+        name: "Concluir cadastro",
+        href: "/acesso?perfil=aluno",
+      },
     ],
     [
       "e-mail não verificado (403 EMAIL_NOT_VERIFIED)",
@@ -418,6 +430,74 @@ describe("StudentTodayClient — Hoje (API decide o plano)", () => {
     ).toBeVisible();
     expect(screen.queryByText(/Nenhum treino atribuído/i)).toBeNull();
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+  });
+
+  it("WORKOUT_AVAILABLE incoerente (todayWorkout null) cai em erro com retry, não em cartão sem sessão", async () => {
+    stubStudentFetch({
+      home: makeHomeResponse({ state: "WORKOUT_AVAILABLE", todayWorkout: null }),
+    });
+    render(<StudentTodayClient identity={identity} />);
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Não foi possível carregar" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Não foi possível carregar seu treino agora. Tente novamente."),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(
+        "Hoje não há sessão neste plano. Confira os outros dias abaixo.",
+      ),
+    ).toBeNull();
+    expect(screen.queryByTestId("student-plan-card")).toBeNull();
+    expect(screen.queryByText(/Nenhum treino atribuído/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+  });
+
+  it("recarrega ao voltar para o app quando a data local mudou (visibilitychange)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    vi.setSystemTime(new Date(2026, 11, 29, 23, 30, 0));
+    let homeCalls = 0;
+    const fetcher = stubStudentFetch({
+      home: () => {
+        homeCalls += 1;
+        return homeCalls === 1
+          ? makeHomeResponse({ referenceDate: "2026-12-29", weekday: 2 })
+          : makeHomeResponse({
+              referenceDate: "2026-12-30",
+              weekday: 3,
+              state: "REST_DAY",
+              todayWorkout: null,
+            });
+      },
+    });
+    render(<StudentTodayClient identity={identity} />);
+
+    await screen.findByRole("heading", { level: 1, name: "Hipertrofia ABC" });
+    expect(screen.getByText("Terça, 29/12")).toBeVisible();
+
+    // Mesmo dia ao voltar para o app: não recarrega.
+    fireEvent(document, new Event("visibilitychange"));
+    expect(homeCalls).toBe(1);
+
+    // Dia seguinte (00:05 local): visibilitychange recarrega com a nova data local.
+    vi.setSystemTime(new Date(2026, 11, 30, 0, 5, 0));
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => expect(homeCalls).toBe(2));
+    const homeUrls = fetcher.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("/student/home"));
+    expect(homeUrls[0]).toContain("date=2026-12-29");
+    expect(homeUrls[1]).toContain("date=2026-12-30");
+    expect(await screen.findByText("Quarta, 30/12")).toBeVisible();
+    expect(
+      screen.getByText("Hoje não há sessão neste plano. Confira os outros dias abaixo."),
+    ).toBeVisible();
   });
 
   it("Atualizar refaz a chamada e volta ao skeleton", async () => {

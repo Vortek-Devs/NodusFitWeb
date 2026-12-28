@@ -43,12 +43,14 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
   const [today, setToday] = useState<LocalToday | null>(null);
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const requestRef = useRef<AbortController | null>(null);
+  const loadedDateRef = useRef<string | null>(null);
 
   const loadToday = useCallback(() => {
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
     const localDate = localCalendarDate();
+    loadedDateRef.current = localDate;
     setToday({ date: localDate, weekday: isoWeekdayFromCalendarDate(localDate) });
     setLoadState({ status: "loading" });
     loadStudentToday(localDate, controller.signal).then(
@@ -65,6 +67,17 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
   useEffect(() => {
     loadToday();
     return () => requestRef.current?.abort();
+  }, [loadToday]);
+
+  // PWA aberto de um dia para o outro: ao voltar para o app, recarrega se a data local mudou.
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.visibilityState !== "visible") return;
+      const loadedDate = loadedDateRef.current;
+      if (loadedDate !== null && localCalendarDate() !== loadedDate) loadToday();
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [loadToday]);
 
   const retry = loadToday;
@@ -161,6 +174,11 @@ function ReadyToday({
     (left, right) => left.position - right.position,
   );
   const todaySummary = home.todayWorkout;
+  // WORKOUT_AVAILABLE sem o treino de hoje é resposta incoerente: erro com retry,
+  // nunca um cartão "Ativo" sem sessão nem a mensagem de dia de descanso.
+  if (home.state === "WORKOUT_AVAILABLE" && !todaySummary) {
+    return <StudentErrorCard kind="unknown" onRetry={onRetry} />;
+  }
   const todayDetail = todaySummary
     ? (workouts.find((workout) => workout.id === todaySummary.planWorkoutId) ?? null)
     : null;

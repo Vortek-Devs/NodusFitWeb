@@ -65,13 +65,41 @@ describe("StudentAccountMenu", () => {
     ).toHaveFocus();
   });
 
-  it("fecha ao tocar fora (overlay) da folha", () => {
+  it("não fecha no pointerdown fora; fecha no click do véu e devolve o foco ao gatilho", () => {
     render(<StudentAccountMenu identity={identity} />);
     openMenu();
+    const overlay = screen.getByTestId("student-account-overlay");
 
-    fireEvent.pointerDown(screen.getByTestId("student-account-overlay"));
+    fireEvent.pointerDown(overlay);
+    expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeVisible();
 
+    fireEvent.click(overlay);
     expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Abrir menu da conta de Ana Costa" }),
+    ).toHaveFocus();
+  });
+
+  it("refoca o primeiro controle ao trocar menu ↔ perfil dentro do diálogo", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(makeMeResponse())));
+    render(<StudentAccountMenu identity={identity} />);
+    const dialog = openMenu();
+    expect(
+      within(dialog).getByRole("button", { name: "Fechar menu da conta" }),
+    ).toHaveFocus();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Perfil" }));
+    const voltar = await within(dialog).findByRole("button", { name: "Voltar" });
+    expect(voltar).toHaveFocus();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await within(dialog).findByText("Situação do vínculo");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.click(voltar);
+    expect(
+      within(dialog).getByRole("button", { name: "Fechar menu da conta" }),
+    ).toHaveFocus();
+    expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
   it("Perfil busca /api/backend/me e mostra os dados reais somente leitura", async () => {

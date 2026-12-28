@@ -95,7 +95,14 @@ export function StudentLoadingCard({ todayLabel }: { todayLabel?: string }) {
   );
 }
 
-type StudentErrorAction = "retry" | "login" | "verify" | "support" | "access" | "none";
+type StudentErrorAction =
+  | "retry"
+  | "login"
+  | "verify"
+  | "support"
+  | "access"
+  | "onboarding"
+  | "none";
 
 interface StudentErrorContent {
   readonly title: string;
@@ -120,7 +127,7 @@ export const STUDENT_ERROR_COPY: Record<StudentTodayErrorKind, StudentErrorConte
   onboarding: {
     title: "Cadastro incompleto",
     message: "Conclua seu cadastro de aluno para acessar seus treinos.",
-    action: "none",
+    action: "onboarding",
     network: false,
   },
   blocked: {
@@ -197,6 +204,12 @@ export function StudentErrorCard({
       {copy.action === "access" ? (
         <a className="student-error-action" href="/acesso?perfil=aluno">
           Voltar ao acesso
+        </a>
+      ) : null}
+      {/* Aluno conclui o vínculo pelo acesso/convite (/onboarding é o formulário do Personal). */}
+      {copy.action === "onboarding" ? (
+        <a className="student-error-action" href="/acesso?perfil=aluno">
+          Concluir cadastro
         </a>
       ) : null}
     </div>

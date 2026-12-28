@@ -118,7 +118,6 @@ export function StudentAccountMenu({ identity }: { identity: StudentAccountIdent
     const panel = panelRef.current;
     const focusableSelector =
       'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    panel?.querySelector<HTMLElement>(focusableSelector)?.focus();
 
     lockedOverflowRef.current = {
       body: document.body.style.overflow,
@@ -155,21 +154,23 @@ export function StudentAccountMenu({ identity }: { identity: StudentAccountIdent
       }
     }
 
-    function onPointerDown(event: PointerEvent) {
-      if (!(event.target instanceof Node)) return;
-      if (panel?.contains(event.target)) return;
-      if (triggerRef.current?.contains(event.target)) return;
-      closeMenu(true);
-    }
-
     document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
       releaseBackgroundLock();
     };
   }, [closeMenu, open, releaseBackgroundLock]);
+
+  // Mantém o foco dentro do diálogo ao abrir e ao trocar menu ↔ perfil
+  // (o botão focado anterior é desmontado; o foco iria para o body).
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (!panel || panel.dataset.studentView !== view) return;
+    const focusableSelector =
+      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    panel.querySelector<HTMLElement>(focusableSelector)?.focus();
+  }, [open, view]);
 
   async function handleSignOut() {
     if (signingOut) return;
@@ -222,11 +223,13 @@ export function StudentAccountMenu({ identity }: { identity: StudentAccountIdent
                 aria-hidden="true"
                 className="student-account-overlay"
                 data-testid="student-account-overlay"
+                onClick={() => closeMenu(true)}
               />
               <div
                 aria-label="Menu da conta"
                 aria-modal="true"
                 className="student-account-panel"
+                data-student-view={view}
                 id={panelId}
                 ref={panelRef}
                 role="dialog"
