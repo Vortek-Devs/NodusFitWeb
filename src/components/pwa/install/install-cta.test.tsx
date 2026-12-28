@@ -278,43 +278,62 @@ describe("install sheet interaction", () => {
     render(<InstallAppCta tone="dark" />);
     const trigger = installButton() as HTMLElement;
 
+    // Instrumenta o focus() do botão para registrar se ele ainda estava dentro de
+    // [inert] no instante da chamada (o jsdom não implementa o bloqueio do inert).
+    const focusLog: boolean[] = [];
+    const originalFocus = trigger.focus.bind(trigger);
+    trigger.focus = vi.fn(() => {
+      focusLog.push(trigger.closest("[inert]") === null);
+      originalFocus();
+    });
+
+    function expectFocusedOnlyAfterInertRemoved() {
+      expect(dialog()).toBeNull();
+      expect(trigger).toHaveFocus();
+      expect(focusLog.length).toBeGreaterThan(0);
+      expect(focusLog.every(Boolean)).toBe(true);
+      expect(trigger.closest("[inert]")).toBeNull();
+    }
+
     // Fecha pelo botão do rodapé.
     fireEvent.click(trigger);
     const sheet = screen.getByRole("dialog", { name: "Instalar no Android" });
     expect(document.documentElement.style.overflow).toBe("hidden");
     expect(behind).toHaveAttribute("inert");
+    // Enquanto a folha está aberta, o botão está dentro de um ancestral inerte.
+    expect(trigger.closest("[inert]")).not.toBeNull();
     fireEvent.click(
       within(sheet).getAllByRole("button", { name: "Fechar" }).at(-1) as HTMLElement,
     );
-    expect(dialog()).toBeNull();
+    expectFocusedOnlyAfterInertRemoved();
     expect(document.documentElement.style.overflow).toBe("");
     expect(behind).not.toHaveAttribute("inert");
-    expect(trigger).toHaveFocus();
 
     // Fecha pelo X do cabeçalho.
+    focusLog.length = 0;
     fireEvent.click(trigger);
     fireEvent.click(
       within(screen.getByRole("dialog")).getAllByRole("button", { name: "Fechar" })[0],
     );
-    expect(dialog()).toBeNull();
+    expectFocusedOnlyAfterInertRemoved();
     expect(behindClick).not.toHaveBeenCalled();
 
     // Fecha tocando fora (overlay) — o toque não chega ao elemento atrás.
+    focusLog.length = 0;
     fireEvent.click(trigger);
     const overlay = document.querySelector<HTMLElement>("[data-install-sheet-overlay]");
     expect(overlay).not.toBeNull();
     fireEvent.pointerDown(overlay as HTMLElement);
     fireEvent.click(overlay as HTMLElement);
-    expect(dialog()).toBeNull();
+    expectFocusedOnlyAfterInertRemoved();
     expect(behindClick).not.toHaveBeenCalled();
-    expect(trigger).toHaveFocus();
 
     // Fecha com Escape devolvendo o foco ao botão.
+    focusLog.length = 0;
     fireEvent.click(trigger);
     expect(dialog()).not.toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(dialog()).toBeNull();
-    expect(trigger).toHaveFocus();
+    expectFocusedOnlyAfterInertRemoved();
 
     behind.remove();
   });

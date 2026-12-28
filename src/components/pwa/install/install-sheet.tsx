@@ -1,7 +1,7 @@
 "use client";
 
 import { IconX } from "@tabler/icons-react";
-import { useEffect, useId, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { InstallPlatform } from "./install-detect";
 
@@ -68,6 +68,8 @@ interface InstallSheetProps {
   readonly onClose: () => void;
   readonly open: boolean;
   readonly platform: InstallPlatform;
+  /** Botão que reabre o convite: recebe o foco só depois que o fundo deixa de estar inerte. */
+  readonly returnFocusTo?: RefObject<HTMLElement | null>;
   readonly tone: "dark" | "light";
 }
 
@@ -82,6 +84,7 @@ export function InstallSheet({
   onClose,
   open,
   platform,
+  returnFocusTo,
   tone,
 }: InstallSheetProps) {
   const titleId = useId();
@@ -89,6 +92,15 @@ export function InstallSheet({
   const panelRef = useRef<HTMLDivElement>(null);
   const lockedOverflowRef = useRef<{ body: string; html: string } | null>(null);
   const inertElementsRef = useRef<HTMLElement[]>([]);
+  const restoreFocusRef = useRef(false);
+
+  // Fechamento pedido pela pessoa (botão, X, toque fora, Escape): o foco volta ao botão
+  // na limpeza do efeito, depois de o fundo sair do modo inerte (focus() em elemento
+  // dentro de [inert] é ignorado pelo navegador).
+  const requestClose = useCallback(() => {
+    restoreFocusRef.current = true;
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (!open || !guide) return;
@@ -113,7 +125,7 @@ export function InstallSheet({
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        requestClose();
         return;
       }
       if (event.key !== "Tab" || !panel) return;
@@ -141,8 +153,12 @@ export function InstallSheet({
       }
       for (const element of inertElementsRef.current) element.removeAttribute("inert");
       inertElementsRef.current = [];
+      if (restoreFocusRef.current) {
+        restoreFocusRef.current = false;
+        returnFocusTo?.current?.focus();
+      }
     };
-  }, [guide, onClose, open]);
+  }, [guide, open, requestClose, returnFocusTo]);
 
   if (!open || !guide) return null;
   const portalTarget = typeof document !== "undefined" ? document.body : null;
@@ -160,7 +176,7 @@ export function InstallSheet({
         aria-hidden="true"
         className="auth-install-sheet-overlay"
         data-install-sheet-overlay=""
-        onClick={onClose}
+        onClick={requestClose}
       />
       <div
         aria-labelledby={titleId}
@@ -180,7 +196,7 @@ export function InstallSheet({
           <button
             aria-label="Fechar"
             className="auth-install-sheet-x"
-            onClick={onClose}
+            onClick={requestClose}
             type="button"
           >
             <IconX aria-hidden="true" size={18} stroke={2} />
@@ -192,7 +208,11 @@ export function InstallSheet({
             <li key={step}>{step}</li>
           ))}
         </ol>
-        <button className="auth-install-sheet-button" onClick={onClose} type="button">
+        <button
+          className="auth-install-sheet-button"
+          onClick={requestClose}
+          type="button"
+        >
           Fechar
         </button>
       </div>

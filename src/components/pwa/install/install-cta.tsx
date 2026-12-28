@@ -120,10 +120,9 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
     if (installed) setSheet(null);
   }, [installed]);
 
-  const closeSheet = useCallback(() => {
-    setSheet(null);
-    triggerRef.current?.focus();
-  }, []);
+  // O foco volta ao botão pela limpeza do efeito da folha, depois de o fundo sair do
+  // modo inerte (ver InstallSheet/returnFocusTo).
+  const closeSheet = useCallback(() => setSheet(null), []);
 
   const visible =
     environment.mounted &&
@@ -183,6 +182,7 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
         onClose={closeSheet}
         open={sheet !== null}
         platform={environment.platform}
+        returnFocusTo={triggerRef}
         tone={tone}
       />
     </div>
