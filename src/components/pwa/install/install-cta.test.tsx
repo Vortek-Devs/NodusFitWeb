@@ -187,6 +187,90 @@ describe("Android with beforeinstallprompt", () => {
     expect(failing.prompt).toHaveBeenCalledOnce();
     expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeVisible();
   });
+
+  it("blocks extra taps while prompt() and userChoice are pending, then opens the steps after refusal", async () => {
+    setDevice({ userAgent: ANDROID_UA });
+    let resolvePrompt!: () => void;
+    let resolveChoice!: (choice: { outcome: "accepted" | "dismissed" }) => void;
+    const early = promptEvent({
+      prompt: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvePrompt = resolve;
+          }),
+      ),
+      userChoice: new Promise<{ outcome: "accepted" | "dismissed" }>((resolve) => {
+        resolveChoice = resolve;
+      }),
+    });
+    storeEarlyPrompt(early);
+    render(<InstallAppCta tone="dark" />);
+    const trigger = installButton() as HTMLElement;
+
+    // 1º toque: pedido nativo aberto (prompt() ainda pendente).
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+    expect(early.prompt).toHaveBeenCalledOnce();
+    expect(dialog()).toBeNull();
+
+    // 2º toque com prompt() pendente: não abre a folha atrás do diálogo.
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+    expect(early.prompt).toHaveBeenCalledOnce();
+    expect(dialog()).toBeNull();
+
+    // prompt() resolveu, mas userChoice ainda está pendente: a trava continua.
+    await act(async () => {
+      resolvePrompt();
+    });
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+    expect(dialog()).toBeNull();
+
+    // Recusa: a trava solta e o próximo toque abre o passo a passo do Android.
+    await act(async () => {
+      resolveChoice({ outcome: "dismissed" });
+    });
+    expect(dialog()).toBeNull();
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+    const sheet = screen.getByRole("dialog", { name: "Instalar no Android" });
+    expect(sheet).toBeVisible();
+    expect(early.prompt).toHaveBeenCalledOnce();
+  });
+
+  it("releases the lock after a prompt error so the Android sheet can be reopened", async () => {
+    setDevice({ userAgent: ANDROID_UA });
+    const failing = promptEvent({
+      prompt: vi.fn(async () => {
+        throw new Error("not allowed");
+      }),
+    });
+    storeEarlyPrompt(failing);
+    render(<InstallAppCta tone="light" />);
+    const trigger = installButton() as HTMLElement;
+
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+    const sheet = screen.getByRole("dialog", { name: "Instalar no Android" });
+    expect(sheet).toBeVisible();
+
+    // Fecha a folha e toca de novo: a trava foi solta no erro.
+    fireEvent.click(
+      within(sheet).getAllByRole("button", { name: "Fechar" }).at(-1) as HTMLElement,
+    );
+    expect(dialog()).toBeNull();
+    await act(async () => {
+      fireEvent.click(trigger);
+    });
+    expect(screen.getByRole("dialog", { name: "Instalar no Android" })).toBeVisible();
+    expect(failing.prompt).toHaveBeenCalledOnce();
+  });
 });
 
 describe("Android without the event", () => {
@@ -216,6 +300,11 @@ describe("iPhone and iPad", () => {
     const sheet = screen.getByRole("dialog", {
       name: "Instalar no iPhone ou iPad",
     });
+    expect(
+      within(sheet).getByText(
+        "Pelo botão Compartilhar do navegador você adiciona o Sulco FitApp à Tela de Início.",
+      ),
+    ).toBeVisible();
     expect(within(sheet).getByText(/toque em Compartilhar/i)).toBeVisible();
     expect(within(sheet).getByText(/Adicionar à Tela de Início/)).toBeVisible();
   });

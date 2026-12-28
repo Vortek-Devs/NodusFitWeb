@@ -39,7 +39,7 @@ export function installGuideContent(
   if (guide === "ios") {
     return {
       title: "Instalar no iPhone ou iPad",
-      lead: "Use o Safari para adicionar o Sulco FitApp à Tela de Início.",
+      lead: "Pelo botão Compartilhar do navegador você adiciona o Sulco FitApp à Tela de Início.",
       steps: [
         "Toque em Compartilhar (o ícone de quadrado com a seta para cima).",
         "Role e escolha “Adicionar à Tela de Início”.",

@@ -13,8 +13,12 @@ export type MatchMediaLike = (query: string) => { matches: boolean };
 const IOS_DEVICE = /iPhone|iPad|iPod/i;
 const ANDROID = /Android/i;
 // Navegadores internos de apps conhecidos + WebView Android marcada ("; wv)").
+// X/Twitter: "TwitterAndroid" (Android) e "Twitter for iPhone/iPad" (iOS).
+// Threads: codinome "Barcelona" no UA (ex.: "Barcelona 437.0.0.36.79").
+// Telegram (marca só por objeto JS, sem token estável no UA) e Discord (Chrome Custom
+// Tabs/Safari view com o UA do navegador comum) não entram por UA.
 const IN_APP_BROWSER =
-  /WhatsApp|Instagram|FBAN|FBAV|FB_IAB|Messenger|MicroMessenger|Line\/|LinkedInApp|Snapchat|TikTok|BytedanceWebview|musical_ly|;\s*wv\)/i;
+  /WhatsApp|Instagram|FBAN|FBAV|FB_IAB|Messenger|MicroMessenger|Line\/|LinkedInApp|Snapchat|TikTok|BytedanceWebview|musical_ly|TwitterAndroid|Twitter for (?:iPhone|iPad)|\bBarcelona[ /]|;\s*wv\)/i;
 
 /**
  * iPhone/iPad/iPod pelo UA. O iPadOS 13+ pode se apresentar como Mac

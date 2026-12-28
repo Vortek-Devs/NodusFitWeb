@@ -69,6 +69,16 @@ describe("isInAppBrowser", () => {
     expect(isInAppBrowser(`${IPHONE_UA} Line/14.6.0`)).toBe(true);
   });
 
+  it("detects X/Twitter (Android and iOS) and Threads", () => {
+    // UA do WebView do X no Android (sem "; wv)" para provar que o token basta).
+    expect(isInAppBrowser(`${ANDROID_UA} TwitterAndroid/12.46.1-prod.01`)).toBe(true);
+    expect(isInAppBrowser(`${IPHONE_UA} Twitter for iPhone/10.63.1`)).toBe(true);
+    expect(isInAppBrowser(`${IPAD_UA} Twitter for iPad/10.63.1`)).toBe(true);
+    // Threads usa o codinome "Barcelona" no UA.
+    expect(isInAppBrowser(`${ANDROID_UA} Barcelona 437.0.0.36.79`)).toBe(true);
+    expect(isInAppBrowser(`${IPHONE_UA} Barcelona/437.0.0.36.79`)).toBe(true);
+  });
+
   it("does not flag regular mobile or desktop browsers", () => {
     expect(isInAppBrowser(ANDROID_UA)).toBe(false);
     expect(isInAppBrowser(IPHONE_UA)).toBe(false);

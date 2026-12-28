@@ -57,6 +57,8 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
   const sheetId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const installedRef = useRef(false);
+  // Trava novos toques enquanto o pedido nativo (prompt + userChoice) está em andamento.
+  const promptInFlightRef = useRef(false);
 
   useEffect(() => {
     const matchMedia =
@@ -191,9 +193,13 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
     environment.hasPrompt;
 
   async function handleTriggerClick() {
+    // Com o diálogo nativo aberto (ou o userChoice ainda pendente), um segundo toque
+    // não pode cair no passo a passo e abrir a folha atrás do diálogo.
+    if (promptInFlightRef.current) return;
     if (directPrompt) {
       const event = consumeInstallPrompt();
       if (event) {
+        promptInFlightRef.current = true;
         try {
           await event.prompt();
           try {
@@ -206,6 +212,9 @@ export function InstallAppCta({ tone }: { tone: "dark" | "light" }) {
           // Evento inválido ou expirado: abre o passo a passo do Android.
           setSheet({ guide: "android" });
           return;
+        } finally {
+          // Solta a trava no aceite, na recusa ou no erro.
+          promptInFlightRef.current = false;
         }
       }
     }

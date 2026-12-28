@@ -69,12 +69,15 @@ describe("inline capture script", () => {
         handlers.set(type, handler);
       }),
     };
+    // O objeto location é o mesmo do contexto: mudar pathname simula a navegação
+    // interna (client-side) sem recarregar o script inline.
+    const location = { pathname };
     const context = createContext({
       window: fakeWindow,
-      location: { pathname },
+      location,
     });
     new Script(PWA_INSTALL_CAPTURE_SCRIPT).runInContext(context);
-    return { fakeWindow, handlers };
+    return { fakeWindow, handlers, location };
   }
 
   it("only installs listeners on /acesso", () => {
@@ -108,5 +111,43 @@ describe("inline capture script", () => {
     handlers.get("appinstalled")?.({});
     expect(store.prompt).toBeNull();
     expect(store.installed).toBe(true);
+  });
+
+  it("stops suppressing and storing the prompt after navigating away from /acesso", () => {
+    const { fakeWindow, handlers, location } = runScript("/acesso");
+    const store = (fakeWindow as Record<string, unknown>)[PWA_INSTALL_GLOBAL] as {
+      prompt: unknown;
+      installed: boolean;
+    };
+
+    // Abriu em /acesso, mas navegou por dentro para outra rota antes do evento.
+    location.pathname = "/";
+    const preventDefault = vi.fn();
+    const event = promptEvent();
+    handlers.get("beforeinstallprompt")?.({ preventDefault, ...event });
+
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(store.prompt).toBeNull();
+
+    // appinstalled continua valendo em qualquer rota.
+    handlers.get("appinstalled")?.({});
+    expect(store.installed).toBe(true);
+  });
+
+  it("keeps suppressing and storing the prompt while still on /acesso", () => {
+    const { fakeWindow, handlers, location } = runScript("/acesso");
+    const store = (fakeWindow as Record<string, unknown>)[PWA_INSTALL_GLOBAL] as {
+      prompt: unknown;
+      installed: boolean;
+    };
+
+    location.pathname = "/acesso/";
+    const preventDefault = vi.fn();
+    const event = promptEvent();
+    handlers.get("beforeinstallprompt")?.({ preventDefault, ...event });
+
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect((store.prompt as BeforeInstallPromptEventLike).prompt).toBe(event.prompt);
+    expect(store.installed).toBe(false);
   });
 });
