@@ -12,9 +12,7 @@ describe("globals.css — tema do aviso de atualização e blocos do merge", () 
   it("aplica o aviso claro do Aluno somente dentro de @media (max-width: 1023px)", () => {
     const occurrences = css.split(NOTICE_LIGHT_SELECTOR).length - 1;
     expect(occurrences).toBe(1);
-    expect(css).toContain(
-      `@media (max-width: 1023px) {\n  ${NOTICE_LIGHT_SELECTOR} {`,
-    );
+    expect(css).toContain(`@media (max-width: 1023px) {\n  ${NOTICE_LIGHT_SELECTOR} {`);
 
     const mediaStart = css.indexOf("@media (max-width: 1023px) {");
     const mediaEnd = css.indexOf("\n}", mediaStart);
