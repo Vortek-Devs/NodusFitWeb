@@ -6018,6 +6018,35 @@ body:has(
     padding: 0;
   }
 
+  .f3b2-mobile-panel-toggle {
+    display: flex;
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: left;
+  }
+
+  .f3b2-mobile-toggle-icon {
+    flex-shrink: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-mobile-panel-toggle[aria-expanded="true"] .f3b2-mobile-toggle-icon {
+    transform: rotate(180deg);
+  }
+
   .f3b2-workout-grid > .f3b2-config {
     margin-bottom: 22px;
   }
@@ -6026,9 +6055,20 @@ body:has(
     margin-top: 19px;
   }
 
-  .f3b2-workout-form[data-editing="true"] .f3b2-config,
   .f3b2-workout-form[data-editing="true"] .f3b2-structure {
     display: none;
+  }
+
+  .f3b2-workout-form[data-editing="true"] .f3b2-config {
+    display: none;
+  }
+
+  .f3b2-workout-form[data-editing="true"][data-mobile-config-open="true"] .f3b2-config {
+    display: block;
+  }
+
+  .f3b2-workout-form[data-editing="true"] .f3b2-mobile-panel-toggle {
+    margin-bottom: 14px;
   }
 
   .f3b2-workout-form[data-editing="true"] .f3b2-library {
@@ -6047,6 +6087,24 @@ body:has(
   .f3b2-plan-form[data-editing="true"] .f3b2-plan-library,
   .f3b2-plan-form[data-editing="true"] .f3b2-week-summary {
     display: none;
+  }
+
+  .f3b2-plan-form[data-editing="true"][data-mobile-config-open="true"] .f3b2-plan-config {
+    display: block;
+  }
+
+  .f3b2-plan-form[data-editing="true"][data-mobile-library-open="true"]
+    .f3b2-plan-library {
+    display: block;
+    margin-top: 14px;
+  }
+
+  .f3b2-plan-form[data-editing="true"] .f3b2-mobile-config-toggle {
+    margin-bottom: 14px;
+  }
+
+  .f3b2-plan-form[data-editing="true"] .f3b2-mobile-library-toggle {
+    margin-top: 16px;
   }
 
   .f3b2-plan-form[data-empty-plan="true"] .f3b2-plan-workout,

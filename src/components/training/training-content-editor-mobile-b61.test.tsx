@@ -335,6 +335,47 @@ describe("mobile B61 — editor de treino e plano", () => {
     expect(container.querySelectorAll(".f3b2-library-item")).toHaveLength(1);
   });
 
+  it("editar treino no celular: nome e orientações acessíveis pelo painel móvel", async () => {
+    stubEditorViewport(true);
+    fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith(`/v1/workout-templates/${ids.template}`))
+        return Promise.resolve(Response.json(templateDraft));
+      if (url.includes("/v1/exercises/options"))
+        return Promise.resolve(Response.json(options));
+      if (url.includes("/v1/exercises?")) return Promise.resolve(paged([exercise]));
+      return Promise.reject(new Error(`Unexpected request: ${url}`));
+    });
+    const { container } = mount("modelo", ids.template);
+    await screen.findByText("Prescrição do movimento");
+
+    const form = container.querySelector(".f3b2-workout-form");
+    const toggle = screen.getByRole("button", { name: "Nome e orientações" });
+    expect(toggle).toHaveClass("f3b2-mobile-panel-toggle", "hidden", "max-lg:flex");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", "f3b2-workout-config-panel");
+    expect(form).not.toHaveAttribute("data-mobile-config-open");
+    expect(container.querySelector("#f3b2-workout-config-panel")).not.toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Ocultar nome e orientações");
+    expect(form).toHaveAttribute("data-mobile-config-open", "true");
+    const name = screen.getByLabelText("Nome do treino");
+    const guidance = screen.getByLabelText("Orientações do treino");
+    expect(name).toHaveValue("Treino de exemplo");
+    expect(guidance).toHaveValue("");
+    fireEvent.change(name, { target: { value: "Treino editado no celular" } });
+    fireEvent.change(guidance, { target: { value: "Manter postura firme." } });
+    expect(name).toHaveValue("Treino editado no celular");
+    expect(guidance).toHaveValue("Manter postura firme.");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent("Nome e orientações");
+    expect(form).not.toHaveAttribute("data-mobile-config-open");
+  });
+
   it("novo plano vazio: texto 'abaixo' no celular, vazio e biblioteca", async () => {
     fetchMock.mockImplementation((input) => {
       const url = String(input);
@@ -496,6 +537,76 @@ describe("mobile B61 — editor de treino e plano", () => {
     );
     expect(container.querySelector(".f3b2-plan-config")).not.toBeNull();
     expect(container.querySelector(".f3b2-plan-library")).not.toBeNull();
+  });
+
+  it("editar plano no celular: nome do plano e busca da biblioteca acessíveis", async () => {
+    stubEditorViewport(true);
+    fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith(`/v1/training-plans/${ids.plan}`))
+        return Promise.resolve(Response.json(planDraft));
+      if (url.includes("/v1/workout-templates?"))
+        return Promise.resolve(Response.json(paged([templateItem])));
+      return Promise.reject(new Error(`Unexpected request: ${url}`));
+    });
+    const { container } = mount("plano", ids.plan);
+    await screen.findByLabelText("Observação opcional");
+
+    const form = container.querySelector(".f3b2-plan-form");
+    const configToggle = screen.getByRole("button", { name: "Nome do plano" });
+    expect(configToggle).toHaveClass(
+      "f3b2-mobile-panel-toggle",
+      "f3b2-mobile-config-toggle",
+      "hidden",
+      "max-lg:flex",
+    );
+    expect(configToggle).toHaveAttribute("aria-expanded", "false");
+    expect(configToggle).toHaveAttribute("aria-controls", "f3b2-plan-config-panel");
+    expect(form).not.toHaveAttribute("data-mobile-config-open");
+    expect(container.querySelector("#f3b2-plan-config-panel")).not.toBeNull();
+
+    fireEvent.click(configToggle);
+    expect(configToggle).toHaveAttribute("aria-expanded", "true");
+    expect(configToggle).toHaveTextContent("Ocultar nome do plano");
+    expect(form).toHaveAttribute("data-mobile-config-open", "true");
+    const planName = screen.getByLabelText("Nome do plano");
+    expect(planName).toHaveValue("Plano de exemplo");
+    fireEvent.change(planName, { target: { value: "Plano editado no celular" } });
+    expect(planName).toHaveValue("Plano editado no celular");
+
+    const libraryToggle = screen.getByRole("button", { name: "Biblioteca de treinos" });
+    expect(libraryToggle).toHaveClass(
+      "f3b2-mobile-panel-toggle",
+      "f3b2-mobile-library-toggle",
+      "hidden",
+      "max-lg:flex",
+    );
+    expect(libraryToggle).toHaveAttribute("aria-expanded", "false");
+    expect(libraryToggle).toHaveAttribute("aria-controls", "f3b2-plan-library-panel");
+    expect(form).not.toHaveAttribute("data-mobile-library-open");
+    expect(container.querySelector("#f3b2-plan-library-panel")).not.toBeNull();
+
+    fireEvent.click(libraryToggle);
+    expect(libraryToggle).toHaveAttribute("aria-expanded", "true");
+    expect(libraryToggle).toHaveTextContent("Ocultar biblioteca de treinos");
+    expect(form).toHaveAttribute("data-mobile-library-open", "true");
+    const search = screen.getByLabelText("Buscar treino publicado");
+    expect(search).toHaveClass("f3b2-input");
+    fireEvent.change(search, { target: { value: "Supino" } });
+    expect(search).toHaveValue("Supino");
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([url]) =>
+            String(url).includes("/v1/workout-templates?") &&
+            String(url).includes("search=Supino"),
+        ),
+      ).toBe(true);
+    });
+
+    fireEvent.click(libraryToggle);
+    expect(libraryToggle).toHaveAttribute("aria-expanded", "false");
+    expect(form).not.toHaveAttribute("data-mobile-library-open");
   });
 
   it("plano publicado: atribuição com campos, botões e aluno ativo", async () => {

@@ -3,6 +3,7 @@
 import {
   IconArrowLeft,
   IconBarbell,
+  IconChevronDown,
   IconDeviceFloppy,
   IconPlus,
   IconSearch,
@@ -276,6 +277,7 @@ function WorkoutTemplateEditor({
   const [name, setName] = useState(initial?.name ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [showPreview, setShowPreview] = useState(false);
+  const [mobileConfigOpen, setMobileConfigOpen] = useState(false);
   const [blocks, setBlocks] = useState<TemplateBlockDraft[]>(() =>
     initial
       ? initial.blocks.map((block) => ({
@@ -492,6 +494,7 @@ function WorkoutTemplateEditor({
     <form
       className="f3b2-page f3b2-workout-form space-y-5"
       data-editing={initial ? "true" : undefined}
+      data-mobile-config-open={mobileConfigOpen ? "true" : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         void saveDraft();
@@ -517,7 +520,29 @@ function WorkoutTemplateEditor({
       {notice ? <EditorNotice>{notice}</EditorNotice> : null}
 
       <div className="f3b2-workout-grid grid items-start gap-4 xl:grid-cols-[16rem_minmax(24rem,1fr)_18rem] 2xl:grid-cols-[18rem_minmax(32rem,1fr)_20rem] 2xl:gap-5">
-        <aside className="f3b2-config overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
+        {initial ? (
+          <Button
+            aria-controls="f3b2-workout-config-panel"
+            aria-expanded={mobileConfigOpen}
+            className="f3b2-mobile-panel-toggle hidden max-lg:flex"
+            onClick={() => setMobileConfigOpen((open) => !open)}
+            type="button"
+            variant="outline"
+          >
+            <span>
+              {mobileConfigOpen ? "Ocultar nome e orientações" : "Nome e orientações"}
+            </span>
+            <IconChevronDown
+              aria-hidden="true"
+              className="f3b2-mobile-toggle-icon"
+              size={17}
+            />
+          </Button>
+        ) : null}
+        <aside
+          className="f3b2-config overflow-hidden rounded-2xl border border-border bg-surface shadow-card"
+          id="f3b2-workout-config-panel"
+        >
           <div className="f3b2-config-head border-b border-border-muted bg-page/70 p-5">
             <p className="f3b2-kicker f3b2-kicker-brand text-[10px] font-bold uppercase tracking-[0.16em] text-ink-brand">
               Configuração · 01
@@ -1010,6 +1035,8 @@ function TrainingPlanEditor({
   const initialWorkoutEntityId = useId();
   const generatedClientEntityIds = useRef(new Map<string, string>());
   const [name, setName] = useState(initial?.name ?? "");
+  const [mobileConfigOpen, setMobileConfigOpen] = useState(false);
+  const [mobileLibraryOpen, setMobileLibraryOpen] = useState(false);
   const [workouts, setWorkouts] = useState<PlanWorkoutDraft[]>(() =>
     initial
       ? initial.workouts.map((workout) => ({
@@ -1227,6 +1254,8 @@ function TrainingPlanEditor({
       className="f3b2-page f3b2-plan-form space-y-5"
       data-editing={initial ? "true" : undefined}
       data-empty-plan={showMobileEmpty ? "true" : undefined}
+      data-mobile-config-open={mobileConfigOpen ? "true" : undefined}
+      data-mobile-library-open={mobileLibraryOpen ? "true" : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         void saveDraft();
@@ -1252,7 +1281,27 @@ function TrainingPlanEditor({
       {notice ? <EditorNotice>{notice}</EditorNotice> : null}
 
       <div className="f3b2-plan-grid grid items-start gap-4 xl:grid-cols-[17rem_minmax(22rem,1fr)_20rem]">
-        <aside className="f3b2-plan-config space-y-4 rounded-xl border border-border bg-surface p-4">
+        {initial ? (
+          <Button
+            aria-controls="f3b2-plan-config-panel"
+            aria-expanded={mobileConfigOpen}
+            className="f3b2-mobile-panel-toggle f3b2-mobile-config-toggle hidden max-lg:flex"
+            onClick={() => setMobileConfigOpen((open) => !open)}
+            type="button"
+            variant="outline"
+          >
+            <span>{mobileConfigOpen ? "Ocultar nome do plano" : "Nome do plano"}</span>
+            <IconChevronDown
+              aria-hidden="true"
+              className="f3b2-mobile-toggle-icon"
+              size={17}
+            />
+          </Button>
+        ) : null}
+        <aside
+          className="f3b2-plan-config space-y-4 rounded-xl border border-border bg-surface p-4"
+          id="f3b2-plan-config-panel"
+        >
           <h2 className="f3b2-section-title font-display text-lg tracking-normal text-ink-primary">
             Configurar
           </h2>
@@ -1476,7 +1525,31 @@ function TrainingPlanEditor({
           </Button>
         </main>
 
-        <aside className="f3b2-plan-library overflow-hidden rounded-xl border border-border bg-surface">
+        {initial ? (
+          <Button
+            aria-controls="f3b2-plan-library-panel"
+            aria-expanded={mobileLibraryOpen}
+            className="f3b2-mobile-panel-toggle f3b2-mobile-library-toggle hidden max-lg:flex"
+            onClick={() => setMobileLibraryOpen((open) => !open)}
+            type="button"
+            variant="outline"
+          >
+            <span>
+              {mobileLibraryOpen
+                ? "Ocultar biblioteca de treinos"
+                : "Biblioteca de treinos"}
+            </span>
+            <IconChevronDown
+              aria-hidden="true"
+              className="f3b2-mobile-toggle-icon"
+              size={17}
+            />
+          </Button>
+        ) : null}
+        <aside
+          className="f3b2-plan-library overflow-hidden rounded-xl border border-border bg-surface"
+          id="f3b2-plan-library-panel"
+        >
           <header className="f3b2-plan-library-head border-b border-border p-4">
             <h2 className="f3b2-plan-library-title font-display text-lg tracking-normal text-ink-primary">
               Biblioteca
