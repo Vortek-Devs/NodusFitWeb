@@ -975,4 +975,50 @@ describe("HomeOverviewClient", () => {
       "min-h-[52px]",
     );
   });
+
+  it("only claims the next expiry day when every pending invite is in the overview sample", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-28T12:00:00Z"));
+    try {
+      const future = {
+        id: "66666666-6666-4666-8666-666666666666",
+        email: "futuro@example.test",
+        createdAt: "2026-12-28T12:00:00Z",
+        expiresAt: "2027-01-02T12:00:00Z",
+      };
+      const singlePending = makeOverview({
+        invites: { pending: 1, used: 0, expired: 0, revoked: 0 },
+        pendingInvites: [future],
+      });
+      fetchMock.mockImplementation(async (input) =>
+        isOverviewRequest(input)
+          ? overviewResponse(singlePending)
+          : exercisePage([agachamento]),
+      );
+      const first = renderDashboard();
+      const summary = await screen.findByRole("region", { name: "Resumo do painel" });
+      expect(within(summary).getByText("próxima expira em 5 dias")).toBeInTheDocument();
+      first.unmount();
+
+      const truncatedPending = makeOverview({
+        invites: { pending: 9, used: 1, expired: 1, revoked: 0 },
+        pendingInvites: [future],
+      });
+      fetchMock.mockImplementation(async (input) =>
+        isOverviewRequest(input)
+          ? overviewResponse(truncatedPending)
+          : exercisePage([agachamento]),
+      );
+      renderDashboard();
+      const secondSummary = await screen.findByRole("region", {
+        name: "Resumo do painel",
+      });
+      expect(within(secondSummary).queryByText(/próxima expira/)).toBeNull();
+      expect(
+        within(secondSummary).getByText("1 usados · 1 expirados · 0 revogados"),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

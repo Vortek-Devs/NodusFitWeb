@@ -40,6 +40,7 @@ import {
 import { listStudents } from "@/features/students/students-api";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import type { StudentListFilter, StudentListItem } from "@/lib/contracts/students";
+import { getInitials } from "@/lib/format/initials";
 import { StudentInviteForm } from "./student-invite-form";
 import { StudentInvitesPanel } from "./student-invites-panel";
 import { StudentLoading, StudentQueryError } from "./student-query-state";
@@ -481,14 +482,4 @@ function FilterEditor({
 function FilterTimerBoundary({ cancel }: { cancel: () => void }) {
   useMountEffect(() => cancel);
   return null;
-}
-
-function getInitials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toLocaleUpperCase("pt-BR");
 }

@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { setUpdateNoticeOverlayOpen } from "@/components/pwa/update-notice-overlay";
 import { Button } from "@/components/ui/button";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
+import { getInitials } from "@/lib/format/initials";
 import { cn } from "@/lib/utils";
 
 const focus =
@@ -427,14 +428,4 @@ function MobileMenuItem({
       {label}
     </Link>
   );
-}
-
-function getInitials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toLocaleUpperCase("pt-BR");
 }

@@ -23,6 +23,7 @@ import { PersonalMobileTopbar } from "@/components/app/personal-mobile-topbar";
 import { Button } from "@/components/ui/button";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
 import { authClient } from "@/lib/auth-client";
+import { getInitials } from "@/lib/format/initials";
 import { cn } from "@/lib/utils";
 
 interface IconProps {
@@ -435,14 +436,4 @@ function getMobilePageTitle(pathname: string) {
   if (pathname === "/personal/dashboard") return "Dashboard";
   if (pathname === "/personal/profile") return "Meu perfil";
   return getPageTitle(pathname);
-}
-
-function getInitials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toLocaleUpperCase("pt-BR");
 }

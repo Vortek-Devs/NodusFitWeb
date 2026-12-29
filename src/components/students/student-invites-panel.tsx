@@ -2,7 +2,7 @@
 
 import { IconChevronLeft, IconChevronRight, IconMail } from "@tabler/icons-react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatNodusDate } from "@/features/students/format-student-date";
 import {
@@ -11,6 +11,7 @@ import {
   listInvites,
   revokeInvite,
 } from "@/features/students/students-api";
+import { useModalSheet } from "@/hooks/use-modal-sheet";
 import { NodusApiError } from "@/lib/api/nodus-api-client";
 import type { InviteStatus } from "@/lib/contracts/nodus-api";
 
@@ -50,6 +51,9 @@ export function StudentInvitesPanel({
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState("");
+  const confirmSheetRef = useRef<HTMLElement | null>(null);
+  const confirmingEmailRef = useRef<string | null>(null);
+  const restoreFocusEmailRef = useRef<string | null>(null);
 
   const filter = { ...DEFAULT_INVITE_FILTER, page };
   const query = useQuery({
@@ -78,10 +82,32 @@ export function StudentInvitesPanel({
     }
   }
 
+  const cancelConfirm = useCallback(() => {
+    restoreFocusEmailRef.current = confirmingEmailRef.current;
+    setConfirmingId(null);
+    setRevokeError("");
+  }, []);
+
+  useEffect(() => {
+    if (confirmingId !== null) return;
+    const email = restoreFocusEmailRef.current;
+    if (!email) return;
+    restoreFocusEmailRef.current = null;
+    const triggers = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("button[data-revoke-trigger]"),
+    );
+    triggers.find((button) => button.dataset.revokeTrigger === email)?.focus();
+  }, [confirmingId]);
+
   const data = query.data;
   const pageCount = data ? Math.max(1, Math.ceil(data.totalCount / filter.pageSize)) : 1;
   const confirmingInvite =
     data?.items.find((invite) => invite.id === confirmingId) ?? null;
+  const { modalActive } = useModalSheet({
+    open: Boolean(confirmingInvite),
+    onClose: cancelConfirm,
+    panelRef: confirmSheetRef,
+  });
 
   return (
     <section
@@ -152,14 +178,6 @@ export function StudentInvitesPanel({
           </div>
         ) : data ? (
           <>
-            {revokeError ? (
-              <p
-                className="mb-3 rounded-xl border border-danger-bg bg-danger-bg/40 px-3 py-2 text-sm text-danger-text lg:rounded-md"
-                role="alert"
-              >
-                {revokeError}
-              </p>
-            ) : null}
             <ul
               aria-label="Convites enviados"
               aria-busy={query.isFetching}
@@ -172,12 +190,6 @@ export function StudentInvitesPanel({
                     className="flex flex-row items-center justify-between gap-3 p-4 lg:flex-row"
                     key={invite.id}
                   >
-                    <span
-                      aria-hidden="true"
-                      className="hidden shrink-0 text-ink-tertiary lg:inline-flex"
-                    >
-                      <IconMail size={20} stroke={1.8} />
-                    </span>
                     <span
                       aria-hidden="true"
                       className="inline-flex shrink-0 text-ink-tertiary lg:hidden"
@@ -200,27 +212,98 @@ export function StudentInvitesPanel({
                         </span>
                       </div>
                     </div>
-                    {invite.status === "PENDING" && !confirming ? (
-                      <Button
-                        aria-label={`Revogar convite de ${invite.email}`}
-                        className="shrink-0 self-start rounded-md border-transparent bg-transparent px-2 text-[13px] font-extrabold text-ink-brand hover:bg-hover lg:self-auto lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:px-4 lg:text-sm lg:font-semibold lg:text-ink-primary"
-                        disabled={revokingId === invite.id}
-                        onClick={() => {
-                          setConfirmingId(invite.id);
-                          setRevokeError("");
-                        }}
-                        type="button"
-                        variant="outline"
-                      >
-                        <span className="lg:hidden">Revogar</span>
-                        <span className="hidden lg:inline">Revogar convite</span>
-                      </Button>
+                    {invite.status === "PENDING" ? (
+                      confirming ? (
+                        <>
+                          <div
+                            aria-hidden="true"
+                            className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+                            data-testid="revoke-confirm-overlay"
+                          />
+                          <section
+                            aria-labelledby="revoke-confirm-title"
+                            aria-modal={modalActive ? "true" : undefined}
+                            className="fixed inset-x-0 bottom-0 z-50 flex w-full flex-col gap-2 rounded-t-2xl border-t border-border bg-surface p-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] shadow-modal lg:static lg:z-auto lg:w-auto lg:items-end lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+                            data-testid="revoke-confirm-sheet"
+                            ref={modalActive ? confirmSheetRef : undefined}
+                            role="dialog"
+                            tabIndex={modalActive ? -1 : undefined}
+                          >
+                            <h3
+                              className="font-display text-[24px] uppercase leading-7 tracking-normal text-ink-primary lg:hidden"
+                              id="revoke-confirm-title"
+                            >
+                              Revogar este convite?
+                            </h3>
+                            <p className="text-sm text-ink-secondary lg:hidden">
+                              O link enviado para {invite.email} deixa de funcionar.
+                            </p>
+                            <p className="hidden text-sm text-ink-secondary lg:block">
+                              Revogar este convite? O link deixa de funcionar.
+                            </p>
+                            {revokeError ? (
+                              <p
+                                className="rounded-xl border border-danger-bg bg-danger-bg/40 px-3 py-2 text-sm text-danger-text lg:rounded-md"
+                                role="alert"
+                              >
+                                {revokeError}
+                              </p>
+                            ) : null}
+                            <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap">
+                              <Button
+                                aria-label={`Confirmar revogação do convite de ${invite.email}`}
+                                className="min-h-[52px] w-full rounded-[14px] border border-danger/60 bg-transparent text-[15px] font-extrabold text-danger-text hover:bg-danger-bg/40 lg:min-h-11 lg:w-auto lg:rounded-[12px] lg:border-transparent lg:bg-danger-bg lg:text-sm lg:font-semibold lg:text-danger-text lg:hover:bg-danger-bg/80"
+                                disabled={revokingId === invite.id}
+                                onClick={() => {
+                                  restoreFocusEmailRef.current = invite.email;
+                                  void confirmRevoke(invite.id);
+                                }}
+                                type="button"
+                                variant="destructive"
+                              >
+                                <span className="lg:hidden">Revogar convite</span>
+                                <span className="hidden lg:inline">
+                                  {revokingId === invite.id
+                                    ? "Revogando…"
+                                    : "Confirmar revogação"}
+                                </span>
+                              </Button>
+                              <Button
+                                className="min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-[12px] lg:border-transparent lg:bg-transparent lg:text-sm lg:font-semibold"
+                                disabled={revokingId === invite.id}
+                                onClick={cancelConfirm}
+                                type="button"
+                                variant="outline"
+                              >
+                                Cancelar
+                              </Button>
+                            </div>
+                          </section>
+                        </>
+                      ) : (
+                        <Button
+                          aria-label={`Revogar convite de ${invite.email}`}
+                          className="shrink-0 self-start rounded-md border-transparent bg-transparent px-2 text-[13px] font-extrabold text-ink-brand hover:bg-hover lg:self-auto lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:px-4 lg:text-sm lg:font-semibold lg:text-ink-primary"
+                          data-revoke-trigger={invite.email}
+                          disabled={revokingId === invite.id}
+                          onClick={() => {
+                            confirmingEmailRef.current = invite.email;
+                            setConfirmingId(invite.id);
+                            setRevokeError("");
+                          }}
+                          type="button"
+                          variant="outline"
+                        >
+                          <span className="lg:hidden">Revogar</span>
+                          <span className="hidden lg:inline">Revogar convite</span>
+                        </Button>
+                      )
                     ) : null}
                     {(invite.status === "EXPIRED" || invite.status === "REVOKED") &&
                     onRenewInvite ? (
                       <Button
                         aria-label={`Novo link para ${invite.email}`}
-                        className="shrink-0 self-start rounded-md border-transparent bg-transparent px-2 text-[13px] font-extrabold text-ink-brand hover:bg-hover lg:self-auto lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:px-4 lg:text-sm lg:font-semibold lg:text-ink-primary"
+                        className="shrink-0 self-start rounded-md border-transparent bg-transparent px-2 text-[13px] font-extrabold text-ink-brand hover:bg-hover lg:hidden"
                         onClick={() => onRenewInvite(invite.email)}
                         type="button"
                         variant="outline"
@@ -232,58 +315,6 @@ export function StudentInvitesPanel({
                 );
               })}
             </ul>
-            {confirmingInvite ? (
-              <>
-                <div
-                  aria-hidden="true"
-                  className="fixed inset-0 z-40 bg-black/60 lg:hidden"
-                  data-testid="revoke-confirm-overlay"
-                />
-                <section
-                  aria-labelledby="revoke-confirm-title"
-                  className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-border bg-surface p-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] shadow-modal lg:static lg:z-auto lg:mt-3 lg:rounded-lg lg:border lg:border-border-muted lg:bg-page lg:p-4 lg:shadow-none"
-                  data-testid="revoke-confirm-sheet"
-                >
-                  <h3
-                    className="font-display text-[24px] uppercase leading-7 tracking-normal text-ink-primary"
-                    id="revoke-confirm-title"
-                  >
-                    Revogar este convite?
-                  </h3>
-                  <p className="mt-1 hidden text-sm text-ink-secondary lg:block">
-                    Revogar este convite? O link deixa de funcionar.
-                  </p>
-                  <p className="mt-1 text-sm text-ink-secondary lg:hidden">
-                    O link enviado para {confirmingInvite.email} deixa de funcionar.
-                  </p>
-                  <div className="mt-4 flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
-                    <Button
-                      aria-label={`Confirmar revogação do convite de ${confirmingInvite.email}`}
-                      className="min-h-[52px] w-full rounded-[14px] border-danger/60 bg-transparent text-[15px] font-extrabold text-danger-text hover:bg-danger-bg/40 lg:min-h-11 lg:w-auto lg:rounded-lg lg:border-border lg:bg-surface lg:text-sm lg:font-semibold lg:text-ink-primary lg:hover:bg-hover"
-                      disabled={revokingId === confirmingInvite.id}
-                      onClick={() => void confirmRevoke(confirmingInvite.id)}
-                      type="button"
-                      variant="outline"
-                    >
-                      <span className="lg:hidden">Revogar convite</span>
-                      <span className="hidden lg:inline">Confirmar revogação</span>
-                    </Button>
-                    <Button
-                      className="min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
-                      disabled={revokingId === confirmingInvite.id}
-                      onClick={() => {
-                        setConfirmingId(null);
-                        setRevokeError("");
-                      }}
-                      type="button"
-                      variant="outline"
-                    >
-                      Cancelar
-                    </Button>
-                  </div>
-                </section>
-              </>
-            ) : null}
             {pageCount > 1 ? (
               <nav
                 aria-label="Paginação dos convites"

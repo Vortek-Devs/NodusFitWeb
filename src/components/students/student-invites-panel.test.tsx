@@ -179,9 +179,15 @@ describe("StudentInvitesPanel", () => {
       }),
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
       "Este convite não pode mais ser revogado porque já foi utilizado ou expirou.",
     );
+    expect(alert).toBeVisible();
+    const confirmDialog = screen.getByRole("dialog", {
+      name: "Revogar este convite?",
+    });
+    expect(confirmDialog).toContainElement(alert);
     expect(screen.getByText("Pendente")).toBeInTheDocument();
     expect(
       screen.getByRole("button", {

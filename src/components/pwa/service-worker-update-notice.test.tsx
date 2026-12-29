@@ -401,13 +401,16 @@ describe("ServiceWorkerUpdateNotice", () => {
     expect(css).toContain("html[data-pwa-opening] .pwa-update-notice {");
     expect(css).toContain("html:has(.student-theme) .pwa-update-notice {");
     // Campo focado usa máscara visual: a região viva continua no DOM e anunciável.
-    expect(css).toContain('input[type="text"]:focus');
-    expect(css).toContain('[contenteditable="true"]:focus');
-    expect(css).toMatch(
-      /body:has\([\s\S]*?\[contenteditable="true"\]:focus\s*\)\s*\.pwa-update-notice\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/,
+    // Cobre input sem type e type=date, excluindo apenas checkbox/radio/range/botões/arquivo.
+    const compactCss = css.replace(/\s+/g, " ");
+    expect(compactCss).toContain(
+      'input:not( [type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="file"] ):focus',
     );
-    expect(css).not.toMatch(
-      /body:has\([\s\S]*?\[contenteditable="true"\]:focus\s*\)\s*\.pwa-update-notice\s*\{[^}]*display:\s*none/,
+    expect(compactCss).toContain(
+      '[contenteditable="true"]:focus ) .pwa-update-notice { opacity: 0; pointer-events: none; }',
+    );
+    expect(compactCss).not.toMatch(
+      /body:has\( input:not\([\s\S]*?\[contenteditable="true"\]:focus \) \.pwa-update-notice \{ display: none;/,
     );
     expect(css).toContain(".pwa-update-notice-suppressed {");
     expect(css).toContain(".pwa-update-notice-idle {");

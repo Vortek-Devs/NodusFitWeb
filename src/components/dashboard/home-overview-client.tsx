@@ -28,6 +28,7 @@ import { DEFAULT_PERSONAL_OVERVIEW_LIMITS } from "@/features/personal-overview/p
 import { formatNodusDate } from "@/features/students/format-student-date";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { NodusApiError } from "@/lib/api/nodus-api-client";
+import { getInitials } from "@/lib/format/initials";
 import { cn } from "@/lib/utils";
 
 interface IconProps {
@@ -672,16 +673,20 @@ function pendingInvitesDetail(
   pendingInvites: ReadonlyArray<{ expiresAt: string }>,
   invites: { pending: number; used: number; expired: number; revoked: number },
 ) {
-  const now = Date.now();
-  let soonest: number | null = null;
-  for (const invite of pendingInvites) {
-    const time = new Date(invite.expiresAt).getTime();
-    if (Number.isNaN(time) || time < now) continue;
-    if (soonest === null || time < soonest) soonest = time;
-  }
-  if (soonest !== null) {
-    const days = Math.max(0, Math.ceil((soonest - now) / 86_400_000));
-    return `próxima expira em ${days} ${days === 1 ? "dia" : "dias"}`;
+  // A amostra da overview é limitada (pendingInvitesLimit=5); só dá para afirmar
+  // qual expira primeiro quando todos os convites pendentes estão na amostra.
+  if (invites.pending > 0 && invites.pending <= pendingInvites.length) {
+    const now = Date.now();
+    let soonest: number | null = null;
+    for (const invite of pendingInvites) {
+      const time = new Date(invite.expiresAt).getTime();
+      if (Number.isNaN(time) || time < now) continue;
+      if (soonest === null || time < soonest) soonest = time;
+    }
+    if (soonest !== null) {
+      const days = Math.max(0, Math.ceil((soonest - now) / 86_400_000));
+      return `próxima expira em ${days} ${days === 1 ? "dia" : "dias"}`;
+    }
   }
   return `${invites.used} usados · ${invites.expired} expirados · ${invites.revoked} revogados`;
 }
@@ -897,16 +902,6 @@ function QuickAction({
   );
 }
 
-function getInitials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toLocaleUpperCase("pt-BR");
-}
-
 function DashboardError({ error, retry }: { error: Error; retry: () => void }) {
   const api = error instanceof NodusApiError ? error : null;
   if (api?.status === 401) return <SessionExpired />;
@@ -915,7 +910,7 @@ function DashboardError({ error, retry }: { error: Error; retry: () => void }) {
   return (
     <section
       role="alert"
-      className="rounded-[20px] border border-border bg-surface p-5 text-center lg:rounded-lg lg:p-4 lg:text-left"
+      className="rounded-[20px] border border-border bg-surface p-5 text-center lg:rounded-lg lg:p-5 lg:text-left"
     >
       <span
         aria-hidden="true"
@@ -954,7 +949,8 @@ function DashboardError({ error, retry }: { error: Error; retry: () => void }) {
       ) : null}
       {!onboarding && !denied ? (
         <Button
-          className="mt-4 min-h-[52px] w-full rounded-[14px] bg-brand-400 text-[15px] font-extrabold text-on-brand hover:bg-brand-300 lg:min-h-11 lg:w-auto lg:rounded-lg lg:border lg:border-border lg:bg-transparent lg:text-sm lg:font-semibold lg:text-ink-primary lg:hover:bg-hover"
+          variant="outline"
+          className="mt-4 min-h-[52px] w-full rounded-[14px] border-transparent bg-brand-400 text-[15px] font-extrabold text-on-brand hover:bg-brand-300 lg:min-h-11 lg:w-auto lg:rounded-lg lg:border-border lg:bg-surface lg:text-sm lg:font-semibold lg:text-ink-primary lg:hover:bg-hover"
           onClick={retry}
         >
           Tentar novamente

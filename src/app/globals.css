@@ -4902,13 +4902,14 @@ html[data-pwa-opening] .pwa-update-notice {
    Máscara visual (sem display:none) para a região viva continuar anunciável ao leitor
    de tela quando o aviso surge enquanto o campo está focado. */
 body:has(
-  input[type="text"]:focus,
-  input[type="email"]:focus,
-  input[type="password"]:focus,
-  input[type="search"]:focus,
-  input[type="tel"]:focus,
-  input[type="number"]:focus,
-  input[type="url"]:focus,
+  input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="button"],
+      [type="submit"],
+      [type="file"]
+    ):focus,
   textarea:focus,
   select:focus,
   [contenteditable="true"]:focus

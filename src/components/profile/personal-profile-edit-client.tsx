@@ -489,7 +489,7 @@ export function PersonalProfileEditClient({
 
   if (!ready) {
     return (
-      <p className="text-sm text-ink-secondary lg:text-left" role="status">
+      <p className="text-sm text-ink-secondary" role="status">
         Carregando dados profissionais…
       </p>
     );

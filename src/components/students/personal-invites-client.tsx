@@ -1,7 +1,7 @@
 "use client";
 
 import { IconPlus } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StudentInviteForm } from "./student-invite-form";
 import { StudentInvitesPanel } from "./student-invites-panel";
@@ -10,6 +10,20 @@ export function PersonalInvitesClient() {
   const [inviteFormOpen, setInviteFormOpen] = useState(false);
   const [inviteSeedEmail, setInviteSeedEmail] = useState("");
   const [inviteFormKey, setInviteFormKey] = useState(0);
+  const formContainerRef = useRef<HTMLDivElement | null>(null);
+  const focusFormRef = useRef(false);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run scroll/focus when a renewed invite remounts the form with a new key
+  useEffect(() => {
+    if (!inviteFormOpen || !focusFormRef.current) return;
+    focusFormRef.current = false;
+    const container = formContainerRef.current;
+    if (!container) return;
+    if (typeof container.scrollIntoView === "function") {
+      container.scrollIntoView({ block: "start" });
+    }
+    container.querySelector<HTMLInputElement>("#student-invite-email")?.focus();
+  }, [inviteFormKey, inviteFormOpen]);
 
   function openBlankInviteForm() {
     setInviteSeedEmail("");
@@ -26,6 +40,7 @@ export function PersonalInvitesClient() {
   }
 
   function renewInvite(email: string) {
+    focusFormRef.current = true;
     setInviteSeedEmail(email);
     setInviteFormKey((key) => key + 1);
     setInviteFormOpen(true);
@@ -54,7 +69,9 @@ export function PersonalInvitesClient() {
         </Button>
       </header>
       {inviteFormOpen ? (
-        <StudentInviteForm initialEmail={inviteSeedEmail} key={inviteFormKey} />
+        <div ref={formContainerRef}>
+          <StudentInviteForm initialEmail={inviteSeedEmail} key={inviteFormKey} />
+        </div>
       ) : null}
       <StudentInvitesPanel onRenewInvite={renewInvite} showHeader={false} />
     </div>
