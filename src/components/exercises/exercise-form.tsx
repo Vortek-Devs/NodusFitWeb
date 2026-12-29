@@ -380,7 +380,7 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
 
         <fieldset
           aria-describedby={fieldErrors.muscles ? "exercise-muscles-error" : undefined}
-          className="f3b1-checklist f3b1-muscles rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-xl max-lg:p-3 max-lg:pb-3.5"
+          className="f3b1-checklist f3b1-muscles rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-xl max-lg:p-3 max-lg:pb-[11px]"
         >
           <legend className="px-1 text-base font-bold text-ink-primary max-lg:float-left max-lg:w-full max-lg:px-0 max-lg:text-[15px] max-lg:leading-5">
             Grupos musculares
@@ -388,14 +388,14 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
           <p className="mt-1 text-sm text-ink-secondary max-lg:clear-both max-lg:mt-1 max-lg:text-[12px] max-lg:leading-[17px]">
             Um grupo não pode ser principal e secundário ao mesmo tempo.
           </p>
-          <ul className="mt-4 divide-y divide-border-muted max-lg:mt-3.5 max-lg:divide-y-0 max-lg:space-y-[11px]">
+          <ul className="mt-4 divide-y divide-border-muted max-lg:mt-3.5 max-lg:divide-y-0 max-lg:space-y-2">
             {options.muscleGroups.map((option) => {
               const primary = draft.primaryMuscleGroupIds.includes(option.id);
               const secondary = draft.secondaryMuscleGroupIds.includes(option.id);
               return (
                 <li
                   key={option.id}
-                  className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4 max-lg:grid-cols-2 max-lg:gap-x-2.5 max-lg:gap-y-0 max-lg:py-0"
+                  className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4 max-lg:grid-cols-2 max-lg:gap-x-2.5 max-lg:gap-y-[3px] max-lg:py-0"
                 >
                   <span className="font-medium text-ink-primary max-lg:col-span-2 max-lg:block max-lg:text-[13px] max-lg:font-bold max-lg:leading-5">
                     {option.name}
@@ -577,7 +577,7 @@ function OptionChecklist({
   return (
     <fieldset
       aria-describedby={error ? "exercise-equipment-error" : undefined}
-      className="f3b1-checklist rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-xl max-lg:p-3 max-lg:pb-2.5"
+      className="f3b1-checklist rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-xl max-lg:p-3 max-lg:pb-[7px]"
     >
       <legend className="px-1 text-base font-bold text-ink-primary max-lg:float-left max-lg:w-full max-lg:px-0 max-lg:text-[15px] max-lg:leading-5">
         {legend}
@@ -588,7 +588,7 @@ function OptionChecklist({
       {options.length === 0 ? (
         <p className="mt-4 text-sm text-ink-secondary">Nenhuma opção disponível.</p>
       ) : (
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 max-lg:mt-2 max-lg:grid-cols-2 max-lg:gap-x-2 max-lg:gap-y-0">
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 max-lg:mt-[11px] max-lg:grid-cols-2 max-lg:gap-x-2 max-lg:gap-y-0">
           {options.map((option) => (
             <CheckLabel
               key={option.id}
@@ -626,7 +626,7 @@ function CheckLabel({
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="f3b1-checkbox size-5 shrink-0 accent-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        className="f3b1-checkbox size-5 shrink-0 max-lg:appearance-none accent-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       />
       <span>{text}</span>
     </label>

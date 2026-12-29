@@ -112,7 +112,7 @@ describe("mobile B61 — exercício (novo, editar, leitura, arquivamento)", () =
     const muscleLabel = screen.getByRole("checkbox", {
       name: "Peito como grupo principal",
     });
-    expect(muscleLabel).toHaveClass("f3b1-checkbox");
+    expect(muscleLabel).toHaveClass("f3b1-checkbox", "max-lg:appearance-none");
     expect(muscleLabel.closest("li")).toHaveClass("max-lg:grid-cols-2");
     const actions = screen.getByRole("button", { name: "Criar exercício" })
       .parentElement as HTMLElement;
@@ -225,7 +225,8 @@ describe("mobile B61 — exercício (novo, editar, leitura, arquivamento)", () =
     mount({ exerciseId });
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Não foi possível carregar o exercício");
-    expect(alert).toHaveTextContent("Verifique sua conexão e tente novamente.");
+    expect(alert).toHaveTextContent("Solicitação indisponível.");
+    expect(alert).toHaveTextContent("Correlação: trace-exercise");
     expect(within(alert).getByRole("button", { name: "Tentar novamente" })).toBeVisible();
   });
 });

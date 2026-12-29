@@ -321,7 +321,22 @@ describe("mobile B61 — exercícios", () => {
     }
   });
 
-  it("erro: mensagem para celular, código sem correlação visível e tentar novamente", async () => {
+  it("erro de rede: mantém a dica de conexão só no celular e o texto genérico no desktop", async () => {
+    fetchMock.mockImplementation((input) =>
+      String(input).endsWith("/options")
+        ? Promise.resolve(Response.json(options))
+        : Promise.reject(new TypeError("Failed to fetch")),
+    );
+    renderCatalog();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Não foi possível carregar os exercícios");
+    expect(within(alert).getByText("Tente novamente.")).toHaveClass("max-lg:hidden");
+    expect(
+      within(alert).getByText("Verifique sua conexão e tente novamente."),
+    ).toHaveClass("hidden", "max-lg:inline");
+  });
+
+  it("erro: mantém a mensagem da API, o código e a correlação visíveis no celular", async () => {
     fetchMock.mockImplementation((input) =>
       String(input).endsWith("/options")
         ? Promise.resolve(Response.json(options))
@@ -331,10 +346,10 @@ describe("mobile B61 — exercícios", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveClass("max-lg:px-4", "max-lg:pb-2.5");
     expect(alert).toHaveTextContent("Não foi possível carregar os exercícios");
-    expect(alert).toHaveTextContent("Verifique sua conexão e tente novamente.");
+    expect(alert).toHaveTextContent("Solicitação indisponível.");
     expect(alert).toHaveTextContent("EXERCISE_CATALOG_UNAVAILABLE");
     const trace = within(alert).getByText(/Correlação: trace-exercise/);
-    expect(trace).toHaveClass("max-lg:hidden");
+    expect(trace).not.toHaveClass("max-lg:hidden");
     const retry = within(alert).getByRole("button", { name: "Tentar novamente" });
     expect(retry).toHaveClass(
       "max-lg:-mb-5",

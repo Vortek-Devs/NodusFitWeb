@@ -54,8 +54,10 @@ export function ExerciseQueryError({
       : forbidden
         ? "Sua conta não tem permissão para consultar este catálogo."
         : (api?.message ?? "Tente novamente.");
+  // Erros da API mantêm a mensagem recebida também no celular; a dica de conexão
+  // fica só para falhas sem resposta (rede/TypeError).
   const mobileMessage =
-    remediation || notFound || forbidden
+    remediation || notFound || forbidden || api
       ? primaryMessage
       : "Verifique sua conexão e tente novamente.";
 
@@ -88,9 +90,7 @@ export function ExerciseQueryError({
       {api && (
         <p className="mt-2 break-all text-xs text-ink-secondary max-lg:mt-1.5 max-lg:leading-4">
           Código: {api.code}
-          {api.traceId ? (
-            <span className="max-lg:hidden"> · Correlação: {api.traceId}</span>
-          ) : null}
+          {api.traceId ? <span> · Correlação: {api.traceId}</span> : null}
         </p>
       )}
       {onboarding && (

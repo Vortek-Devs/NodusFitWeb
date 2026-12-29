@@ -5751,6 +5751,8 @@ body:has(input:focus, textarea:focus, select:focus, [contenteditable="true"]:foc
 
   .f3b1-select {
     appearance: none;
+    /* O SVG inline em data URI não resolve var(); o traço usa o valor do token
+       --color-text-tertiary do tema escuro (#a1a1a6). */
     background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%275%27 viewBox=%270 0 8 5%27%3E%3Cpath d=%27M1 1l3 3 3-3%27 stroke=%27%23a1a1a6%27 stroke-width=%271.5%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 18px center;
@@ -5768,13 +5770,14 @@ body:has(input:focus, textarea:focus, select:focus, [contenteditable="true"]:foc
   }
 
   .f3b1-checkbox {
+    appearance: none;
     display: inline-grid;
     width: 22px;
     height: 22px;
     margin: 0;
     flex-shrink: 0;
     place-content: center;
-    border: 1.5px solid #7b7b80;
+    border: 1.5px solid color-mix(in srgb, var(--color-text-tertiary) 75%, transparent);
     border-radius: 6px;
     background: transparent;
   }
@@ -5784,13 +5787,13 @@ body:has(input:focus, textarea:focus, select:focus, [contenteditable="true"]:foc
     height: 12px;
     content: "";
     transform: scale(0);
-    background: #120c09;
+    background: var(--color-text-on-brand);
     clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
   }
 
   .f3b1-checkbox:checked {
-    border-color: #ff7416;
-    background: #ff7416;
+    border-color: var(--color-brand-400);
+    background: var(--color-brand-400);
   }
 
   .f3b1-checkbox:checked::before {
@@ -5805,7 +5808,7 @@ body:has(input:focus, textarea:focus, select:focus, [contenteditable="true"]:foc
      confirmação com borda laranja (sem repetir nome/detalhes/botões antigos). */
   .f3b1-catalog-card:has([role="alertdialog"]) {
     padding: 12px;
-    border-color: #ff7416;
+    border-color: var(--color-brand-400);
     border-radius: 12px;
   }
 
