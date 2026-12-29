@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
+import { StudentDesktopUnavailable } from "@/components/student/student-desktop";
 import { StudentShell } from "@/components/student/student-shell";
 import { StudentUnavailablePanel } from "@/components/student/student-ui";
 import { requireStudentAccess } from "@/lib/auth/student-access";
+
+const DESCRIPTION = "Esta função ainda não está disponível no aplicativo.";
+const TITLE = "Métricas de progresso ainda não disponíveis";
 
 export const metadata: Metadata = {
   title: "Progresso | Área do aluno",
@@ -12,15 +16,15 @@ export default async function StudentProgressPage() {
   const student = await requireStudentAccess();
 
   return (
-    <StudentShell
-      active="progresso"
-      identity={{ name: student.name, email: student.email }}
-      title="Progresso"
-    >
-      <StudentUnavailablePanel
-        description="Esta função ainda não está disponível no aplicativo."
-        title="Métricas de progresso ainda não disponíveis"
-      />
-    </StudentShell>
+    <>
+      <StudentShell
+        active="progresso"
+        identity={{ name: student.name, email: student.email }}
+        title="Progresso"
+      >
+        <StudentUnavailablePanel description={DESCRIPTION} title={TITLE} />
+      </StudentShell>
+      <StudentDesktopUnavailable description={DESCRIPTION} title={TITLE} />
+    </>
   );
 }

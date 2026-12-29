@@ -65,8 +65,27 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
   }, []);
 
   useEffect(() => {
-    loadToday();
-    return () => requestRef.current?.abort();
+    const media =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(min-width: 1024px)")
+        : null;
+    function syncViewport() {
+      if (media?.matches) {
+        // Desktop (≥lg): quem manda é a tela anterior (StudentDesktopHome); não busca dados.
+        requestRef.current?.abort();
+        return;
+      }
+      const localDate = localCalendarDate();
+      if (loadedDateRef.current === null || loadedDateRef.current !== localDate) {
+        loadToday();
+      }
+    }
+    syncViewport();
+    media?.addEventListener?.("change", syncViewport);
+    return () => {
+      media?.removeEventListener?.("change", syncViewport);
+      requestRef.current?.abort();
+    };
   }, [loadToday]);
 
   // PWA aberto de um dia para o outro: ao voltar para o app, recarrega se a data local mudou.

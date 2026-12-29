@@ -29,8 +29,12 @@ export function StudentShell({
   title?: string;
 }) {
   return (
-    <div className="student-theme student-page" data-student-theme="light">
-      <div className="student-content">
+    <div
+      className="student-theme student-page lg:hidden"
+      data-student-mobile=""
+      data-student-theme="light"
+    >
+      <main className="student-content">
         {title ? (
           <header className="student-shell-header">
             <h1 className="student-shell-title">{title}</h1>
@@ -38,7 +42,7 @@ export function StudentShell({
           </header>
         ) : null}
         {children}
-      </div>
+      </main>
       <nav aria-label="Navegação do aluno" className="student-tabbar">
         {TABS.map((tab) => {
           const Icon = tab.icon;

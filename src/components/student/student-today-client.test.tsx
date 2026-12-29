@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -498,6 +499,42 @@ describe("StudentTodayClient — Hoje (API decide o plano)", () => {
     expect(
       screen.getByText("Hoje não há sessão neste plano. Confira os outros dias abaixo."),
     ).toBeVisible();
+  });
+
+  it("viewport desktop (≥lg): não busca dados; ao mudar para o móvel, carrega a tela Hoje", async () => {
+    let onChange: (() => void) | null = null;
+    let desktopMatches = true;
+    const mediaList = {
+      get matches() {
+        return desktopMatches;
+      },
+      media: "(min-width: 1024px)",
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn((_type: string, listener: () => void) => {
+        onChange = listener;
+      }),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    };
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => mediaList),
+    );
+    const fetcher = stubStudentFetch();
+    render(<StudentTodayClient identity={identity} />);
+
+    await Promise.resolve();
+    expect(fetcher).not.toHaveBeenCalled();
+
+    desktopMatches = false;
+    act(() => {
+      onChange?.();
+    });
+
+    await screen.findByRole("heading", { level: 1, name: "Hipertrofia ABC" });
+    expect(fetcher).toHaveBeenCalled();
   });
 
   it("Atualizar refaz a chamada e volta ao skeleton", async () => {
