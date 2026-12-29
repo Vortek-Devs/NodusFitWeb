@@ -475,7 +475,9 @@ function isAssignmentExercise(value: unknown): value is AssignmentExerciseSnapsh
   );
 }
 
-function isAssignmentBlock(value: unknown): value is AssignmentBlockSnapshot {
+export function isAssignmentBlockSnapshot(
+  value: unknown,
+): value is AssignmentBlockSnapshot {
   return (
     isRecord(value) &&
     isUuid(value.id) &&
@@ -503,7 +505,7 @@ function isAssignmentWorkoutTemplateVersion(
     isNullableString(value.notes) &&
     Array.isArray(value.blocks) &&
     value.blocks.length > 0 &&
-    value.blocks.every(isAssignmentBlock) &&
+    value.blocks.every(isAssignmentBlockSnapshot) &&
     new Set(value.blocks.map((block) => (block as AssignmentBlockSnapshot).position))
       .size === value.blocks.length
   );
