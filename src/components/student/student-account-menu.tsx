@@ -172,6 +172,20 @@ export function StudentAccountMenu({ identity }: { identity: StudentAccountIdent
     panel.querySelector<HTMLElement>(focusableSelector)?.focus();
   }, [open, view]);
 
+  // Ao cruzar para desktop (≥lg / 1024px) com a folha aberta, a casca móvel fica
+  // lg:hidden e o fallback desktop aparece: fecha o portal, libera inert/scroll lock
+  // e NÃO devolve o foco ao gatilho, que está oculto nesse viewport.
+  useEffect(() => {
+    if (!open || typeof window.matchMedia !== "function") return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    function onDesktopChange() {
+      if (desktop.matches) closeMenu(false);
+    }
+    onDesktopChange();
+    desktop.addEventListener?.("change", onDesktopChange);
+    return () => desktop.removeEventListener?.("change", onDesktopChange);
+  }, [closeMenu, open]);
+
   async function handleSignOut() {
     if (signingOut) return;
     setSigningOut(true);

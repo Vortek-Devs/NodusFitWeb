@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -78,6 +79,50 @@ describe("StudentAccountMenu", () => {
     expect(
       screen.getByRole("button", { name: "Abrir menu da conta de Ana Costa" }),
     ).toHaveFocus();
+  });
+
+  it("fechar ao cruzar para ≥1024px com a folha aberta: libera inert/scroll e não devolve foco ao gatilho oculto", () => {
+    let onChange: (() => void) | null = null;
+    let desktopMatches = false;
+    const mediaList = {
+      get matches() {
+        return desktopMatches;
+      },
+      media: "(min-width: 1024px)",
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn((_type: string, listener: () => void) => {
+        onChange = listener;
+      }),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    };
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => mediaList),
+    );
+    const { container } = render(<StudentAccountMenu identity={identity} />);
+    openMenu();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    expect(container).toHaveAttribute("inert");
+
+    // Gira o aparelho / alarga a janela até o breakpoint desktop (≥lg).
+    desktopMatches = true;
+    act(() => {
+      onChange?.();
+    });
+
+    expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overflow).toBe("");
+    expect(container).not.toHaveAttribute("inert");
+    // O gatilho está oculto pela casca lg:hidden: não deve receber o foco de volta.
+    expect(
+      screen.getByRole("button", { name: "Abrir menu da conta de Ana Costa" }),
+    ).not.toHaveFocus();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("refoca o primeiro controle ao trocar menu ↔ perfil dentro do diálogo", async () => {
