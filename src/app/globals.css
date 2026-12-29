@@ -4782,3 +4782,105 @@ html[data-pwa-opening] [data-pwa-access-content] {
     animation-duration: 2.4s;
   }
 }
+
+/* Aviso de nova versão do PWA (src/components/pwa/service-worker-update-notice.tsx).
+   Não intrusivo: fica acima da barra inferior, some durante a abertura, esconde-se
+   enquanto a pessoa digita e segue os tokens do tema (.dark por padrão; claro em .student-theme). */
+.pwa-update-notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  z-index: 55;
+  display: flex;
+  width: min(calc(100vw - 24px), 420px);
+  transform: translateX(-50%);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-modal);
+  font-family: var(--font-manrope), system-ui, -apple-system, sans-serif;
+}
+
+html[data-pwa-opening] .pwa-update-notice {
+  display: none;
+}
+
+.pwa-update-notice[data-editing="true"] {
+  display: none;
+}
+
+/* O aviso vive fora do contêiner .student-theme; em rotas do Aluno (tema claro) ele
+   aplica os mesmos tokens claros abaixo para não destoar da página. */
+html:has(.student-theme) .pwa-update-notice {
+  --color-border: #d9d4c5;
+  --color-bg-elevated: #ffffff;
+  --color-text-primary: #111111;
+  --color-text-secondary: #3f3f3f;
+  --color-focus-ring: #c94e05;
+}
+
+.pwa-update-notice-copy {
+  min-width: 150px;
+  flex: 1;
+}
+
+.pwa-update-notice-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 18px;
+}
+
+.pwa-update-notice-text {
+  margin: 2px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.pwa-update-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pwa-update-notice-later,
+.pwa-update-notice-update {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pwa-update-notice-later {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.pwa-update-notice-update {
+  border: 0;
+  background: #ff7416;
+  color: #120c09;
+}
+
+.pwa-update-notice-update:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.pwa-update-notice-later:focus-visible,
+.pwa-update-notice-update:focus-visible {
+  outline: 2px solid var(--color-focus-ring, #ff7416);
+  outline-offset: 2px;
+}
