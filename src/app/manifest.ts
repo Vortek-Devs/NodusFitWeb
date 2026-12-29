@@ -8,8 +8,9 @@ export default function manifest(): MetadataRoute.Manifest {
     description: siteConfig.description,
     // Identidade estável: o id efetivo anterior era derivado de start_url "/" (https://<origem>/).
     id: "/",
-    // O PWA instalado abre direto no Acesso; o navegador comum segue abrindo "/" (landing).
-    start_url: "/acesso",
+    // O PWA instalado abre direto no Acesso do PWA (/acesso-pwa); instalações antigas
+    // que abrem "/" ou "/acesso" são levadas para lá pelo compat standalone.
+    start_url: "/acesso-pwa",
     lang: "pt-BR",
     scope: "/",
     display: "standalone",

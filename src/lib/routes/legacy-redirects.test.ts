@@ -78,6 +78,7 @@ describe("legacy role route redirects", () => {
     "/personal/students",
     "/student",
     "/acesso",
+    "/acesso-pwa",
     "/cadastro",
     "/onboarding",
     "/api/backend/me",

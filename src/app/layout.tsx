@@ -3,6 +3,8 @@ import { Geist_Mono, Manrope } from "next/font/google";
 import localFont from "next/font/local";
 import { PWA_INSTALL_CAPTURE_SCRIPT } from "@/components/pwa/install/install-prompt-store";
 import { buildPwaOpeningBootstrapScript } from "@/components/pwa/opening/opening-config";
+import { PwaStandaloneCompat } from "@/components/pwa/opening/pwa-standalone-compat";
+import { buildPwaStandaloneCompatScript } from "@/components/pwa/opening/standalone-compat";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { createJsonLd, openGraphImage, serializeJsonLd, siteConfig } from "@/lib/seo";
 import "./globals.css";
@@ -90,6 +92,7 @@ export const viewport: Viewport = {
 };
 
 const pwaOpeningBootstrap = buildPwaOpeningBootstrapScript();
+const pwaStandaloneCompat = buildPwaStandaloneCompatScript();
 
 export default function RootLayout({
   children,
@@ -104,9 +107,13 @@ export default function RootLayout({
       className={`${manrope.variable} ${geistMono.variable} ${anton.variable} dark h-full antialiased`}
     >
       <body className="min-h-full">
-        {/* Antes de qualquer pintura: marca o PWA standalone em /acesso para a abertura cobrir o login. */}
+        {/* Antes de qualquer pintura: no PWA instalado, / e /acesso caem em /acesso-pwa. */}
+        <script>{pwaStandaloneCompat}</script>
+        {/* Também nas navegações internas do Next (logout, volta da recuperação de senha). */}
+        <PwaStandaloneCompat />
+        {/* Antes de qualquer pintura: marca o PWA standalone em /acesso-pwa para a abertura cobrir o login. */}
         <script>{pwaOpeningBootstrap}</script>
-        {/* Cedo, antes do React montar: guarda o beforeinstallprompt em /acesso para o botão "Instalar app". */}
+        {/* Cedo, antes do React montar: guarda o beforeinstallprompt em /acesso e /acesso-pwa para o botão "Instalar app". */}
         <script>{PWA_INSTALL_CAPTURE_SCRIPT}</script>
         <script type="application/ld+json">{jsonLd}</script>
         <ServiceWorkerRegistration />

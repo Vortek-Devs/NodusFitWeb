@@ -21,7 +21,7 @@ export function getPasswordStrength(password: string): PasswordStrength {
     score += 1;
   }
 
-  const labels = ["Fraca", "Fraca", "Razoavel", "Boa", "Forte"];
+  const labels = ["Fraca", "Fraca", "Razoável", "Boa", "Forte"];
 
   return { score: Math.max(score, 1), label: labels[score] };
 }
