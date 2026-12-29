@@ -88,16 +88,56 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
     };
   }, [loadToday]);
 
+  const refreshIfDateChanged = useCallback(() => {
+    if (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(min-width: 1024px)").matches
+    ) {
+      // Desktop (≥lg): quem manda é a tela anterior (StudentDesktopHome).
+      return;
+    }
+    const loadedDate = loadedDateRef.current;
+    if (loadedDate !== null && localCalendarDate() !== loadedDate) loadToday();
+  }, [loadToday]);
+
   // PWA aberto de um dia para o outro: ao voltar para o app, recarrega se a data local mudou.
   useEffect(() => {
     function onVisibilityChange() {
       if (document.visibilityState !== "visible") return;
-      const loadedDate = loadedDateRef.current;
-      if (loadedDate !== null && localCalendarDate() !== loadedDate) loadToday();
+      refreshIfDateChanged();
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [loadToday]);
+  }, [refreshIfDateChanged]);
+
+  // App aberto e visível na virada do dia (sem visibilitychange): timer leve para a
+  // próxima meia-noite local; cancela no unmount e reprograma para o dia seguinte.
+  useEffect(() => {
+    let timer: number | null = null;
+    function scheduleNextMidnight() {
+      if (timer !== null) window.clearTimeout(timer);
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        0,
+        250,
+      );
+      const delay = Math.max(0, nextMidnight.getTime() - now.getTime());
+      timer = window.setTimeout(() => {
+        timer = null;
+        refreshIfDateChanged();
+        scheduleNextMidnight();
+      }, delay);
+    }
+    scheduleNextMidnight();
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [refreshIfDateChanged]);
 
   const retry = loadToday;
 

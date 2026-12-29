@@ -501,6 +501,48 @@ describe("StudentTodayClient — Hoje (API decide o plano)", () => {
     ).toBeVisible();
   });
 
+  it("com o app visível na virada do dia (sem visibilitychange): recarrega sozinho com a nova data local", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 29, 23, 59, 0, 0));
+    let homeCalls = 0;
+    const fetcher = stubStudentFetch({
+      home: () => {
+        homeCalls += 1;
+        return homeCalls === 1
+          ? makeHomeResponse({ referenceDate: "2026-12-29", weekday: 2 })
+          : makeHomeResponse({
+              referenceDate: "2026-12-30",
+              weekday: 3,
+              state: "REST_DAY",
+              todayWorkout: null,
+            });
+      },
+    });
+    render(<StudentTodayClient identity={identity} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.getByText("Terça, 29/12")).toBeVisible();
+    expect(homeCalls).toBe(1);
+
+    // 23:59 → 00:00:01 locais; nenhum evento de visibilidade é disparado.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+
+    expect(homeCalls).toBe(2);
+    const homeUrls = fetcher.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("/student/home"));
+    expect(homeUrls[0]).toContain("date=2026-12-29");
+    expect(homeUrls[1]).toContain("date=2026-12-30");
+    expect(screen.getByText("Quarta, 30/12")).toBeVisible();
+    expect(
+      screen.getByText("Hoje não há sessão neste plano. Confira os outros dias abaixo."),
+    ).toBeVisible();
+  });
+
   it("viewport desktop (≥lg): não busca dados; ao mudar para o móvel, carrega a tela Hoje", async () => {
     let onChange: (() => void) | null = null;
     let desktopMatches = true;
