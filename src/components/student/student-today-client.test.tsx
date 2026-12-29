@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localCalendarDate } from "@/features/student/student-home-api";
 import type { MyWorkoutAssignment } from "@/lib/contracts/training";
@@ -541,6 +542,75 @@ describe("StudentTodayClient — Hoje (API decide o plano)", () => {
     expect(
       screen.getByText("Hoje não há sessão neste plano. Confira os outros dias abaixo."),
     ).toBeVisible();
+  });
+
+  it("StrictMode (monta, desmonta e remonta): carrega até ready e não fica preso em carregando", async () => {
+    const fetcher = stubStudentFetch();
+    render(
+      <StrictMode>
+        <StudentTodayClient identity={identity} />
+      </StrictMode>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Hipertrofia ABC" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Carregando treino...")).toBeNull();
+    expect(
+      fetcher.mock.calls.filter(([url]) => String(url).includes("/student/home")).length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("alternar desktop ↔ móvel durante o carregamento não deixa a tela presa em carregando", async () => {
+    let onChange: (() => void) | null = null;
+    let desktopMatches = false;
+    const mediaList = {
+      get matches() {
+        return desktopMatches;
+      },
+      media: "(min-width: 1024px)",
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn((_type: string, listener: () => void) => {
+        onChange = listener;
+      }),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    };
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => mediaList),
+    );
+    let homeCalls = 0;
+    stubStudentFetch({
+      home: () => {
+        homeCalls += 1;
+        // A primeira busca fica pendente e é abortada ao cruzar para o desktop.
+        if (homeCalls === 1) return new Promise(() => {});
+        return makeHomeResponse();
+      },
+    });
+    render(<StudentTodayClient identity={identity} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(homeCalls).toBe(1);
+
+    desktopMatches = true;
+    act(() => {
+      onChange?.();
+    });
+    desktopMatches = false;
+    act(() => {
+      onChange?.();
+    });
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Hipertrofia ABC" }),
+    ).toBeVisible();
+    expect(homeCalls).toBe(2);
+    expect(screen.queryByText("Carregando treino...")).toBeNull();
   });
 
   it("viewport desktop (≥lg): não busca dados; ao mudar para o móvel, carrega a tela Hoje", async () => {

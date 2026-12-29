@@ -72,7 +72,10 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
     function syncViewport() {
       if (media?.matches) {
         // Desktop (≥lg): quem manda é a tela anterior (StudentDesktopHome); não busca dados.
+        // Zera a data carregada: a busca pendente foi abortada e não pode deixar a tela presa.
         requestRef.current?.abort();
+        requestRef.current = null;
+        loadedDateRef.current = null;
         return;
       }
       const localDate = localCalendarDate();
@@ -84,7 +87,10 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
     media?.addEventListener?.("change", syncViewport);
     return () => {
       media?.removeEventListener?.("change", syncViewport);
+      // StrictMode/desmontagem: zera a ref para o próximo mount (ou retorno ao móvel) recarregar.
       requestRef.current?.abort();
+      requestRef.current = null;
+      loadedDateRef.current = null;
     };
   }, [loadToday]);
 
