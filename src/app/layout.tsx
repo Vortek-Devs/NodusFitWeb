@@ -6,6 +6,7 @@ import { buildPwaOpeningBootstrapScript } from "@/components/pwa/opening/opening
 import { PwaStandaloneCompat } from "@/components/pwa/opening/pwa-standalone-compat";
 import { buildPwaStandaloneCompatScript } from "@/components/pwa/opening/standalone-compat";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
+import { ServiceWorkerUpdateNotice } from "@/components/pwa/service-worker-update-notice";
 import { createJsonLd, openGraphImage, serializeJsonLd, siteConfig } from "@/lib/seo";
 import "./globals.css";
 
@@ -117,6 +118,8 @@ export default function RootLayout({
         <script>{PWA_INSTALL_CAPTURE_SCRIPT}</script>
         <script type="application/ld+json">{jsonLd}</script>
         <ServiceWorkerRegistration />
+        {/* Aviso acessível de nova versão; só recarrega quando a pessoa aceita "Atualizar". */}
+        <ServiceWorkerUpdateNotice />
         {children}
       </body>
     </html>

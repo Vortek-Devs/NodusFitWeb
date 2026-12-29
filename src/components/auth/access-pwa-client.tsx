@@ -69,6 +69,8 @@ export function AccessPwaClient(props: AccessPwaClientProps) {
   const [accountFeedback, setAccountFeedback] = useState("");
   const [resending, setResending] = useState(false);
   const [rechecking, setRechecking] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
 
   const sessionUser = flow.session.data?.user;
   const sessionReady = !flow.session.isPending && Boolean(sessionUser);
@@ -88,12 +90,23 @@ export function AccessPwaClient(props: AccessPwaClientProps) {
       : null;
 
   async function signOutAndReturn() {
+    if (signingOut) return;
+    setSigningOut(true);
     try {
-      await authClient.signOut();
+      const { error } = await authClient.signOut();
+      if (error) {
+        // Sem confirmação de saída, a sessão pode seguir ativa: mantém a tela e
+        // permite nova tentativa em vez de recarregar a mesma falha.
+        setSignOutError("Não foi possível sair. Tente novamente.");
+        return;
+      }
+      setSignOutError("");
+      window.location.replace("/acesso-pwa");
     } catch {
-      // Sem sessão local para limpar: volta para o login de qualquer forma.
+      setSignOutError("Não foi possível sair. Tente novamente.");
+    } finally {
+      setSigningOut(false);
     }
-    window.location.replace("/acesso-pwa");
   }
 
   async function handleAccountResend(state: UnverifiedState) {
@@ -229,6 +242,20 @@ export function AccessPwaClient(props: AccessPwaClientProps) {
           {flow.stepAnnouncement}
         </p>
 
+        {signOutError ? (
+          <div className="acesso-pwa-result error" role="alert">
+            <span>{signOutError}</span>
+            <button
+              className="acesso-pwa-result-action"
+              disabled={signingOut}
+              onClick={() => void signOutAndReturn()}
+              type="button"
+            >
+              Tentar sair novamente
+            </button>
+          </div>
+        ) : null}
+
         {accountState ? (
           <AccountStateScreen
             feedback={accountFeedback}
@@ -253,6 +280,7 @@ export function AccessPwaClient(props: AccessPwaClientProps) {
                 onAccountState={(state) => {
                   if (!suppressSessionGate) setAccountState(state);
                 }}
+                onSignOut={signOutAndReturn}
                 resolveAccess={(sessionUserId) =>
                   resolveAccessAccount(sessionUserId, {
                     personalIncompleteAsState: stateMode,
