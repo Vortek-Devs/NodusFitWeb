@@ -153,14 +153,17 @@ describe("AccessPwaClient visual and entry points", () => {
     );
     expect(screen.getByRole("button", { name: /Recebeu um convite/ })).toBeVisible();
     expect(screen.getByRole("button", { name: "Criar conta" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Termos" })).toHaveAttribute(
-      "href",
-      "/termos",
+    const termos = screen.getByRole("link", { name: "Termos" });
+    expect(termos).toHaveAttribute("href", "/termos");
+    const privacidade = screen.getByRole("link", { name: "Privacidade" });
+    expect(privacidade).toHaveAttribute("href", "/privacidade");
+    // Termos/Privacidade correm na mesma linha de texto (sem spans/flex que quebrem a linha).
+    const legal = termos.closest("p.acesso-pwa-legal");
+    expect(legal).not.toBeNull();
+    expect(legal).toHaveTextContent(
+      "Ao continuar, você concorda com os Termos e a Privacidade.",
     );
-    expect(screen.getByRole("link", { name: "Privacidade" })).toHaveAttribute(
-      "href",
-      "/privacidade",
-    );
+    expect(legal?.querySelectorAll("a")).toHaveLength(2);
 
     // Nenhum fluxo do PWA manda para o /acesso desktop.
     for (const link of screen.getAllByRole("link")) {

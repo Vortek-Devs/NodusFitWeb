@@ -1486,13 +1486,9 @@ function ProgressDots({ step, total }: { step: number; total: number }) {
 
 function LegalLine() {
   return (
-    <div className="acesso-pwa-legal">
-      <span>Ao continuar, você concorda com os</span>
-      <a href="/termos">Termos</a>
-      <span>e a</span>
-      <span className="acesso-pwa-legal-end">
-        <a href="/privacidade">Privacidade</a>.
-      </span>
-    </div>
+    <p className="acesso-pwa-legal">
+      Ao continuar, você concorda com os <a href="/termos">Termos</a> e a{" "}
+      <a href="/privacidade">Privacidade</a>.
+    </p>
   );
 }
