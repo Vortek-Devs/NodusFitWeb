@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nodusfit-offline-spike-bde25bb8ab0b";
+const CACHE_VERSION = "nodusfit-offline-spike-53696dc29156";
 const TRAINING_CACHE = `${CACHE_VERSION}-training`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const TRAINING_PATH = "/student/workout";

@@ -27,18 +27,6 @@ export function shouldCheckForServiceWorkerUpdate(
   return now - lastCheckedAt >= throttleMs;
 }
 
-/** Campo em edição (o aviso se esconde enquanto a pessoa digita para não cobrir campos). */
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!target || typeof target !== "object") return false;
-  const element = target as { tagName?: unknown; isContentEditable?: unknown };
-  if (element.isContentEditable === true) return true;
-  return (
-    element.tagName === "INPUT" ||
-    element.tagName === "TEXTAREA" ||
-    element.tagName === "SELECT"
-  );
-}
-
 /** Isolado para os testes observarem o reload; em produção recarrega a página atual. */
 export function reloadPage(): void {
   window.location.reload();

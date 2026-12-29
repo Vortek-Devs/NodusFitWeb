@@ -419,6 +419,27 @@ describe("service worker build version generation", () => {
     }
   });
 
+  it("includes locked dependencies and build config files in the version", () => {
+    const root = makeRoot();
+    try {
+      writeFileSync(path.join(root, "package-lock.json"), '{"v":1}\n');
+      const first = writeServiceWorker({ rootDir: root });
+      writeFileSync(path.join(root, "package-lock.json"), '{"v":2}\n');
+      const second = writeServiceWorker({ rootDir: root });
+      expect(second.version).not.toBe(first.version);
+
+      writeFileSync(path.join(root, "postcss.config.mjs"), "export default {};\n");
+      const third = writeServiceWorker({ rootDir: root });
+      expect(third.version).not.toBe(second.version);
+
+      writeFileSync(path.join(root, "tsconfig.json"), "{}\n");
+      const fourth = writeServiceWorker({ rootDir: root });
+      expect(fourth.version).not.toBe(third.version);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("renders the template version and rejects templates without the placeholder", () => {
     expect(renderServiceWorkerSource("nodusfit-offline-spike-abcdef012345")).toContain(
       'const CACHE_VERSION = "nodusfit-offline-spike-abcdef012345";',

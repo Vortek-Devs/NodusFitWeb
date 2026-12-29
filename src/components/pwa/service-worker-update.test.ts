@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  isEditableTarget,
   isUpdateWaiting,
   SERVICE_WORKER_UPDATE_CHECK_THROTTLE_MS,
   SERVICE_WORKER_UPDATE_MESSAGE,
@@ -35,22 +34,6 @@ describe("service worker update helpers", () => {
       ),
     ).toBe(true);
     expect(shouldCheckForServiceWorkerUpdate(start, Number.NaN)).toBe(false);
-  });
-
-  it("identifies editable fields to keep the notice out of the way while typing", () => {
-    expect(isEditableTarget({ tagName: "INPUT" } as unknown as EventTarget)).toBe(true);
-    expect(isEditableTarget({ tagName: "TEXTAREA" } as unknown as EventTarget)).toBe(
-      true,
-    );
-    expect(isEditableTarget({ tagName: "SELECT" } as unknown as EventTarget)).toBe(true);
-    expect(
-      isEditableTarget({
-        tagName: "DIV",
-        isContentEditable: true,
-      } as unknown as EventTarget),
-    ).toBe(true);
-    expect(isEditableTarget({ tagName: "BUTTON" } as unknown as EventTarget)).toBe(false);
-    expect(isEditableTarget(null)).toBe(false);
   });
 
   it("keeps the SKIP_WAITING message contract used by the page and sw.js", () => {

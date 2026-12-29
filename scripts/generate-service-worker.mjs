@@ -58,7 +58,16 @@ export function computePwaCacheVersion(
   const files = [];
   collectFiles(rootDir, "src", files);
   collectFiles(rootDir, "public", files);
-  for (const candidate of ["package.json", "next.config.ts"]) {
+  // Arquivos versionados que também mudam o bundle/configuração do build. Variáveis
+  // de ambiente (ex.: NEXT_PUBLIC_*) não são versionadas e por isso não entram no hash;
+  // o navegador só é avisado quando o conteúdo publicado muda de fato.
+  for (const candidate of [
+    "package.json",
+    "package-lock.json",
+    "next.config.ts",
+    "postcss.config.mjs",
+    "tsconfig.json",
+  ]) {
     const full = path.join(rootDir, candidate);
     if (existsSync(full) && statSync(full).isFile()) files.push(candidate);
   }

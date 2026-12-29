@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  isEditableTarget,
   isUpdateWaiting,
   reloadPage,
   SERVICE_WORKER_UPDATE_CHECK_THROTTLE_MS,
@@ -21,10 +20,16 @@ export function ServiceWorkerUpdateNotice() {
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [updating, setUpdating] = useState(false);
-  const [editing, setEditing] = useState(false);
   const reloadRequestedRef = useRef(false);
   const reloadedRef = useRef(false);
   const lastCheckAtRef = useRef(0);
+  const dismissedWorkerRef = useRef<ServiceWorker | null>(null);
+
+  const reloadOnce = useCallback(() => {
+    if (reloadedRef.current) return;
+    reloadedRef.current = true;
+    reloadPage();
+  }, []);
 
   useEffect(() => {
     if (
@@ -45,7 +50,13 @@ export function ServiceWorkerUpdateNotice() {
       if (!isUpdateWaiting(worker.state, Boolean(navigator.serviceWorker.controller))) {
         return;
       }
-      setWaitingWorker((current) => current ?? worker);
+      if (dismissedWorkerRef.current && dismissedWorkerRef.current !== worker) {
+        // Uma versão ainda mais nova voltou a ficar disponível: mostra de novo.
+        dismissedWorkerRef.current = null;
+        setDismissed(false);
+      }
+      if (dismissedWorkerRef.current === worker) return;
+      setWaitingWorker((current) => (current === worker ? current : worker));
     }
 
     function watchWorker(worker: ServiceWorker | null) {
@@ -56,8 +67,14 @@ export function ServiceWorkerUpdateNotice() {
       const onWorkerStateChange = () => {
         if (!active) return;
         if (worker.state === "installed") announce(worker);
+        if (worker.state === "activated") {
+          // Outra janela pode ter aplicado a atualização; se o aceite já foi pedido aqui,
+          // conclui o fluxo mesmo se o controllerchange não chegar.
+          if (reloadRequestedRef.current) reloadOnce();
+        }
         if (worker.state === "redundant") {
-          setWaitingWorker((current) => (current === worker ? null : current));
+          if (reloadRequestedRef.current) reloadOnce();
+          else setWaitingWorker((current) => (current === worker ? null : current));
         }
       };
       worker.addEventListener("statechange", onWorkerStateChange);
@@ -78,9 +95,8 @@ export function ServiceWorkerUpdateNotice() {
     }
 
     function onControllerChange() {
-      if (!reloadRequestedRef.current || reloadedRef.current) return;
-      reloadedRef.current = true;
-      reloadPage();
+      if (!reloadRequestedRef.current) return;
+      reloadOnce();
     }
 
     function maybeCheckForUpdate() {
@@ -126,63 +142,67 @@ export function ServiceWorkerUpdateNotice() {
       window.removeEventListener("focus", maybeCheckForUpdate);
       for (const cleanup of cleanups) cleanup();
     };
-  }, []);
-
-  useEffect(() => {
-    function onFocusIn(event: FocusEvent) {
-      if (isEditableTarget(event.target)) setEditing(true);
-    }
-    function onFocusOut(event: FocusEvent) {
-      if (isEditableTarget(event.target)) setEditing(false);
-    }
-    document.addEventListener("focusin", onFocusIn);
-    document.addEventListener("focusout", onFocusOut);
-    return () => {
-      document.removeEventListener("focusin", onFocusIn);
-      document.removeEventListener("focusout", onFocusOut);
-    };
-  }, []);
+  }, [reloadOnce]);
 
   const handleUpdate = useCallback(() => {
     if (!waitingWorker) return;
     reloadRequestedRef.current = true;
+    if (waitingWorker.state !== "installed") {
+      // Outra janela já aplicou a atualização (worker activated/redundant): não há novo
+      // controllerchange para esperar; recarrega uma vez para pegar o build já ativo.
+      reloadOnce();
+      return;
+    }
     setUpdating(true);
-    waitingWorker.postMessage(SERVICE_WORKER_UPDATE_MESSAGE);
-  }, [waitingWorker]);
+    try {
+      waitingWorker.postMessage(SERVICE_WORKER_UPDATE_MESSAGE);
+    } catch {
+      reloadOnce();
+    }
+  }, [reloadOnce, waitingWorker]);
 
   const handleDismiss = useCallback(() => {
+    dismissedWorkerRef.current = waitingWorker;
     setDismissed(true);
-  }, []);
+  }, [waitingWorker]);
 
-  if (!waitingWorker || dismissed) return null;
+  const showNotice = Boolean(waitingWorker) && !dismissed;
 
   return (
     <div
       aria-atomic="true"
       aria-live="polite"
-      className="pwa-update-notice"
-      data-editing={editing ? "true" : undefined}
+      className={`pwa-update-notice${showNotice ? "" : " pwa-update-notice-idle"}`}
       role="status"
     >
-      <div className="pwa-update-notice-copy">
-        <p className="pwa-update-notice-title">Nova versão disponível</p>
-        <p className="pwa-update-notice-text">
-          Atualize para carregar as melhorias mais recentes.
-        </p>
-      </div>
-      <div className="pwa-update-notice-actions">
-        <button className="pwa-update-notice-later" onClick={handleDismiss} type="button">
-          Depois
-        </button>
-        <button
-          className="pwa-update-notice-update"
-          disabled={updating}
-          onClick={handleUpdate}
-          type="button"
-        >
-          {updating ? "Atualizando..." : "Atualizar"}
-        </button>
-      </div>
+      {showNotice ? (
+        <>
+          <div className="pwa-update-notice-copy">
+            <p className="pwa-update-notice-title">Nova versão disponível</p>
+            <p className="pwa-update-notice-text">
+              Atualize para carregar as melhorias mais recentes. Salve o que estiver
+              preenchendo antes.
+            </p>
+          </div>
+          <div className="pwa-update-notice-actions">
+            <button
+              className="pwa-update-notice-later"
+              onClick={handleDismiss}
+              type="button"
+            >
+              Depois
+            </button>
+            <button
+              className="pwa-update-notice-update"
+              disabled={updating}
+              onClick={handleUpdate}
+              type="button"
+            >
+              {updating ? "Atualizando..." : "Atualizar"}
+            </button>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }
