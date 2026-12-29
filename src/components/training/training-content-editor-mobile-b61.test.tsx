@@ -145,6 +145,29 @@ function paged<T>(items: T[]) {
   return Response.json({ items, page: 1, pageSize: 20, totalCount: items.length });
 }
 
+function namedTemplateSelects(container: HTMLElement) {
+  return [...container.querySelectorAll(".f3b2-plan-workout select")].filter(
+    (select): select is HTMLSelectElement =>
+      select.getAttribute("aria-label")?.startsWith("Treino de ") === true,
+  );
+}
+
+function stubEditorViewport(isMobile: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: query === "(max-width: 1023px)" ? isMobile : false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
+}
+
 function mount(kind: "modelo" | "plano", resourceId?: string) {
   const client = new QueryClient({
     defaultOptions: {
@@ -357,6 +380,77 @@ describe("mobile B61 — editor de treino e plano", () => {
     expect(addToWeek).toHaveClass("f3b2-plan-template-add");
     fireEvent.click(addToWeek);
     expect(form).not.toHaveAttribute("data-empty-plan");
+    // No desktop o dia em branco continua visível e o template é acrescentado no dia seguinte.
+    expect(container.querySelectorAll(".f3b2-plan-workout")).toHaveLength(2);
+  });
+
+  it("novo plano no celular preenche o dia inicial oculto e permite chegar a 7 dias", async () => {
+    stubEditorViewport(true);
+    fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/v1/workout-templates?"))
+        return Promise.resolve(paged([templateItem]));
+      return Promise.reject(new Error(`Unexpected request: ${url}`));
+    });
+    const { container } = mount("plano");
+    await screen.findByText("Treino de exemplo");
+    const addToWeek = screen.getByRole("button", { name: "Adicionar à semana" });
+    expect(addToWeek).toBeEnabled();
+
+    fireEvent.click(addToWeek);
+    expect(container.querySelectorAll(".f3b2-plan-workout")).toHaveLength(1);
+    const firstCard = container.querySelector(".f3b2-plan-workout");
+    expect(firstCard).toHaveTextContent("Treino 01");
+    expect(screen.getByLabelText("Dia da semana")).toHaveValue("1");
+    expect(screen.getByLabelText("Treino de segunda-feira")).toHaveValue(
+      ids.templateVersion,
+    );
+    expect(container.querySelector(".f3b2-plan-form")).not.toHaveAttribute(
+      "data-empty-plan",
+    );
+
+    for (let click = 0; click < 5; click += 1) fireEvent.click(addToWeek);
+    expect(container.querySelectorAll(".f3b2-plan-workout")).toHaveLength(6);
+    expect(addToWeek).toBeEnabled();
+    fireEvent.click(addToWeek);
+    expect(container.querySelectorAll(".f3b2-plan-workout")).toHaveLength(7);
+    expect(
+      screen
+        .getAllByLabelText("Dia da semana")
+        .map((select) => (select as HTMLSelectElement).value),
+    ).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    const templateSelects = namedTemplateSelects(container);
+    expect(templateSelects).toHaveLength(7);
+    for (const select of templateSelects) {
+      expect(select).toHaveValue(ids.templateVersion);
+    }
+    expect(addToWeek).toBeDisabled();
+  });
+
+  it("novo plano no celular sem dias mostra uma única seção vazia", async () => {
+    stubEditorViewport(true);
+    fetchMock.mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/v1/workout-templates?"))
+        return Promise.resolve(paged([templateItem]));
+      return Promise.reject(new Error(`Unexpected request: ${url}`));
+    });
+    const { container } = mount("plano");
+    await screen.findByText("Treino de exemplo");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remover treino 1" }));
+    expect(container.querySelectorAll(".f3b2-plan-workout")).toHaveLength(0);
+    const mobileEmpty = container.querySelector(".f3b2-plan-mobile-empty");
+    expect(mobileEmpty).toHaveTextContent("Adicione o primeiro dia");
+    expect(mobileEmpty).toHaveClass("max-lg:block");
+    const legacyEmpty = [...container.querySelectorAll(".f3b2-plan-empty")].find(
+      (node) => node !== mobileEmpty,
+    );
+    expect(legacyEmpty).toHaveClass("f3b2-plan-empty", "max-lg:hidden");
+
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar à semana" }));
+    expect(container.querySelectorAll(".f3b2-plan-workout")).toHaveLength(1);
+    expect(container.querySelector(".f3b2-plan-empty")).toBeNull();
   });
 
   it("editar plano com um dia: cartão do treino, campos e adicionar treino", async () => {

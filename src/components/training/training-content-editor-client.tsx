@@ -963,6 +963,21 @@ interface PlanWorkoutDraft {
   workoutTemplateVersionId: string;
 }
 
+const MOBILE_EDITOR_QUERY = "(max-width: 1023px)";
+
+function useIsMobileEditorViewport() {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(MOBILE_EDITOR_QUERY);
+    const update = () => setIsMobile(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return isMobile;
+}
+
 function TrainingPlanEditor({
   initial,
   initialStudentId,
@@ -991,6 +1006,7 @@ function TrainingPlanEditor({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const isMobileViewport = useIsMobileEditorViewport();
   const initialWorkoutEntityId = useId();
   const generatedClientEntityIds = useRef(new Map<string, string>());
   const [name, setName] = useState(initial?.name ?? "");
@@ -1047,6 +1063,14 @@ function TrainingPlanEditor({
   const canSave = Boolean(name.trim());
   const canPublish = Boolean(canSave && selectedWorkouts.length > 0);
   const showMobileEmpty = !initial && selectedWorkouts.length === 0;
+  const mobileBlankWorkout =
+    isMobileViewport && !initial
+      ? workouts.find((workout) => !isUuid(workout.workoutTemplateVersionId))
+      : undefined;
+  const workoutLimitReached =
+    isMobileViewport && !initial
+      ? selectedWorkouts.length >= 7 || (!mobileBlankWorkout && workouts.length >= 7)
+      : workouts.length >= 7;
 
   function clientEntityIdFor(entityId: string) {
     let clientEntityId = generatedClientEntityIds.current.get(entityId);
@@ -1293,7 +1317,11 @@ function TrainingPlanEditor({
           ) : null}
 
           {workouts.length === 0 ? (
-            <section className="f3b2-plan-empty rounded-xl border border-dashed border-border bg-surface p-8 text-center">
+            <section
+              className={`f3b2-plan-empty rounded-xl border border-dashed border-border bg-surface p-8 text-center ${
+                showMobileEmpty ? "max-lg:hidden" : ""
+              }`}
+            >
               <IconBarbell
                 aria-hidden="true"
                 className="f3b2-plan-empty-icon mx-auto text-ink-brand"
@@ -1499,13 +1527,21 @@ function TrainingPlanEditor({
                     className="f3b2-plan-template-add mt-3 w-full"
                     type="button"
                     variant="outline"
-                    disabled={!template.currentPublishedVersionId || workouts.length >= 7}
+                    disabled={!template.currentPublishedVersionId || workoutLimitReached}
                     onClick={() => {
                       const workoutTemplateVersionId = template.currentPublishedVersionId;
+                      if (!workoutTemplateVersionId) return;
+                      if (mobileBlankWorkout) {
+                        updateWorkout(mobileBlankWorkout.entityId, (workout) => ({
+                          ...workout,
+                          workoutTemplateVersionId,
+                        }));
+                        return;
+                      }
                       const day = [1, 2, 3, 4, 5, 6, 7].find(
                         (value) => !workouts.some((workout) => workout.weekday === value),
                       );
-                      if (!day || !workoutTemplateVersionId) return;
+                      if (!day) return;
                       setWorkouts((current) => [
                         ...current,
                         {
