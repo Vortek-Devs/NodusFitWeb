@@ -5761,3 +5761,161 @@ body:has(
   color: var(--color-text-brand);
   font-weight: 700;
 }
+
+/* ===== F3b-1 — Dashboard e Exercícios no celular (visual B61, base main aea4d1a) ===== */
+@media (max-width: 1023px) {
+  /* As telas desta fatia trazem o próprio kicker/título; o cabeçalho genérico do shell
+     não aparece nelas (o desktop continua igual). */
+  body:has(.f3b1-page) [data-testid="personal-mobile-heading"] {
+    display: none;
+  }
+
+  .f3b1-select {
+    appearance: none;
+    /* O SVG inline em data URI não resolve var(); o traço usa o valor do token
+       --color-text-tertiary do tema escuro (#a1a1a6). */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%275%27 viewBox=%270 0 8 5%27%3E%3Cpath d=%27M1 1l3 3 3-3%27 stroke=%27%23a1a1a6%27 stroke-width=%271.5%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 18px center;
+    background-size: 8px 5px;
+    padding-right: 36px;
+  }
+
+  .f3b1-detail-label::after {
+    content: ":";
+  }
+
+  .f3b1-instructions-wrap:has(textarea:not(:placeholder-shown))
+    .f3b1-instructions-placeholder {
+    display: none;
+  }
+
+  .f3b1-checkbox {
+    appearance: none;
+    display: inline-grid;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    flex-shrink: 0;
+    place-content: center;
+    border: 1.5px solid color-mix(in srgb, var(--color-text-tertiary) 75%, transparent);
+    border-radius: 6px;
+    background: transparent;
+  }
+
+  .f3b1-checkbox::before {
+    width: 12px;
+    height: 12px;
+    content: "";
+    transform: scale(0);
+    background: var(--color-text-on-brand);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  }
+
+  .f3b1-checkbox:checked {
+    border-color: var(--color-brand-400);
+    background: var(--color-brand-400);
+  }
+
+  .f3b1-checkbox:checked::before {
+    transform: scale(1);
+  }
+
+  .f3b1-checkbox:disabled {
+    opacity: 0.5;
+  }
+
+  /* A9/A3 — ao confirmar o arquivamento no card, o próprio card vira o bloco de
+     confirmação com borda laranja (sem repetir nome/detalhes/botões antigos). */
+  .f3b1-catalog-card:has([role="alertdialog"]) {
+    padding: 12px;
+    border-color: var(--color-brand-400);
+    border-radius: 12px;
+  }
+
+  .f3b1-catalog-card:has([role="alertdialog"]) > :not(.f3b1-catalog-actions) {
+    display: none;
+  }
+
+  .f3b1-catalog-card:has([role="alertdialog"])
+    .f3b1-actions-row
+    > :not([role="alertdialog"]) {
+    display: none;
+  }
+
+  .f3b1-catalog-card:has([role="alertdialog"]) .f3b1-catalog-actions {
+    margin-top: 0;
+  }
+
+  /* biome-ignore lint/style/noDescendingSpecificity: bloco novo isolado .f3b1-* */
+  .f3b1-dashboard-icon svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* Formulário (Novo exercício, Editar exercício e leitura): espaçamentos do desenho
+     B61, mantendo as classes desktop (space-y-5) intactas acima de lg. */
+  .f3b1-form-root > * {
+    margin-block: 0;
+  }
+
+  .f3b1-form-root > .f3b1-back {
+    display: flex;
+    width: fit-content;
+    min-height: 44px;
+    align-items: center;
+    margin: -12px 0 -8px;
+  }
+
+  .f3b1-form-root > .f3b1-form-state {
+    margin-top: 16px;
+  }
+
+  .f3b1-form-root > .f3b1-form-announcement {
+    margin-top: 12px;
+  }
+
+  .f3b1-form-root > .f3b1-form-announcement + .f3b1-form {
+    margin-top: 12px;
+  }
+
+  .f3b1-form > * {
+    margin-block: 0;
+  }
+
+  .f3b1-form > .f3b1-form-body {
+    margin-top: 10px;
+  }
+
+  .f3b1-form > .f3b1-archive {
+    margin-top: 16px;
+  }
+
+  .f3b1-form-body > * {
+    margin-block: 0;
+  }
+
+  .f3b1-form-body > .f3b1-checklist {
+    margin-top: 12px;
+  }
+
+  .f3b1-form-body > .f3b1-muscles {
+    margin-top: 14px;
+  }
+
+  .f3b1-form-body > .f3b1-form-error {
+    margin-top: 12px;
+  }
+
+  .f3b1-form-body > .f3b1-actions {
+    margin-top: 16px;
+  }
+
+  .f3b1-catalog > .f3b1-loading {
+    margin-top: 32px;
+  }
+
+  .f3b1-form-root > article {
+    margin-top: 2px;
+  }
+}
