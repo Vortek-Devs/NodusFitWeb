@@ -44,7 +44,7 @@ describe("password reset delivery decision", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
     expect(body.to).toEqual([email]);
-    expect(body.subject).toBe("Redefina sua senha no Nodus Fit");
+    expect(body.subject).toBe("Crie sua nova senha no Sulco FitApp");
     expect(body.text).toContain(
       `https://auth.example.com/redefinir-senha?perfil=aluno#token=${token}`,
     );

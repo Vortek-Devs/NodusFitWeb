@@ -25,6 +25,7 @@ do kit (`favicon-16/48/96`, `og-image-1200x630.jpg`, `mstile-150x150.png`,
 | `public/brand/pwa-icon-512x512.png` | `web/pwa-icon-512x512.png` | **APROVADO** (autorização humana de 28/12/2026; mesmo símbolo do App; arquivo usado como está) | PNG 512×512 RGB opaco | `e76ae19fd656c64b7c2dcca7ab1def7d804f6333e1fe7c1b9e617afdec7d75ec` |
 | `public/brand/pwa-maskable-192x192.png` | `web/pwa-maskable-192x192.png` | **APROVADO** (autorização humana de 28/12/2026; mesmo símbolo do App; arquivo usado como está) | PNG 192×192 RGB opaco | `eb1fc09afce7e15a70eb8773a31cd27da72d400de2f787fe0f4c7f04de56277c` |
 | `public/brand/pwa-maskable-512x512.png` | `web/pwa-maskable-512x512.png` | **APROVADO** (autorização humana de 28/12/2026; mesmo símbolo do App; arquivo usado como está) | PNG 512×512 RGB opaco | `08de0773f716bb0a1d35b1882a95df9c6979c801192dc268992daf492b10fc26` |
+| `public/brand/sulco-email-topo.png` | arte própria feita com a logo aprovada (`retomada-2026-12-22/emails-proposta/topo.png`) | **APROVADO** (aprovada em 29/12/2026) | PNG 1120×540 RGB opaco | `977bab248f9d88bbb08ab2a36d01db253aeeb119a5dd957142c4e7221cb67f30` |
 
 Notas:
 - O logo em tela (`sulco-fitapp-logo.png`) é a faixa **aprovada** laranja/preto.

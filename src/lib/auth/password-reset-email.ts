@@ -13,12 +13,14 @@ export class PasswordResetEmailError extends AuthEmailError {
 }
 
 const PASSWORD_RESET_EMAIL_TEMPLATE: AuthEmailTemplate = {
-  subject: "Redefina sua senha no Nodus Fit",
-  heading: "Redefina sua senha",
+  subject: "Crie sua nova senha no Sulco FitApp",
+  preview: "O link vale por 1 hora e só funciona uma vez.",
+  heading: "Vamos criar sua nova senha",
   introduction:
-    "Recebemos um pedido para criar uma nova senha de acesso ao Nodus Fit. O link vale por 1 hora e só pode ser usado uma vez.",
+    "Recebemos um pedido para trocar a senha da sua conta. Toque no botão, escolha a nova e volte para o treino.",
+  deadline: "O link vale por 1 hora e só funciona uma vez.",
   actionLabel: "Criar nova senha",
-  textLead: "Redefina sua senha no Nodus Fit (link válido por 1 hora e de uso único)",
+  ignoreText: "Pode ignorar este e-mail. Sua senha continua a mesma.",
   idempotencyKeyPrefix: "nodus-password-reset",
 };
 
