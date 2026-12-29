@@ -23,6 +23,7 @@ import { PersonalMobileTopbar } from "@/components/app/personal-mobile-topbar";
 import { Button } from "@/components/ui/button";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
 import { authClient } from "@/lib/auth-client";
+import { getInitials } from "@/lib/format/initials";
 import { cn } from "@/lib/utils";
 
 interface IconProps {
@@ -122,7 +123,8 @@ export function PersonalAppShell({
     signOutError,
     signingOut,
   };
-  const mobileHeading = isInicio ? "Sua base em foco" : mobilePageTitle;
+  const firstName = identity.name.trim().split(/\s+/)[0] || "";
+  const mobileHeading = mobilePageTitle;
 
   return (
     <div className="min-h-dvh bg-page text-ink-primary">
@@ -255,14 +257,33 @@ export function PersonalAppShell({
           </div>
         </header>
 
-        <div className="px-4 pt-5 lg:hidden" data-testid="personal-mobile-heading">
-          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-tertiary">
-            Painel do personal
-          </p>
-          <h1 className="mt-1 font-display text-[28px] uppercase leading-none tracking-normal text-ink-primary">
-            {mobileHeading}
-          </h1>
-        </div>
+        {isInicio ? (
+          <div className="px-4 pt-5 lg:hidden" data-testid="personal-mobile-heading">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[1.4px] text-ink-brand">
+                Sulco FitApp
+              </p>
+              <span className="inline-flex items-center rounded-full bg-brand-400 px-2.5 py-1 font-mono text-[10px] font-bold uppercase leading-none tracking-[0.1em] text-on-brand">
+                Personal
+              </span>
+            </div>
+            <h1 className="mt-2 font-display text-[34px] uppercase leading-[38px] tracking-normal text-ink-primary">
+              {firstName ? `Olá, ${firstName}` : "Olá"}
+            </h1>
+            <p className="mt-1 text-sm leading-5 text-ink-tertiary">
+              Seu painel de treinos e alunos.
+            </p>
+          </div>
+        ) : (
+          <div className="px-4 pt-5 lg:hidden" data-testid="personal-mobile-heading">
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-tertiary">
+              Painel do personal
+            </p>
+            <h1 className="mt-1 font-display text-[28px] uppercase leading-none tracking-normal text-ink-primary">
+              {mobileHeading}
+            </h1>
+          </div>
+        )}
 
         <main
           className="mx-auto w-full max-w-[1360px] px-4 pb-4 pt-4 sm:px-6 lg:px-8 lg:py-7"
@@ -415,14 +436,4 @@ function getMobilePageTitle(pathname: string) {
   if (pathname === "/personal/dashboard") return "Dashboard";
   if (pathname === "/personal/profile") return "Meu perfil";
   return getPageTitle(pathname);
-}
-
-function getInitials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toLocaleUpperCase("pt-BR");
 }

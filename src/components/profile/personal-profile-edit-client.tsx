@@ -49,7 +49,7 @@ const specialties = [
 ];
 
 const fieldClassName =
-  "min-h-11 w-full rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary placeholder:text-ink-tertiary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger aria-invalid:focus-visible:outline-danger";
+  "min-h-12 w-full rounded-xl border border-border bg-surface px-3 py-2 text-[16px] text-ink-primary placeholder:text-ink-tertiary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger aria-invalid:focus-visible:outline-danger lg:min-h-11 lg:rounded-lg lg:text-base";
 const labelClassName = "text-sm font-semibold text-ink-primary";
 
 const fieldConfig: Record<
@@ -708,7 +708,7 @@ export function PersonalProfileEditClient({
 
         <button
           aria-busy={pending || undefined}
-          className="inline-flex min-h-12 items-center justify-center rounded-lg bg-brand-400 px-5 text-sm font-bold text-on-brand transition-colors hover:bg-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50"
+          className="inline-flex min-h-[52px] items-center justify-center rounded-[14px] bg-brand-400 px-5 text-[15px] font-extrabold text-on-brand transition-colors hover:bg-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50 lg:min-h-12 lg:rounded-lg lg:text-sm lg:font-bold"
           disabled={pending || refreshing}
           type="submit"
         >

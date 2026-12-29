@@ -225,4 +225,54 @@ describe("training hub", () => {
       `/personal/workouts/${planId}?tipo=plano`,
     );
   });
+
+  it("shows loading, empty and recoverable error states for both collections", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetcher);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const renderHub = () =>
+      render(
+        <QueryClientProvider client={queryClient}>
+          <TrainingPlansListClient />
+        </QueryClientProvider>,
+      );
+
+    fetcher.mockImplementation(() => new Promise<Response>(() => {}));
+    const loadingView = renderHub();
+    expect(screen.getAllByText("Carregando…")).toHaveLength(2);
+    expect(screen.getAllByRole("status")).toHaveLength(2);
+    loadingView.unmount();
+    queryClient.clear();
+
+    fetcher.mockImplementation(async () =>
+      Response.json(
+        { title: "Falha", status: 503, code: "UNAVAILABLE", detail: "Indisponível." },
+        { status: 503 },
+      ),
+    );
+    const errorView = renderHub();
+    expect(
+      await screen.findAllByText("Não foi possível carregar esta lista"),
+    ).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Tentar novamente" })).toHaveLength(2);
+    errorView.unmount();
+    queryClient.clear();
+
+    fetcher.mockImplementation(async () =>
+      Response.json({ items: [], page: 1, pageSize: 20, totalCount: 0 }),
+    );
+    renderHub();
+    expect(await screen.findByText("Sua biblioteca está vazia")).toBeInTheDocument();
+    expect(screen.getByText("Nenhum plano semanal ainda")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Criar primeiro treino" })).toHaveAttribute(
+      "href",
+      "/personal/workouts/new?tipo=modelo",
+    );
+    expect(screen.getByRole("link", { name: "Criar primeiro plano" })).toHaveAttribute(
+      "href",
+      "/personal/workouts/new?tipo=plano",
+    );
+  });
 });

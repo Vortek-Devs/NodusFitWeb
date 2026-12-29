@@ -153,6 +153,13 @@ afterEach(() => {
 });
 
 describe("PersonalProfileEditClient", () => {
+  it("announces loading while the canonical profile is still pending", () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    renderEditor();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Carregando dados profissionais…",
+    );
+  });
   it("loads the existing profile from /api/me with credentials and prefills the masked fields", async () => {
     mockProfileApi(() => savedProfile());
     renderEditor();

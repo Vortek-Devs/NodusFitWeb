@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { formatNodusDate } from "@/features/students/format-student-date";
 import { studentQueryKeys } from "@/features/students/student-query-keys";
 import { getStudent } from "@/features/students/students-api";
+import { getInitials } from "@/lib/format/initials";
 import { cn } from "@/lib/utils";
 import { StudentLoading, StudentQueryError } from "./student-query-state";
 import { StudentStatusBadge } from "./student-status-badge";
@@ -41,9 +42,19 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
             <p className="hidden text-sm font-semibold text-ink-brand lg:block">
               Aluno vinculado
             </p>
-            <h1 className="break-words text-[22px] font-extrabold leading-7 tracking-normal text-ink-primary lg:mt-1 lg:font-display lg:text-2xl lg:font-normal">
-              {student.name}
-            </h1>
+            <div className="flex min-w-0 items-center gap-3 lg:block">
+              <span
+                aria-hidden="true"
+                className="grid size-12 shrink-0 place-items-center rounded-full border border-border bg-elevated text-sm font-extrabold text-ink-brand lg:hidden"
+              >
+                {getInitials(student.name)}
+              </span>
+              <div className="min-w-0">
+                <h1 className="break-words text-[22px] font-extrabold leading-7 tracking-normal text-ink-primary lg:mt-1 lg:font-display lg:text-2xl lg:font-normal">
+                  {student.name}
+                </h1>
+              </div>
+            </div>
             <Button
               asChild
               className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"

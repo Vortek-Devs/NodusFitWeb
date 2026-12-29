@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isUpdateNoticeSuppressed } from "@/components/pwa/update-notice-overlay";
 import { PersonalInvitesClient } from "./personal-invites-client";
 
 const pendingId = "21111111-1111-4111-8111-111111111111";
@@ -151,5 +152,128 @@ describe("PersonalInvitesClient", () => {
     );
     expect(await screen.findByText("Revogado")).toBeInTheDocument();
     expect(screen.getByText("Revogado")).toHaveClass("bg-hover");
+  });
+
+  it("shows the App ready sheet, renews an expired invite from the list and confirms revoke in a sheet", async () => {
+    const expiredId = "22222222-2222-4222-8222-222222222222";
+    const created = {
+      id: "31111111-1111-4111-8111-111111111111",
+      link: "https://app.example.test/cadastro?token=renewed",
+      expiresAt: "2026-12-30T12:00:00Z",
+    };
+    let revoked = false;
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (
+        url.startsWith("/api/backend/v1/invites?") &&
+        (init?.method ?? "GET") === "GET"
+      ) {
+        return revoked
+          ? invitesPage([
+              invite(),
+              invite({ id: expiredId, email: "bia@example.test", status: "REVOKED" }),
+            ])
+          : invitesPage([
+              invite(),
+              invite({ id: expiredId, email: "bia@example.test", status: "EXPIRED" }),
+            ]);
+      }
+      if (url === "/api/backend/v1/invites" && init?.method === "POST") {
+        return Response.json(created, { status: 201 });
+      }
+      if (url.endsWith(`/v1/invites/${pendingId}/revoke`) && init?.method === "POST") {
+        revoked = true;
+        return Response.json({ id: pendingId, status: "REVOKED" });
+      }
+      throw new Error(`Unexpected call: ${url}`);
+    });
+
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollIntoView,
+    });
+
+    renderPage();
+    expect(await screen.findByText("bia@example.test")).toBeInTheDocument();
+
+    const revokeTrigger = screen.getByRole("button", {
+      name: "Revogar convite de ana@example.test",
+    });
+    revokeTrigger.focus();
+    fireEvent.click(revokeTrigger);
+    const revokeSheet = screen.getByRole("dialog", {
+      name: "Revogar este convite?",
+    });
+    expect(revokeSheet).toHaveAttribute("aria-modal", "true");
+    expect(revokeSheet).toHaveClass("fixed", "inset-x-0", "bottom-0", "z-50");
+    expect(
+      screen.getByText("O link enviado para ana@example.test deixa de funcionar."),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("revoke-confirm-overlay")).toHaveClass("lg:hidden");
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(isUpdateNoticeSuppressed()).toBe(true);
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    expect(revokeSheet).toContainElement(document.activeElement as HTMLElement);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Revogar este convite?" })).toBeNull(),
+    );
+    expect(
+      screen.getByRole("button", { name: "Revogar convite de ana@example.test" }),
+    ).toHaveFocus();
+    expect(document.body.style.overflow).toBe("");
+    expect(isUpdateNoticeSuppressed()).toBe(false);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Revogar convite de ana@example.test" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Confirmar revogação do convite de ana@example.test",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Novo link para bia@example.test" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("revoke-confirm-sheet")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Novo link para bia@example.test" }),
+    );
+    const emailInput = screen.getByRole("textbox", {
+      name: "E-mail do aluno",
+    }) as HTMLInputElement;
+    expect(emailInput.value).toBe("bia@example.test");
+    expect(emailInput).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(screen.getByRole("button", { name: "Fechar convite" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar convite" }));
+
+    const readySheet = await screen.findByRole("dialog", {
+      name: "Convite pronto.",
+    });
+    expect(readySheet).toHaveAttribute("aria-modal", "true");
+    expect(readySheet).toHaveClass("fixed", "inset-x-0", "bottom-0", "z-50");
+    expect(screen.getByText(/^Para bia@example\.test\. Vale até/)).toHaveClass(
+      "lg:hidden",
+    );
+    expect(screen.getByRole("status")).toHaveClass("hidden", "lg:block");
+    expect(
+      screen.getByText("O link só aparece agora. Se sair desta tela, gere outro."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compartilhar" })).toBeInTheDocument();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(isUpdateNoticeSuppressed()).toBe(true);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Convite pronto." })).toBeNull(),
+    );
+    expect(document.body.style.overflow).toBe("");
+    expect(isUpdateNoticeSuppressed()).toBe(false);
   });
 });

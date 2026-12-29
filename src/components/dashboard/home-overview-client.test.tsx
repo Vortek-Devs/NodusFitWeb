@@ -892,4 +892,133 @@ describe("HomeOverviewClient", () => {
       ?.parentElement;
     expect(featured).toHaveClass("rounded-[20px]", "border-brand-400/30");
   });
+
+  it("shows the mobile App summary cards with real overview numbers and details", async () => {
+    fetchMock.mockImplementation(async (input) => responseFor(input));
+    renderDashboard();
+
+    const summary = await screen.findByRole("region", { name: "Resumo do painel" });
+    expect(summary).toHaveClass("lg:hidden");
+    for (const label of [
+      "Alunos",
+      "Convites pendentes",
+      "Exercícios ativos",
+      "Modelos de treino",
+      "Planos",
+      "Atribuições",
+    ]) {
+      expect(within(summary).getByText(label)).toHaveClass("font-mono");
+    }
+    expect(within(summary).getByText("4 ativos · 2 inativos")).toBeInTheDocument();
+    expect(within(summary).getByText("10 do sistema · 2 próprios")).toBeInTheDocument();
+    expect(within(summary).getByText("2 publicados · 1 rascunhos")).toBeInTheDocument();
+    expect(within(summary).getByText("2 publicados · 0 rascunhos")).toBeInTheDocument();
+    expect(
+      within(summary).getByText("3 ativas · 1 agendadas · 4 concluídas"),
+    ).toBeInTheDocument();
+    expect(
+      within(summary)
+        .getAllByText(/^\d+$/)
+        .map((node) => node.textContent),
+    ).toEqual(["6", "2", "12", "3", "2", "8"]);
+  });
+
+  it("shows the B60 mobile loading skeleton and message", () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    renderDashboard();
+
+    const loading = screen.getByRole("status", { name: "Carregando Início" });
+    expect(within(loading).getByText("Carregando seu painel...")).toBeInTheDocument();
+    const skeleton = loading.querySelector("[aria-hidden='true'].space-y-3");
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.children).toHaveLength(3);
+  });
+
+  it("shows the B60 mobile empty state when no student is linked yet", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return overviewResponse(emptyOverview);
+      if (isExerciseRequest(input)) return exercisePage([], 0);
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const emptyHeading = await screen.findByRole("heading", {
+      name: "Nenhum aluno ainda",
+    });
+    expect(emptyHeading).toHaveClass("font-display", "uppercase");
+    expect(
+      screen.getByText("Convide o primeiro aluno para montar sua carteira."),
+    ).toBeInTheDocument();
+    const cta = screen.getByRole("link", { name: "Convidar aluno pelo Início" });
+    expect(cta).toHaveAttribute("href", "/personal/students");
+    expect(cta).toHaveTextContent("Convidar aluno");
+    expect(cta).toHaveClass("min-h-[52px]", "rounded-[14px]", "bg-brand-400");
+    expect(screen.queryByRole("region", { name: "Resumo do painel" })).toBeNull();
+  });
+
+  it("styles the recovery error card for the mobile App visual", async () => {
+    fetchMock.mockImplementation(async (input) => {
+      if (isOverviewRequest(input)) return unavailable();
+      if (isExerciseRequest(input)) return exercisePage();
+      throw new Error(`Unexpected request: ${String(input)}`);
+    });
+    renderDashboard();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveClass("rounded-[20px]", "text-center");
+    expect(
+      within(alert).getByRole("heading", { name: "Não foi possível carregar o início" }),
+    ).toHaveClass("font-display", "uppercase");
+    expect(within(alert).getByRole("button", { name: "Tentar novamente" })).toHaveClass(
+      "w-full",
+      "bg-brand-400",
+      "min-h-[52px]",
+    );
+  });
+
+  it("only claims the next expiry day when every pending invite is in the overview sample", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-28T12:00:00Z"));
+    try {
+      const future = {
+        id: "66666666-6666-4666-8666-666666666666",
+        email: "futuro@example.test",
+        createdAt: "2026-12-28T12:00:00Z",
+        expiresAt: "2027-01-02T12:00:00Z",
+      };
+      const singlePending = makeOverview({
+        invites: { pending: 1, used: 0, expired: 0, revoked: 0 },
+        pendingInvites: [future],
+      });
+      fetchMock.mockImplementation(async (input) =>
+        isOverviewRequest(input)
+          ? overviewResponse(singlePending)
+          : exercisePage([agachamento]),
+      );
+      const first = renderDashboard();
+      const summary = await screen.findByRole("region", { name: "Resumo do painel" });
+      expect(within(summary).getByText("próxima expira em 5 dias")).toBeInTheDocument();
+      first.unmount();
+
+      const truncatedPending = makeOverview({
+        invites: { pending: 9, used: 1, expired: 1, revoked: 0 },
+        pendingInvites: [future],
+      });
+      fetchMock.mockImplementation(async (input) =>
+        isOverviewRequest(input)
+          ? overviewResponse(truncatedPending)
+          : exercisePage([agachamento]),
+      );
+      renderDashboard();
+      const secondSummary = await screen.findByRole("region", {
+        name: "Resumo do painel",
+      });
+      expect(within(secondSummary).queryByText(/próxima expira/)).toBeNull();
+      expect(
+        within(secondSummary).getByText("1 usados · 1 expirados · 0 revogados"),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

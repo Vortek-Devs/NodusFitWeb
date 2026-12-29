@@ -12,8 +12,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
+import { setUpdateNoticeOverlayOpen } from "@/components/pwa/update-notice-overlay";
 import { Button } from "@/components/ui/button";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
+import { getInitials } from "@/lib/format/initials";
 import { cn } from "@/lib/utils";
 
 const focus =
@@ -79,6 +81,8 @@ export function PersonalAccountMenu({
 
   useEffect(() => {
     if (!open) return;
+    const overlayId = `personal-account-menu-${panelId}`;
+    setUpdateNoticeOverlayOpen(overlayId, true);
     const isMobile = variant === "mobile";
     const panel = panelRef.current;
 
@@ -133,8 +137,9 @@ export function PersonalAccountMenu({
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown);
       if (isMobile) releaseBackgroundLock();
+      setUpdateNoticeOverlayOpen(overlayId, false);
     };
-  }, [closeMenu, open, releaseBackgroundLock, variant]);
+  }, [closeMenu, open, panelId, releaseBackgroundLock, variant]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refocus the first control when the panel switches between menu and settings
   useEffect(() => {
@@ -423,14 +428,4 @@ function MobileMenuItem({
       {label}
     </Link>
   );
-}
-
-function getInitials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toLocaleUpperCase("pt-BR");
 }
