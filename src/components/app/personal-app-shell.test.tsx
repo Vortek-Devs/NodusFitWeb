@@ -10,14 +10,15 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersonalAppShell } from "./personal-app-shell";
 
-const { pathname, replace, signOut } = vi.hoisted(() => ({
+const { refresh, pathname, replace, signOut } = vi.hoisted(() => ({
+  refresh: vi.fn(),
   pathname: vi.fn(),
   replace: vi.fn(),
   signOut: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   usePathname: pathname,
-  useRouter: () => ({ replace }),
+  useRouter: () => ({ refresh, replace }),
 }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut } }));
 const identity = {
@@ -35,6 +36,7 @@ describe("PersonalAppShell", () => {
   });
   beforeEach(() => {
     pathname.mockReturnValue("/personal/students");
+    refresh.mockReset();
     replace.mockReset();
     signOut.mockReset().mockResolvedValue({ error: null });
   });
@@ -176,7 +178,7 @@ describe("PersonalAppShell", () => {
     expect(plannedRow?.parentElement?.querySelector("svg")).not.toBeNull();
   });
 
-  it("preserves the desktop shell while mobile has the four App tabs and 78px safe-area bar", () => {
+  it("preserves the desktop shell while mobile has topbar 56, four App tabs and 78px safe-area bar", () => {
     pathname.mockReturnValue("/personal/students");
     render(<PersonalAppShell identity={identity}>Conteúdo</PersonalAppShell>);
 
@@ -193,12 +195,46 @@ describe("PersonalAppShell", () => {
     expect(mainHeader).toHaveClass(
       "sticky",
       "top-0",
-      "z-10",
-      "pb-2",
-      "pt-[max(12px,env(safe-area-inset-top))]",
+      "z-30",
+      "bg-surface",
+      "lg:z-10",
+      "lg:border-b",
+      "lg:border-border",
     );
-    expect(mainHeader).not.toHaveClass("pt-[calc(0.75rem+env(safe-area-inset-top))]");
-    expect(mainHeader).not.toHaveClass("pb-3");
+    expect(mainHeader).not.toHaveClass("pt-[max(12px,env(safe-area-inset-top))]");
+
+    const topbar = screen.getByTestId("personal-mobile-topbar");
+    expect(topbar).toHaveClass("ptopbar", "lg:hidden");
+    const menuButton = within(topbar).getByRole("button", {
+      name: "Abrir menu de navegação",
+    });
+    const logoLink = within(topbar).getByRole("link", { name: "Sulco FitApp" });
+    expect(menuButton.nextElementSibling).toBe(logoLink);
+    expect(menuButton).toHaveClass("size-11", "rounded-full", "focus-visible:outline-2");
+    expect(menuButton).toHaveAttribute("aria-controls", "personal-mobile-drawer");
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    expect(logoLink).toHaveAttribute("href", "/personal");
+    const logo = topbar.querySelector('img[src="/brand/sulco-fitapp-logo.png"]');
+    expect(logo).not.toBeNull();
+    expect(logo).toHaveAttribute("alt", "");
+    expect(logo).toHaveAttribute("width", "427");
+    expect(logo).toHaveAttribute("height", "181");
+    const avatar = within(topbar).getByLabelText(
+      `Abrir menu da conta de ${identity.name}`,
+    );
+    expect(avatar).toHaveClass("size-11", "rounded-full");
+    expect(within(avatar).getByText("CP")).toHaveClass("size-8", "rounded-full");
+
+    const mobileHeading = screen.getByTestId("personal-mobile-heading");
+    expect(within(mobileHeading).getByText("Painel do personal")).toHaveClass(
+      "text-[10px]",
+      "uppercase",
+      "text-ink-tertiary",
+    );
+    expect(
+      within(mobileHeading).getByRole("heading", { name: "Meus alunos" }),
+    ).toHaveClass("font-display", "text-[28px]", "uppercase");
+
     const main = screen.getByRole("main");
     expect(main.parentElement).toHaveClass(
       "min-h-dvh",
@@ -207,6 +243,7 @@ describe("PersonalAppShell", () => {
       "lg:ml-64",
       "lg:pb-0",
     );
+    expect(main).toHaveClass("px-4", "pb-4", "pt-4", "lg:px-8", "lg:py-7");
 
     const mobileNav = screen.getByRole("navigation", {
       name: "Navegação principal no celular",
@@ -243,7 +280,12 @@ describe("PersonalAppShell", () => {
 
     const activeMobile = within(mobileNav).getByRole("link", { name: "Alunos" });
     expect(activeMobile).toHaveAttribute("aria-current", "page");
-    expect(activeMobile).toHaveClass("text-ink-brand", "font-bold");
+    expect(activeMobile).toHaveClass(
+      "text-ink-brand",
+      "font-bold",
+      "items-center",
+      "justify-center",
+    );
     expect(activeMobile).toHaveTextContent("Alunos");
     const indicator = activeMobile.querySelector('span[aria-hidden="true"]');
     expect(indicator).not.toBeNull();
@@ -323,8 +365,12 @@ describe("PersonalAppShell", () => {
 
     const banner = screen.getByRole("banner");
     expect(within(banner).getByText("Alunos")).toBeInTheDocument();
+    const mobileHeading = screen.getByTestId("personal-mobile-heading");
+    expect(within(mobileHeading).getByText("Painel do personal")).toBeInTheDocument();
     expect(
-      within(banner).getByText(path.endsWith("/real-student") ? "Aluno" : "Meus alunos"),
+      within(mobileHeading).getByRole("heading", {
+        name: path.endsWith("/real-student") ? "Aluno" : "Meus alunos",
+      }),
     ).toBeInTheDocument();
     expect(screen.getAllByText(identity.email)).toHaveLength(2);
     for (const email of screen.getAllByText(identity.email)) {
@@ -467,13 +513,18 @@ describe("PersonalAppShell", () => {
     );
     fireEvent.click(mobileAccount);
     const mobileDialog = screen.getByRole("dialog", { name: "Menu da conta" });
-    expect(
-      within(mobileDialog).getByRole("link", { name: "Exercícios" }),
-    ).toHaveAttribute("href", "/personal/exercises");
-    expect(within(mobileDialog).getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+    expect(within(mobileDialog).getByRole("link", { name: "Perfil" })).toHaveAttribute(
       "href",
-      "/personal/dashboard",
+      "/personal/profile",
     );
+    expect(
+      within(mobileDialog).getByRole("button", { name: "Configurações" }),
+    ).toBeInTheDocument();
+    expect(
+      within(mobileDialog).getByRole("button", { name: "Sair" }),
+    ).toBeInTheDocument();
+    expect(within(mobileDialog).queryByRole("link", { name: "Exercícios" })).toBeNull();
+    expect(within(mobileDialog).queryByRole("link", { name: "Dashboard" })).toBeNull();
     fireEvent.click(screen.getByLabelText(`Abrir menu da conta de ${identity.name}`));
     expect(screen.queryByRole("dialog", { name: "Menu da conta" })).toBeNull();
 
@@ -496,11 +547,11 @@ describe("PersonalAppShell", () => {
     }
   });
 
-  it("distinguishes operational Home from analytics Dashboard and greets the personal on mobile", () => {
+  it("distinguishes operational Home from analytics Dashboard and shows the B56 mobile heading", () => {
     pathname.mockReturnValue("/personal");
     render(
       <PersonalAppShell identity={identity}>
-        <h1>Sua base em foco</h1>
+        <h1>Conteúdo do painel</h1>
       </PersonalAppShell>,
     );
 
@@ -510,9 +561,17 @@ describe("PersonalAppShell", () => {
       within(banner).getByRole("link", { name: "Gerenciar alunos" }),
     ).toHaveAttribute("href", "/personal/students");
 
-    expect(screen.getByRole("heading", { name: "OLÁ, CARLOS" })).toBeInTheDocument();
-    expect(screen.getByText("PERSONAL")).toBeInTheDocument();
-    expect(screen.getByText("Seu painel de treinos e alunos.")).toBeInTheDocument();
+    const topbar = screen.getByTestId("personal-mobile-topbar");
+    expect(
+      within(topbar).getByRole("button", { name: "Abrir menu de navegação" }),
+    ).toBeInTheDocument();
+    const mobileHeading = screen.getByTestId("personal-mobile-heading");
+    expect(within(mobileHeading).getByText("Painel do personal")).toBeInTheDocument();
+    expect(
+      within(mobileHeading).getByRole("heading", { name: "Sua base em foco" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /OLÁ,/ })).toBeNull();
+    expect(screen.queryByText("Seu painel de treinos e alunos.")).toBeNull();
 
     const desktopNav = screen.getByRole("navigation", {
       name: "Navegação principal",
@@ -623,6 +682,37 @@ describe("PersonalAppShell", () => {
     expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeInTheDocument();
   });
 
+  it("opens Configurações in the mobile account sheet and refreshes canonical data", async () => {
+    render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
+
+    fireEvent.click(screen.getByLabelText(`Abrir menu da conta de ${identity.name}`));
+    const dialog = screen.getByRole("dialog", { name: "Menu da conta" });
+    expect(within(dialog).queryByRole("button", { name: "Perfil" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Configurações" }));
+
+    expect(
+      within(dialog).getByRole("heading", { name: "Configurações" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("link", { name: "Perfil" })).toBeNull();
+    const backButton = within(dialog).getByRole("button", { name: "Voltar" });
+    await waitFor(() => expect(backButton).toHaveFocus());
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Atualizar dados da conta" }),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+
+    fireEvent.click(backButton);
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Fechar menu da conta" }),
+      ).toHaveFocus(),
+    );
+    expect(within(dialog).getByRole("link", { name: "Perfil" })).toHaveAttribute(
+      "href",
+      "/personal/profile",
+    );
+  });
+
   it("renders the mobile sheet in a portal outside the header, locks the background and closes explicitly/outside/Escape/sign-out", async () => {
     render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
     const banner = screen.getByRole("banner");
@@ -646,18 +736,15 @@ describe("PersonalAppShell", () => {
     expect(document.body.style.overflow).toBe("hidden");
     expect(document.documentElement.style.overflow).toBe("hidden");
 
-    expect(within(dialog).getByRole("link", { name: "Ver perfil" })).toHaveAttribute(
+    expect(within(dialog).getByRole("link", { name: "Perfil" })).toHaveAttribute(
       "href",
       "/personal/profile",
     );
-    expect(within(dialog).getByRole("link", { name: "Exercícios" })).toHaveAttribute(
-      "href",
-      "/personal/exercises",
-    );
-    expect(within(dialog).getByRole("link", { name: "Dashboard" })).toHaveAttribute(
-      "href",
-      "/personal/dashboard",
-    );
+    expect(within(dialog).queryByRole("link", { name: "Exercícios" })).toBeNull();
+    expect(within(dialog).queryByRole("link", { name: "Dashboard" })).toBeNull();
+    expect(
+      within(dialog).getByRole("button", { name: "Configurações" }),
+    ).toBeInTheDocument();
     expect(within(dialog).getByText(identity.name)).toBeInTheDocument();
     expect(within(dialog).getByText(identity.email)).toBeInTheDocument();
 

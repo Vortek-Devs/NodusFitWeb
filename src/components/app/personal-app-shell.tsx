@@ -16,8 +16,10 @@ import {
 } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useCallback, useRef, useState } from "react";
 import { PersonalAccountMenu } from "@/components/app/personal-account-menu";
+import { PersonalDrawer } from "@/components/app/personal-drawer";
+import { PersonalMobileTopbar } from "@/components/app/personal-mobile-topbar";
 import { Button } from "@/components/ui/button";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
 import { authClient } from "@/lib/auth-client";
@@ -86,12 +88,14 @@ export function PersonalAppShell({
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const pageTitle = getPageTitle(pathname);
   const mobilePageTitle = getMobilePageTitle(pathname);
   const isInicio = pathname === "/personal";
   const isExercises = pathname === "/personal/exercises";
   const isTrainingPlans = pathname === "/personal/workouts";
-  const firstName = identity.name.trim().split(/\s+/)[0] || "";
 
   async function signOut() {
     setSigningOut(true);
@@ -118,6 +122,7 @@ export function PersonalAppShell({
     signOutError,
     signingOut,
   };
+  const mobileHeading = isInicio ? "Sua base em foco" : mobilePageTitle;
 
   return (
     <div className="min-h-dvh bg-page text-ink-primary">
@@ -193,117 +198,74 @@ export function PersonalAppShell({
       </aside>
 
       <div className="min-h-dvh min-w-0 pb-[calc(78px+env(safe-area-inset-bottom))] lg:ml-64 lg:pb-0">
-        {isInicio ? (
-          <div className="px-5 pt-[max(16px,env(safe-area-inset-top))] lg:hidden">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-                <span className="font-mono text-[11px] font-bold uppercase leading-[1.2] tracking-[1.4px] text-ink-brand">
-                  SULCO FITAPP
-                </span>
-                <span className="rounded-pill bg-brand-400 px-2.5 py-1 font-mono text-[10px] font-bold uppercase leading-none tracking-[1px] text-on-brand">
-                  PERSONAL
-                </span>
-              </div>
-              <PersonalAccountMenu {...accountMenuProps} variant="mobile" />
-            </div>
-            <div className="mt-3 space-y-1">
-              <h1 className="font-display text-[34px] uppercase leading-[38px] tracking-[0.2px] text-ink-primary">
-                {firstName ? `OLÁ, ${firstName.toLocaleUpperCase("pt-BR")}` : "OLÁ"}
-              </h1>
-              <p className="text-sm leading-5 text-ink-tertiary">
-                Seu painel de treinos e alunos.
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Header mobile: um único padding de topo soma uma vez a safe area;
-            no desktop os utilitários lg restauram o padding original. */}
-        <header
-          className={cn(
-            "sticky top-0 z-10",
-            isInicio
-              ? "hidden lg:block lg:border-b lg:border-border lg:bg-surface lg:px-8 lg:py-3"
-              : "bg-page px-4 pb-2 pt-[max(12px,env(safe-area-inset-top))] sm:px-6 lg:border-b lg:border-border lg:bg-surface lg:px-8 lg:py-3",
-          )}
-        >
-          <div className="mx-auto flex min-h-11 w-full max-w-[1360px] items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="hidden text-xs font-semibold uppercase tracking-[0.1em] text-ink-tertiary lg:block">
-                Sulco FitApp
-              </p>
-              {!isInicio && mobilePageTitle !== pageTitle ? (
-                <h2 className="truncate font-display text-[28px] uppercase leading-none tracking-normal text-ink-primary lg:text-xl lg:normal-case lg:tracking-normal">
-                  <span className="lg:hidden">{mobilePageTitle}</span>
-                  <span className="hidden lg:inline">{pageTitle}</span>
-                </h2>
-              ) : (
-                <h2
-                  className={cn(
-                    "truncate font-display tracking-normal text-ink-primary",
-                    isInicio
-                      ? "text-xl"
-                      : "text-[28px] uppercase leading-none lg:text-xl lg:normal-case",
-                  )}
-                >
+        <header className="sticky top-0 z-30 bg-surface lg:z-10 lg:border-b lg:border-border">
+          <PersonalMobileTopbar
+            drawerId="personal-mobile-drawer"
+            drawerOpen={drawerOpen}
+            identity={identity}
+            menuButtonRef={menuButtonRef}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onSignOut={signOut}
+            signOutError={signOutError}
+            signingOut={signingOut}
+          />
+          <div className="hidden lg:block lg:px-8 lg:py-3">
+            <div className="mx-auto flex min-h-11 w-full max-w-[1360px] items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-[0.1em] text-ink-tertiary">
+                  Sulco FitApp
+                </p>
+                <h2 className="truncate font-display text-xl tracking-normal text-ink-primary">
                   {pageTitle}
                 </h2>
-              )}
-            </div>
-            <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-3">
-              {todayLabel ? (
-                <span className="hidden whitespace-nowrap text-xs text-ink-tertiary xl:inline">
-                  {todayLabel}
-                </span>
-              ) : null}
-              {isInicio ? (
-                <Button
-                  asChild
-                  className="hidden min-h-11 shrink-0 px-3 sm:px-4 lg:inline-flex"
-                >
-                  <Link href="/personal/students">
-                    <IconPlus aria-hidden="true" size={17} stroke={1.8} />
-                    Gerenciar alunos
-                  </Link>
-                </Button>
-              ) : null}
-              {isExercises ? (
-                <Button
-                  asChild
-                  className="hidden min-h-11 shrink-0 px-3 sm:px-4 lg:inline-flex"
-                >
-                  <Link href="/personal/exercises/new">
-                    <IconPlus aria-hidden="true" size={17} stroke={1.8} />
-                    Cadastrar exercício
-                  </Link>
-                </Button>
-              ) : null}
-              {isTrainingPlans ? (
-                <Button
-                  asChild
-                  className="hidden min-h-11 shrink-0 px-3 sm:px-4 lg:inline-flex"
-                >
-                  <Link href="/personal/workouts/new">
-                    <IconPlus aria-hidden="true" size={17} stroke={1.8} />
-                    Novo treino
-                  </Link>
-                </Button>
-              ) : null}
-              <div className="hidden lg:block">
+              </div>
+              <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-3">
+                {todayLabel ? (
+                  <span className="hidden whitespace-nowrap text-xs text-ink-tertiary xl:inline">
+                    {todayLabel}
+                  </span>
+                ) : null}
+                {isInicio ? (
+                  <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
+                    <Link href="/personal/students">
+                      <IconPlus aria-hidden="true" size={17} stroke={1.8} />
+                      Gerenciar alunos
+                    </Link>
+                  </Button>
+                ) : null}
+                {isExercises ? (
+                  <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
+                    <Link href="/personal/exercises/new">
+                      <IconPlus aria-hidden="true" size={17} stroke={1.8} />
+                      Cadastrar exercício
+                    </Link>
+                  </Button>
+                ) : null}
+                {isTrainingPlans ? (
+                  <Button asChild className="min-h-11 shrink-0 px-3 sm:px-4">
+                    <Link href="/personal/workouts/new">
+                      <IconPlus aria-hidden="true" size={17} stroke={1.8} />
+                      Novo treino
+                    </Link>
+                  </Button>
+                ) : null}
                 <PersonalAccountMenu {...accountMenuProps} variant="desktop" />
               </div>
-              {!isInicio ? (
-                <PersonalAccountMenu {...accountMenuProps} variant="mobile" />
-              ) : null}
             </div>
           </div>
         </header>
 
+        <div className="px-4 pt-5 lg:hidden" data-testid="personal-mobile-heading">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-tertiary">
+            Painel do personal
+          </p>
+          <h1 className="mt-1 font-display text-[28px] uppercase leading-none tracking-normal text-ink-primary">
+            {mobileHeading}
+          </h1>
+        </div>
+
         <main
-          className={cn(
-            "mx-auto w-full max-w-[1360px] py-4 sm:px-6 lg:px-8 lg:py-7",
-            isInicio ? "px-5" : "px-4",
-          )}
+          className="mx-auto w-full max-w-[1360px] px-4 pb-4 pt-4 sm:px-6 lg:px-8 lg:py-7"
           id="conteudo-personal"
           tabIndex={-1}
         >
@@ -342,6 +304,17 @@ export function PersonalAppShell({
           );
         })}
       </nav>
+
+      <PersonalDrawer
+        identity={identity}
+        onClose={closeDrawer}
+        onSignOut={signOut}
+        open={drawerOpen}
+        pathname={pathname}
+        signOutError={signOutError}
+        signingOut={signingOut}
+        triggerRef={menuButtonRef}
+      />
     </div>
   );
 }
