@@ -11,8 +11,8 @@ import {
 } from "./opening-config";
 
 describe("decidePwaOpening", () => {
-  it("skips the common browser everywhere, including /acesso", () => {
-    for (const pathname of ["/", "/acesso", "/personal", "/student"]) {
+  it("skips the common browser everywhere, including /acesso and /acesso-pwa", () => {
+    for (const pathname of ["/", "/acesso", "/acesso-pwa", "/personal", "/student"]) {
       expect(
         decidePwaOpening({
           standalone: false,
@@ -24,8 +24,8 @@ describe("decidePwaOpening", () => {
     }
   });
 
-  it("skips the installed PWA outside /acesso", () => {
-    for (const pathname of ["/", "/personal", "/student", "/acesso/convite"]) {
+  it("skips the installed PWA outside /acesso-pwa (including / and /acesso)", () => {
+    for (const pathname of ["/", "/acesso", "/personal", "/student"]) {
       expect(
         decidePwaOpening({
           standalone: true,
@@ -37,22 +37,22 @@ describe("decidePwaOpening", () => {
     }
   });
 
-  it("plays the full intro on a cold standalone open of /acesso", () => {
+  it("plays the full intro on a cold standalone open of /acesso-pwa", () => {
     expect(
       decidePwaOpening({
         standalone: true,
-        pathname: "/acesso",
+        pathname: "/acesso-pwa",
         alreadyPlayed: false,
         reducedMotion: false,
       }),
     ).toBe("full");
   });
 
-  it("accepts a trailing slash on /acesso", () => {
+  it("accepts a trailing slash on /acesso-pwa", () => {
     expect(
       decidePwaOpening({
         standalone: true,
-        pathname: "/acesso/",
+        pathname: "/acesso-pwa/",
         alreadyPlayed: false,
         reducedMotion: false,
       }),
@@ -63,7 +63,7 @@ describe("decidePwaOpening", () => {
     expect(
       decidePwaOpening({
         standalone: true,
-        pathname: "/acesso",
+        pathname: "/acesso-pwa",
         alreadyPlayed: false,
         reducedMotion: true,
       }),
@@ -147,8 +147,8 @@ describe("page-session marker", () => {
 describe("inline bootstrap script", () => {
   const script = buildPwaOpeningBootstrapScript();
 
-  it("only marks the standalone PWA on /acesso before first paint", () => {
-    expect(script).toContain('location.pathname!=="/acesso"');
+  it("only marks the standalone PWA on /acesso-pwa before first paint", () => {
+    expect(script).toContain('location.pathname!=="/acesso-pwa"');
     expect(script).toContain("(display-mode: standalone)");
     expect(script).toContain("navigator.standalone===true");
     expect(script).toContain('d.setAttribute("data-pwa-opening","pending")');

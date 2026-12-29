@@ -5,7 +5,7 @@ import {
   isInviteServiceUnavailableStatus,
 } from "@/lib/auth/invite-validation";
 import { authClient } from "@/lib/auth-client";
-import { isMeResponse } from "@/lib/contracts/nodus-api";
+import { isMeResponse, type MeResponse } from "@/lib/contracts/nodus-api";
 import {
   type AuthActionResult,
   type AuthErrorResult,
@@ -278,21 +278,41 @@ export async function completeVerifiedStudentInvite(
     };
   }
 }
-export async function resolveAuthenticatedAccess(
+export type CanonicalMeRead =
+  | { status: "ok"; me: MeResponse }
+  | { status: "unavailable" };
+
+/** Lê /api/backend/me (canônico) e confere que a sessão é do mesmo usuário. */
+export async function readCanonicalMe(
   sessionUserId: string,
-  authMethod: "email" | "google",
   signal?: AbortSignal,
-): Promise<AuthResult> {
+): Promise<CanonicalMeRead> {
   try {
     const response = await fetch("/api/backend/me", {
       credentials: "include",
       cache: "no-store",
       signal,
     });
-    if (!response.ok) return unavailable;
+    if (!response.ok) return { status: "unavailable" };
     const payload: unknown = await response.json();
-    if (!isMeResponse(payload)) return unavailable;
-    const me = payload;
+    if (!isMeResponse(payload) || payload.user.userId !== sessionUserId) {
+      return { status: "unavailable" };
+    }
+    return { status: "ok", me: payload };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
+export async function resolveAuthenticatedAccess(
+  sessionUserId: string,
+  authMethod: "email" | "google",
+  signal?: AbortSignal,
+): Promise<AuthResult> {
+  try {
+    const read = await readCanonicalMe(sessionUserId, signal);
+    if (read.status !== "ok") return unavailable;
+    const me = read.me;
     const user = me.user;
     if (
       !user ||
