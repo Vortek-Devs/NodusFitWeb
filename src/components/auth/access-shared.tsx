@@ -335,6 +335,7 @@ export function SessionCompletion({
   attempts,
   resolveAccess = defaultResolveAccess,
   onAccountState,
+  onSignOut,
   resultClassName = "auth-result",
   errorClassName = "auth-result error",
   actionClassName = "auth-result-action",
@@ -346,6 +347,8 @@ export function SessionCompletion({
   attempts: React.RefObject<InviteAttempts>;
   resolveAccess?: SessionResolveAccess;
   onAccountState?: (state: AccessAccountState) => void;
+  /** Quando informado, a falha de confirmação oferece sair e entrar com outra conta. */
+  onSignOut?: () => void | Promise<void>;
   resultClassName?: string;
   errorClassName?: string;
   actionClassName?: string;
@@ -364,21 +367,23 @@ export function SessionCompletion({
     completion.current ??= (async function finish(): Promise<void> {
       const result = await resolveAccess(sessionUserId, verifiedCallback);
       if (!active.current) return;
-      if (result.status === "account-state") {
-        if (onAccountState) {
-          onAccountState(result.state);
-          return;
-        }
-        setMessage(ACCESS_CONFIRMATION_FAILURE);
-        setFailed(true);
-        return;
-      }
-      if (result.status !== "authenticated") {
+      if (result.status === "error") {
         setMessage(result.message);
         setFailed(true);
         return;
       }
-      if (result.userRole === "aluno" && token) {
+      // Aluno sem perfil (student-invite-pending) com token na URL ainda não foi
+      // aceito: o perfil só nasce no aceite, então tenta aceitar antes de mostrar
+      // a tela de convite pendente. Estados bloqueados/desativados/não verificados
+      // continuam voltando como account-state e nunca chegam ao aceite.
+      const pendingStudentInvite =
+        result.status === "account-state" &&
+        result.state.kind === "student-invite-pending";
+      const shouldAcceptStudentInvite =
+        Boolean(token) &&
+        (pendingStudentInvite ||
+          (result.status === "authenticated" && result.userRole === "aluno"));
+      if (shouldAcceptStudentInvite && token) {
         const key = `${sessionUserId}:${token}`;
         let acceptance = identityAttempts.get(key);
         if (!acceptance) {
@@ -413,16 +418,25 @@ export function SessionCompletion({
         navigateWhenPwaOpeningDone(accepted.redirectTo, (url) =>
           window.location.replace(url),
         );
-      } else {
-        if (!isAllowedPostAuthDestination(result.redirectTo)) {
-          setMessage(ACCESS_CONFIRMATION_FAILURE);
-          setFailed(true);
+        return;
+      }
+      if (result.status === "account-state") {
+        if (onAccountState) {
+          onAccountState(result.state);
           return;
         }
-        navigateWhenPwaOpeningDone(result.redirectTo, (url) =>
-          window.location.replace(url),
-        );
+        setMessage(ACCESS_CONFIRMATION_FAILURE);
+        setFailed(true);
+        return;
       }
+      if (!isAllowedPostAuthDestination(result.redirectTo)) {
+        setMessage(ACCESS_CONFIRMATION_FAILURE);
+        setFailed(true);
+        return;
+      }
+      navigateWhenPwaOpeningDone(result.redirectTo, (url) =>
+        window.location.replace(url),
+      );
     })().catch(() => {
       if (!active.current) return;
       setMessage(ACCESS_CONFIRMATION_FAILURE);
@@ -443,6 +457,15 @@ export function SessionCompletion({
         >
           Tentar novamente
         </button>
+        {onSignOut ? (
+          <button
+            type="button"
+            className={actionClassName}
+            onClick={() => void onSignOut()}
+          >
+            Sair e entrar com outra conta
+          </button>
+        ) : null}
       </div>
     );
   return (
