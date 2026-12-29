@@ -26,7 +26,14 @@ import {
 } from "@tanstack/react-table";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -432,15 +439,24 @@ function ExerciseActions({
   const mutable = mine && exercise.status === "ACTIVE";
   const [confirming, setConfirming] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const archiveOperationId = useRef<string | null>(null);
   const queryClient = useQueryClient();
   const archive = useMutation(archiveExerciseMutationOptions(queryClient, exercise.id));
   const confirmationId = `archive-${presentation}-${exercise.id}`;
   const titleId = `${confirmationId}-title`;
 
-  function cancel() {
-    setConfirming(false);
+  // No celular o CSS esconde o gatilho enquanto o alertdialog está montado; o foco só
+  // pode voltar depois do commit que remove a confirmação e torna o gatilho visível.
+  useEffect(() => {
+    if (confirming || !restoreFocus.current) return;
+    restoreFocus.current = false;
     trigger.current?.focus();
+  }, [confirming]);
+
+  function cancel() {
+    restoreFocus.current = true;
+    setConfirming(false);
   }
 
   async function confirmArchive() {

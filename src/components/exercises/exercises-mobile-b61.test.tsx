@@ -232,6 +232,43 @@ describe("mobile B61 — exercícios", () => {
     });
   });
 
+  it("confirmar arquivamento: cancelar e Escape devolvem o foco ao gatilho depois de fechar", async () => {
+    installSuccessfulApi();
+    renderCatalog();
+    const cards = await screen.findByRole("list", { name: "Catálogo de exercícios" });
+    const ownCard = within(cards).getByText(mine.name).closest("li") as HTMLElement;
+    const trigger = within(ownCard).getByRole("button", {
+      name: `Arquivar ${mine.name}`,
+    });
+    const originalFocus = trigger.focus.bind(trigger);
+    let dialogOpenWhenFocused: boolean | null = null;
+    const focusSpy = vi.spyOn(trigger, "focus").mockImplementation(() => {
+      dialogOpenWhenFocused = ownCard.querySelector('[role="alertdialog"]') !== null;
+      originalFocus();
+    });
+
+    const openDialog = () => {
+      fireEvent.click(trigger);
+      return within(ownCard).getByRole("alertdialog");
+    };
+    const expectFocusReturned = () => {
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      expect(dialogOpenWhenFocused).toBe(false);
+      expect(ownCard.querySelector('[role="alertdialog"]')).toBeNull();
+      expect(trigger).toHaveFocus();
+    };
+
+    let dialog = openDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expectFocusReturned();
+
+    focusSpy.mockClear();
+    dialogOpenWhenFocused = null;
+    dialog = openDialog();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expectFocusReturned();
+  });
+
   it("vazio: estado sem dados com botão Criar exercício e sem filtros no celular", async () => {
     installSuccessfulApi(() => page([]));
     const { container } = renderCatalog();
