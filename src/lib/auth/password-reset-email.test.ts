@@ -37,15 +37,44 @@ describe("password reset email delivery", () => {
     expect(body).toMatchObject({
       from: "Nodus Fit <acesso@example.com>",
       to: [email],
-      subject: "Redefina sua senha no Nodus Fit",
+      subject: "Crie sua nova senha no Sulco FitApp",
     });
     expect(body.text).toContain(url);
     expect(body.text).toContain("1 hora");
+    expect(body.text).toContain("Vamos criar sua nova senha");
+    expect(body.text).toContain(
+      "Não foi você? Pode ignorar este e-mail. Sua senha continua a mesma.",
+    );
     expect(body.html).toContain('lang="pt-BR"');
+    expect(body.html).toContain("<title>Crie sua nova senha no Sulco FitApp</title>");
+    expect(body.html).toContain("Vamos criar sua nova senha</h1>");
     expect(body.html).toContain("Criar nova senha</a>");
-    expect(body.html).toContain("1 hora e só pode ser usado uma vez");
+    expect(body.html).toContain("O link vale por 1 hora e só funciona uma vez.");
+    expect(body.html).toContain("Pode ignorar este e-mail. Sua senha continua a mesma.");
     expect(body.html).toContain(url.replaceAll("&", "&amp;"));
-    expect(body.html).not.toMatch(/<img|<script|person@example.com/i);
+    expect(body.html).not.toMatch(/<script|person@example.com/i);
+    expect(body.html.match(/<h1\b/gi) ?? []).toHaveLength(1);
+    const images = body.html.match(/<img\b[^>]*>/gi) ?? [];
+    expect(images).toHaveLength(1);
+    expect(images[0]).toContain('alt="Sulco FitApp"');
+    const imageSrc = images[0].match(/\bsrc="([^"]*)"/i)?.[1];
+    expect(imageSrc).toBe("https://auth.example.com/brand/sulco-email-topo.png");
+    expect(imageSrc).not.toContain(token);
+    expect(imageSrc).not.toContain(email);
+    expect(new Set(body.html.match(/#[\da-f]{6}/gi))).toEqual(
+      new Set([
+        "#000000",
+        "#2f2f33",
+        "#101013",
+        "#ff7416",
+        "#ffffff",
+        "#d6d4d6",
+        "#ffa45f",
+        "#120c09",
+        "#a1a1a6",
+        "#1f1f22",
+      ]),
+    );
   });
 
   it("uses a distinct idempotency key per trusted link", async () => {
