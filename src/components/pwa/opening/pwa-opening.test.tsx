@@ -22,7 +22,7 @@ function setEnvironment({
   standalone = true,
   navigatorStandalone = false,
   reducedMotion = false,
-  pathname = "/acesso",
+  pathname = "/acesso-pwa",
   alreadyPlayed = false,
 }: Env = {}) {
   window.history.replaceState({}, "", pathname);
@@ -141,8 +141,8 @@ afterEach(() => {
 });
 
 describe("PwaOpening gate", () => {
-  it("does nothing in the common browser, even on /acesso", () => {
-    setEnvironment({ standalone: false, pathname: "/acesso" });
+  it("does nothing in the common browser, even on /acesso-pwa", () => {
+    setEnvironment({ standalone: false, pathname: "/acesso-pwa" });
 
     const { container } = render(<PwaOpening />);
 
@@ -153,7 +153,15 @@ describe("PwaOpening gate", () => {
     expect(raf).not.toHaveBeenCalled();
   });
 
-  it("does nothing in the installed PWA outside /acesso", () => {
+  it("does nothing in the installed PWA outside /acesso-pwa, including / and /acesso", () => {
+    for (const pathname of ["/", "/acesso"]) {
+      setEnvironment({ standalone: true, pathname });
+      render(<PwaOpening />);
+      expect(attribute()).toBeNull();
+      expect(openingRoot()).toBeNull();
+      expect(raf).not.toHaveBeenCalled();
+      cleanup();
+    }
     setEnvironment({ standalone: true, pathname: "/" });
 
     render(<PwaOpening />);
@@ -164,7 +172,7 @@ describe("PwaOpening gate", () => {
   });
 
   it("never replays after the opening already played in this page session", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso", alreadyPlayed: true });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa", alreadyPlayed: true });
     simulateBootstrap();
 
     render(<PwaOpening />);
@@ -175,7 +183,7 @@ describe("PwaOpening gate", () => {
   });
 
   it("does not start or cover again when the inline mark is already gone", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa" });
 
     render(<PwaOpening />);
 
@@ -188,7 +196,7 @@ describe("PwaOpening gate", () => {
 
 describe("PwaOpening in the installed PWA", () => {
   it("plays the full intro once on a cold open and holds the post-login navigation", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa" });
     simulateBootstrap();
     const navigate = vi.fn();
 
@@ -238,7 +246,11 @@ describe("PwaOpening in the installed PWA", () => {
   });
 
   it("also detects iOS navigator.standalone", () => {
-    setEnvironment({ standalone: false, navigatorStandalone: true, pathname: "/acesso" });
+    setEnvironment({
+      standalone: false,
+      navigatorStandalone: true,
+      pathname: "/acesso-pwa",
+    });
     simulateBootstrap();
 
     render(<PwaOpening />);
@@ -248,7 +260,7 @@ describe("PwaOpening in the installed PWA", () => {
   });
 
   it("shows only the formed logo briefly when the user prefers reduced motion", () => {
-    setEnvironment({ standalone: true, reducedMotion: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, reducedMotion: true, pathname: "/acesso-pwa" });
     simulateBootstrap();
 
     render(<PwaOpening />);
@@ -281,7 +293,7 @@ describe("PwaOpening in the installed PWA", () => {
   });
 
   it("dismisses right away when the animation clock never delivers a frame", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa" });
     simulateBootstrap();
     const navigate = vi.fn();
 
@@ -303,7 +315,7 @@ describe("PwaOpening in the installed PWA", () => {
   });
 
   it("only leaves after the full sequence on a slow device (~14 fps)", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa" });
     simulateBootstrap();
 
     render(<PwaOpening />);
@@ -336,7 +348,7 @@ describe("PwaOpening in the installed PWA", () => {
   });
 
   it("does not cut the opening at 5 s when hydration arrives late (1,7 s)", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa" });
     simulateBootstrap();
     const navigate = vi.fn();
 
@@ -369,7 +381,7 @@ describe("PwaOpening in the installed PWA", () => {
   });
 
   it("does not cover the login again when hydration arrives after the 5 s inline cap", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa" });
     simulateBootstrap();
     const navigate = vi.fn();
 
@@ -390,7 +402,7 @@ describe("PwaOpening in the installed PWA", () => {
   });
 
   it("keeps the vector logo when the approved PNG is not ready yet (slow network)", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa" });
     vi.stubGlobal("Image", PendingLogoImage);
     simulateBootstrap();
 
@@ -405,7 +417,7 @@ describe("PwaOpening in the installed PWA", () => {
   });
 
   it("plays through a StrictMode double effect and only marks played at the end", () => {
-    setEnvironment({ standalone: true, pathname: "/acesso" });
+    setEnvironment({ standalone: true, pathname: "/acesso-pwa" });
     simulateBootstrap();
     const navigate = vi.fn();
 

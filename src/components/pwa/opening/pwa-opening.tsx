@@ -34,7 +34,7 @@ function readSessionStorage(): Storage | null {
 
 /**
  * Abertura animada "a pista vira a logo" (etapa-3.html aprovada em 23/12/2026).
- * Só toca no PWA instalado (display-mode: standalone) ao abrir /acesso a frio; no
+ * Só toca no PWA instalado (display-mode: standalone) ao abrir /acesso-pwa a frio; no
  * navegador comum não toca. Camada decorativa (aria-hidden), sem foco e sem áudio.
  * Depende da marca <html data-pwa-opening="pending"> deixada pelo script inline do
  * layout; sem JS (ou se a marca já não estiver pendente) o acesso aparece direto.

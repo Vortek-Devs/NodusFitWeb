@@ -16,518 +16,82 @@ import {
   IconUser,
 } from "@tabler/icons-react";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useRef } from "react";
 import { InstallAppCta } from "@/components/pwa/install/install-cta";
-import { navigateWhenPwaOpeningDone } from "@/components/pwa/opening/opening-gate";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import type { AuthRole, InviteValidation } from "@/lib/auth/access-actions";
 import {
-  type AuthActionResult,
-  type AuthRole,
-  completeVerifiedStudentInvite,
-  type InviteValidation,
-  personalEmailLogin,
-  personalEmailRegister,
-  personalGoogleLogin,
-  personalGoogleStart,
-  requestVerificationEmail,
-  resolveAuthenticatedAccess,
-  studentGoogleLogin,
-  studentGoogleRegister,
-  studentLogin,
-  studentRegister,
-} from "@/lib/auth/access-actions";
-import {
-  type InviteCompletionResult,
-  verificationRequired,
-} from "@/lib/auth/auth-result";
-import { getPasswordStrength, isEmail } from "@/lib/auth/password-policy";
-import { buildVerificationCallback } from "@/lib/auth/verification-callback";
-import { authClient } from "@/lib/auth-client";
+  ACCESS_HEADING_ID,
+  type AccessFlowProps,
+  getInviteMessage,
+  isCredentialFailureResponse,
+  type PanelTab,
+  type PersonalRegisterForm,
+  retryInviteValidation,
+  SessionCompletion,
+  type StudentForm,
+  type SubmitResult,
+  type SubmitTarget,
+  togglePassword,
+  useAccessAuthFlow,
+} from "./access-shared";
 
-type AccessAuthClientProps = {
-  initialRole: AuthRole;
-  invite: InviteValidation;
-  token?: string;
-  emailVerifiedCallback?: boolean;
-  verificationPending?: boolean;
-  accountError?: string;
-  oauthError?: string;
-  oauthFlow?: "login" | "signup";
-};
+type AccessAuthClientProps = AccessFlowProps;
 
-const ALLOWED_POST_AUTH_DESTINATIONS = new Set(["/personal", "/onboarding", "/student"]);
-const ACCESS_CONFIRMATION_FAILURE =
-  "Não foi possível confirmar seu acesso. Tente novamente.";
-
-type OAuthNotice = { tone: "status" | "alert"; message: string };
-
-function getOAuthNotice({
-  oauthError,
-  oauthFlow,
-  role,
-  canRegisterStudent,
-}: {
-  oauthError?: string;
-  oauthFlow?: "login" | "signup";
-  role: AuthRole;
-  canRegisterStudent: boolean;
-}): OAuthNotice | null {
-  if (!oauthError) return null;
-  if (oauthError === "signup_disabled" && oauthFlow !== "signup") {
-    if (role === "aluno" && !canRegisterStudent)
-      return {
-        tone: "status",
-        message: "Use o link de convite do seu personal para criar sua conta de aluno.",
-      };
-    return {
-      tone: "status",
-      message: "Conclua a criação da sua conta para continuar com o Google.",
-    };
-  }
-  return {
-    tone: "alert",
-    message: "Não foi possível concluir o acesso com Google. Tente novamente.",
-  };
-}
-
-const AUTH_HEADING_ID = "auth-panel-heading";
-const CREDENTIAL_FAILURE_CODE = "INVALID_EMAIL_OR_PASSWORD";
-
-function isAllowedPostAuthDestination(path: string): boolean {
-  return ALLOWED_POST_AUTH_DESTINATIONS.has(path);
-}
-
-function isCredentialFailureResponse(response: AuthActionResult): boolean {
-  return response.status === "error" && response.code === CREDENTIAL_FAILURE_CODE;
-}
-
-function focusAuthHeading(): void {
-  if (typeof window === "undefined") return;
-  const focus = () => document.getElementById(AUTH_HEADING_ID)?.focus();
-  if (typeof window.requestAnimationFrame === "function") {
-    window.requestAnimationFrame(focus);
-    return;
-  }
-  setTimeout(focus, 0);
-}
-
-function retryInviteValidation(): void {
-  if (typeof window === "undefined") return;
-  if (typeof window.location?.reload === "function") {
-    window.location.reload();
-  }
-}
-
-type PanelTab = "login" | "register";
-type SubmitTarget =
-  | "personal-login"
-  | "personal-google-login"
-  | "personal-google-register"
-  | "personal-register"
-  | "student-login"
-  | "student-google-login"
-  | "student-google-register"
-  | "student-register"
-  | "verification-resend";
-type SubmitResult = {
-  target: SubmitTarget;
-  response: AuthActionResult;
-};
-
-type InviteAttempts = {
-  identity?: string;
-  completions: Map<string, Promise<InviteCompletionResult>>;
-};
-
-type PersonalRegisterForm = {
-  firstName: string;
-  lastName: string;
-  email: string;
-  password: string;
-  confirmPassword: string;
-};
-
-type StudentForm = {
-  name: string;
-  email: string;
-  password: string;
-  confirmPassword: string;
-};
-
-const emptyPersonalRegister: PersonalRegisterForm = {
-  firstName: "",
-  lastName: "",
-  email: "",
-  password: "",
-  confirmPassword: "",
-};
-
-const emptyStudentForm: StudentForm = {
-  name: "",
-  email: "",
-  password: "",
-  confirmPassword: "",
-};
-
-export function AccessAuthClient({
-  initialRole,
-  invite,
-  token,
-  emailVerifiedCallback = false,
-  verificationPending = false,
-  accountError,
-  oauthError,
-  oauthFlow,
-}: AccessAuthClientProps) {
+/**
+ * Tela de acesso do navegador comum (/acesso): casca split-shell desktop com a mesma
+ * lógica compartilhada de /acesso-pwa (useAccessAuthFlow + SessionCompletion).
+ */
+export function AccessAuthClient(props: AccessAuthClientProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const startsOnRegister = oauthFlow === "signup" || oauthError === "signup_disabled";
-  const [activeRole, setActiveRole] = useState<AuthRole>(initialRole);
-  const [personalTab, setPersonalTab] = useState<PanelTab>(
-    startsOnRegister ? "register" : "login",
-  );
-  const [studentTab, setStudentTab] = useState<PanelTab>(
-    startsOnRegister && invite.status === "valid" ? "register" : "login",
-  );
-  const [personalStep, setPersonalStep] = useState(1);
-  const [personalRegister, setPersonalRegister] =
-    useState<PersonalRegisterForm>(emptyPersonalRegister);
-  const [studentForm, setStudentForm] = useState<StudentForm>(emptyStudentForm);
-  const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
-  const [submitting, setSubmitting] = useState<SubmitTarget | null>(null);
-  const [result, setResult] = useState<SubmitResult | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [loginEmail, setLoginEmail] = useState("");
-  const [stepAnnouncement, setStepAnnouncement] = useState("");
-  const [oauthNotice, setOauthNotice] = useState<OAuthNotice | null>(() =>
-    getOAuthNotice({
-      oauthError,
-      oauthFlow,
-      role: initialRole,
-      canRegisterStudent: invite.status === "valid",
-    }),
-  );
-  const session = authClient.useSession();
-  const inviteAttempts = useRef<InviteAttempts>({ completions: new Map() });
-  const autoSignupFlows = useRef<Set<string>>(new Set());
+  const flow = useAccessAuthFlow(props);
+  const {
+    activeRole,
+    personalTab,
+    studentTab,
+    personalStep,
+    personalRegister,
+    studentForm,
+    visiblePasswords,
+    submitting,
+    result,
+    fieldErrors,
+    stepAnnouncement,
+    oauthNotice,
+    session,
+    inviteAttempts,
+    verificationFeedback,
+    verification,
+    personalStrength,
+    studentStrength,
+    canRegisterStudent,
+    activeTab,
+    tone,
+    invite,
+    token,
+    accountError,
+    setVisiblePasswords,
+    setPersonalStep,
+    setPersonalField,
+    setStudentField,
+    switchRole,
+    changeTab,
+    createAccountFromLogin,
+    retryFromResult,
+    nextPersonalStep,
+    submitPersonalLogin,
+    submitGoogleLogin,
+    startGoogleRegister,
+    submitPersonalRegister,
+    submitStudentLogin,
+    submitStudentGoogleLogin,
+    submitStudentGoogleRegister,
+    submitStudentRegister,
+    handleResend,
+  } = flow;
 
   useRevealMotion(rootRef);
-
-  const [verificationFeedback, setVerificationFeedback] = useState("");
-  const [dismissedVerification, setDismissedVerification] = useState(false);
-  const requestVersion = useRef(0);
-  useMountEffect(() => () => {
-    requestVersion.current += 1;
-  });
-  const pendingEmail =
-    verificationPending && !dismissedVerification ? session.data?.user.email : undefined;
-  const pendingCallback =
-    initialRole === "aluno" && !token
-      ? "/acesso?perfil=aluno&emailVerificado=1"
-      : safeVerificationCallback(initialRole, token);
-  const verification =
-    result?.response.status === "verification-required"
-      ? result.response
-      : pendingEmail && pendingCallback
-        ? verificationRequired(pendingEmail, pendingCallback)
-        : null;
-
-  function resumeGoogleSignup(flow: AuthRole) {
-    autoSignupFlows.current.add(flow);
-    if (flow === "aluno" && token) void submitStudentGoogleRegister();
-    else if (flow === "personal") void startGoogleRegister();
-  }
-
-  // A landing com signup_disabled veio de um login Google sem conta existente.
-  // Retomar automaticamente o cadastro explicito (requestSignUp), uma unica vez
-  // por papel e aba: o proprio retorno com erro de signup usa oauthFluxo=signup,
-  // entao tentativas seguintes ficam no caminho manual (sem loop de redirect).
-  useMountEffect(() => {
-    if (oauthError !== "signup_disabled" || oauthFlow === "signup") return;
-    if (session.data?.user) return;
-    if (activeRole === "aluno" && (invite.status !== "valid" || !token)) return;
-    const marker = `sulco-google-signup-auto:${activeRole}`;
-    try {
-      if (window.sessionStorage.getItem(marker)) return;
-      window.sessionStorage.setItem(marker, "1");
-    } catch {
-      // Sem storage disponivel, o caminho manual permanece na etapa 1.
-      return;
-    }
-    resumeGoogleSignup(activeRole);
-  });
-
-  async function handleResend() {
-    if (verification?.status !== "verification-required" || submitting) return;
-    const version = ++requestVersion.current;
-    setSubmitting("verification-resend");
-    setVerificationFeedback("");
-    try {
-      const response = await requestVerificationEmail(
-        verification.email,
-        verification.callbackURL,
-      );
-      if (version === requestVersion.current) setVerificationFeedback(response.message);
-    } catch {
-      if (version === requestVersion.current)
-        setVerificationFeedback(
-          "Não foi possível solicitar um novo e-mail. Tente novamente.",
-        );
-    } finally {
-      if (version === requestVersion.current) setSubmitting(null);
-    }
-  }
-
-  const personalStrength = useMemo(
-    () => getPasswordStrength(personalRegister.password),
-    [personalRegister.password],
-  );
-  const studentStrength = useMemo(
-    () => getPasswordStrength(studentForm.password),
-    [studentForm.password],
-  );
-  const canRegisterStudent = invite.status === "valid";
-  const activeTab = activeRole === "personal" ? personalTab : studentTab;
-  const tone = activeRole === "personal" ? "dark" : "light";
-  const tabPanelId = `auth-${activeRole}-tabpanel`;
-  const activeTabId = `auth-${activeRole}-tab-${activeTab}`;
-
-  function switchRole(role: AuthRole) {
-    requestVersion.current += 1;
-    setSubmitting(null);
-    setDismissedVerification(true);
-    setActiveRole(role);
-    setResult(null);
-    setFieldErrors({});
-    setOauthNotice(null);
-    setStepAnnouncement("");
-  }
-
-  function setPersonalField<Key extends keyof PersonalRegisterForm>(
-    key: Key,
-    value: PersonalRegisterForm[Key],
-  ) {
-    setPersonalRegister((current) => ({ ...current, [key]: value }));
-    if (key === "email" && fieldErrors.personalEmail) {
-      setFieldErrors((current) => ({ ...current, personalEmail: "" }));
-    }
-  }
-
-  function setStudentField<Key extends keyof StudentForm>(
-    key: Key,
-    value: StudentForm[Key],
-  ) {
-    setStudentForm((current) => ({ ...current, [key]: value }));
-  }
-
-  function changeTab(tab: PanelTab) {
-    requestVersion.current += 1;
-    setSubmitting(null);
-    setDismissedVerification(true);
-    setVerificationFeedback("");
-    setOauthNotice(null);
-    setStepAnnouncement("");
-    if (activeRole === "aluno" && tab === "register" && !canRegisterStudent) {
-      setResult({
-        target: "student-register",
-        response: {
-          status: "error",
-          message: getInviteMessage(invite.status).description,
-        },
-      });
-      return;
-    }
-
-    if (activeRole === "personal") {
-      setPersonalTab(tab);
-      if (tab === "login") {
-        setPersonalStep(1);
-      }
-    } else {
-      setStudentTab(tab);
-    }
-
-    setResult(null);
-    setFieldErrors({});
-  }
-
-  function createAccountFromLogin(target: SubmitTarget) {
-    const canCreatePersonal = target === "personal-login";
-    const canCreateStudent = target === "student-login" && canRegisterStudent;
-    if (!canCreatePersonal && !canCreateStudent) return;
-    const resultEmail =
-      result?.response.status === "error" ? result.response.email : undefined;
-    const email = (resultEmail ?? loginEmail).trim();
-    requestVersion.current += 1;
-    setSubmitting(null);
-    setResult(null);
-    setFieldErrors({});
-    setOauthNotice(null);
-
-    if (canCreatePersonal) {
-      setPersonalRegister((current) => ({
-        ...current,
-        email,
-        password: "",
-        confirmPassword: "",
-      }));
-      setPersonalStep(1);
-      setPersonalTab("register");
-      setStepAnnouncement(
-        "Etapa de cadastro aberta. Preencha os dados para criar sua conta.",
-      );
-    } else {
-      setStudentForm((current) => ({
-        ...current,
-        email,
-        password: "",
-        confirmPassword: "",
-      }));
-      setStudentTab("register");
-      setStepAnnouncement(
-        "Etapa de cadastro por convite aberta. Preencha os dados para criar sua conta.",
-      );
-    }
-    focusAuthHeading();
-  }
-
-  function retryFromResult() {
-    requestVersion.current += 1;
-    setSubmitting(null);
-    setResult(null);
-    setFieldErrors({});
-    setOauthNotice(null);
-    setStepAnnouncement("");
-  }
-
-  function nextPersonalStep() {
-    const errors = validatePersonalStep(personalStep, personalRegister);
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      return;
-    }
-
-    setFieldErrors({});
-    setPersonalStep((step) => Math.min(step + 1, 3));
-  }
-
-  async function submitPersonalLogin(formData: FormData) {
-    const email = String(formData.get("personal-login-email") ?? "").trim();
-    setLoginEmail(email);
-    await submit("personal-login", () =>
-      personalEmailLogin(email, String(formData.get("personal-login-password") ?? "")),
-    );
-  }
-
-  async function submitGoogleLogin() {
-    await submit("personal-google-login", () => personalGoogleLogin());
-  }
-
-  async function startGoogleRegister() {
-    // The Google signup itself happens on the provider callback: Better Auth
-    // creates the account (requestSignUp), starts the session and redirects
-    // back to this page, where SessionCompletion resolves the destination.
-    await submit("personal-google-register", () => personalGoogleStart());
-  }
-
-  async function submitPersonalRegister() {
-    const errors = validatePersonalStep(3, personalRegister);
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      return;
-    }
-
-    await submit("personal-register", () =>
-      personalEmailRegister({
-        firstName: personalRegister.firstName,
-        lastName: personalRegister.lastName,
-        email: personalRegister.email,
-        password: personalRegister.password,
-      }),
-    );
-  }
-
-  async function submitStudentLogin(formData: FormData) {
-    const email = String(formData.get("student-login-email") ?? "").trim();
-    setLoginEmail(email);
-    await submit("student-login", () =>
-      studentLogin(email, String(formData.get("student-login-password") ?? ""), token),
-    );
-  }
-
-  async function submitStudentGoogleLogin() {
-    await submit("student-google-login", () => studentGoogleLogin(token));
-  }
-
-  async function submitStudentGoogleRegister() {
-    await submit("student-google-register", () => studentGoogleRegister(invite, token));
-  }
-
-  async function submitStudentRegister() {
-    const errors = validateStudentRegister(studentForm);
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      return;
-    }
-
-    await submit("student-register", () =>
-      studentRegister(
-        invite,
-        studentForm.email,
-        studentForm.name,
-        studentForm.password,
-        token,
-      ),
-    );
-  }
-
-  async function submit(
-    target: SubmitTarget,
-    action: () => Promise<AuthActionResult>,
-    afterSubmit?: (response: AuthActionResult) => void,
-  ) {
-    if (submitting) return;
-    const version = ++requestVersion.current;
-    setSubmitting(target);
-    setResult(null);
-    setOauthNotice(null);
-    setStepAnnouncement("");
-
-    let response: AuthActionResult;
-    try {
-      response = await action();
-    } catch {
-      response = { status: "error", message: "Nao foi possivel concluir a operacao." };
-    }
-
-    if (version !== requestVersion.current) return;
-    setSubmitting(null);
-    if (
-      response.status === "authenticated" &&
-      !isAllowedPostAuthDestination(response.redirectTo)
-    ) {
-      setResult({
-        target,
-        response: { status: "error", message: ACCESS_CONFIRMATION_FAILURE },
-      });
-      return;
-    }
-    setResult({ target, response });
-    afterSubmit?.(response);
-
-    if (response.status === "authenticated") {
-      window.location.assign(response.redirectTo);
-      return;
-    }
-
-    if (response.status === "error" && response.field === "email") {
-      setPersonalStep(1);
-      setFieldErrors((current) => ({ ...current, personalEmail: response.message }));
-    }
-  }
 
   return (
     <main
@@ -561,7 +125,7 @@ export function AccessAuthClient({
               active={activeTab}
               canRegisterStudent={canRegisterStudent}
               onChange={changeTab}
-              panelId={tabPanelId}
+              panelId={`auth-${activeRole}-tabpanel`}
               role={activeRole}
               tone={tone}
             />
@@ -583,7 +147,7 @@ export function AccessAuthClient({
             ) : null}
             {!session.isPending &&
             session.data?.user &&
-            !verificationPending &&
+            !props.verificationPending &&
             !submitting &&
             !result &&
             !accountError ? (
@@ -591,11 +155,15 @@ export function AccessAuthClient({
                 key={`${session.data.user.id}:${token ?? ""}`}
                 sessionUserId={session.data.user.id}
                 token={token}
-                verifiedCallback={emailVerifiedCallback}
+                verifiedCallback={props.emailVerifiedCallback ?? false}
                 attempts={inviteAttempts}
               />
             ) : null}
-            <div aria-labelledby={activeTabId} id={tabPanelId} role="tabpanel">
+            <div
+              aria-labelledby={`auth-${activeRole}-tab-${activeTab}`}
+              id={`auth-${activeRole}-tabpanel`}
+              role="tabpanel"
+            >
               {verification?.status === "verification-required" ? (
                 <section
                   aria-labelledby="verification-title"
@@ -684,122 +252,6 @@ export function AccessAuthClient({
   );
 }
 
-function safeVerificationCallback(role: AuthRole, token?: string) {
-  try {
-    return buildVerificationCallback(role, token);
-  } catch {
-    return null;
-  }
-}
-
-// One mounted identity/token owns this external navigation handshake. StrictMode
-// reattaches to the same promise; a replaced identity cannot accept or navigate.
-function SessionCompletion({
-  sessionUserId,
-  token,
-  verifiedCallback,
-  attempts,
-}: {
-  sessionUserId: string;
-  token?: string;
-  verifiedCallback: boolean;
-  attempts: React.RefObject<InviteAttempts>;
-}) {
-  const active = useRef(false);
-  const completion = useRef<Promise<void> | null>(null);
-  const [message, setMessage] = useState("Confirmando seu acesso...");
-  const [failed, setFailed] = useState(false);
-  useMountEffect(() => {
-    active.current = true;
-    if (attempts.current.identity !== sessionUserId) {
-      attempts.current = { identity: sessionUserId, completions: new Map() };
-    }
-    const identityAttempts = attempts.current.completions;
-    completion.current ??= (async function finish(): Promise<void> {
-      const result = await resolveAuthenticatedAccess(
-        sessionUserId,
-        verifiedCallback ? "email" : "google",
-      );
-      if (!active.current) return;
-      if (result.status !== "authenticated") {
-        setMessage(result.message);
-        setFailed(true);
-        return;
-      }
-      if (result.user.role === "aluno" && token) {
-        const key = `${sessionUserId}:${token}`;
-        let acceptance = identityAttempts.get(key);
-        if (!acceptance) {
-          // Bound this page's history; a different account receives a fresh map.
-          if (identityAttempts.size >= 16) {
-            const oldest = identityAttempts.keys().next().value;
-            if (oldest) identityAttempts.delete(oldest);
-          }
-          acceptance = completeVerifiedStudentInvite(token, () => active.current);
-          identityAttempts.set(key, acceptance);
-        }
-        const accepted = await acceptance;
-        if (!active.current) return;
-        if (accepted.status === "cancelled") {
-          // No accept request started. Remove only that cancelled attempt;
-          // this mounted identity must pass canonical validation again to retry.
-          if (identityAttempts.get(key) === acceptance) identityAttempts.delete(key);
-          return finish();
-        }
-        if (accepted.status === "error") {
-          if (identityAttempts.get(key) === acceptance) identityAttempts.delete(key);
-          setMessage(accepted.message);
-          setFailed(true);
-          return;
-        }
-        if (!isAllowedPostAuthDestination(accepted.redirectTo)) {
-          setMessage(ACCESS_CONFIRMATION_FAILURE);
-          setFailed(true);
-          return;
-        }
-        // No PWA instalado a ida para a área espera a abertura animada terminar.
-        navigateWhenPwaOpeningDone(accepted.redirectTo, (url) =>
-          window.location.replace(url),
-        );
-      } else {
-        if (!isAllowedPostAuthDestination(result.redirectTo)) {
-          setMessage(ACCESS_CONFIRMATION_FAILURE);
-          setFailed(true);
-          return;
-        }
-        navigateWhenPwaOpeningDone(result.redirectTo, (url) =>
-          window.location.replace(url),
-        );
-      }
-    })().catch(() => {
-      if (!active.current) return;
-      setMessage(ACCESS_CONFIRMATION_FAILURE);
-      setFailed(true);
-    });
-    return () => {
-      active.current = false;
-    };
-  });
-  if (failed)
-    return (
-      <div role="alert" className="auth-result error">
-        <span>{message}</span>
-        <button
-          type="button"
-          className="auth-result-action"
-          onClick={() => window.location.reload()}
-        >
-          Tentar novamente
-        </button>
-      </div>
-    );
-  return (
-    <p role="status" className="auth-result">
-      {message}
-    </p>
-  );
-}
-
 function VisualPanel({ invite, role }: { invite: InviteValidation; role: AuthRole }) {
   const isPersonal = role === "personal";
 
@@ -811,7 +263,7 @@ function VisualPanel({ invite, role }: { invite: InviteValidation; role: AuthRol
         key={role}
       >
         <span className="auth-visual-kicker">
-          {isPersonal ? "Operacao do personal" : "Experiencia do aluno"}
+          {isPersonal ? "Operação do personal" : "Experiência do aluno"}
         </span>
         <h2>
           {isPersonal ? (
@@ -830,7 +282,7 @@ function VisualPanel({ invite, role }: { invite: InviteValidation; role: AuthRol
         <p>
           {isPersonal
             ? "Acesso profissional com cadastro completo, Google opcional e uma base pronta para enviar convites."
-            : "Aluno usa email e senha no dia a dia. Cadastro novo so aparece quando o link do personal e valido."}
+            : "Aluno usa email e senha no dia a dia. Cadastro novo so aparece quando o link do personal é válido."}
         </p>
 
         {isPersonal ? <PersonalScene /> : <StudentScene invite={invite} />}
@@ -866,7 +318,7 @@ function PersonalScene() {
       </div>
       <div className="scene-progress-ring">
         <span>74%</span>
-        <small>adesao</small>
+        <small>adesão</small>
       </div>
       <div className="scene-thread">
         <i />
@@ -885,7 +337,7 @@ function StudentScene({ invite }: { invite: InviteValidation }) {
         <div className="student-phone-bar" />
         <div className="student-hero-card">
           <span>Treino de hoje</span>
-          <strong>Forca superior</strong>
+          <strong>Força superior</strong>
           <small>42 min / 6 exercicios</small>
         </div>
         <div className="student-set-list">
@@ -898,9 +350,9 @@ function StudentScene({ invite }: { invite: InviteValidation }) {
         </div>
       </div>
       <div className="student-invite-card">
-        <span>{invite.personal ? "Convite validado" : "Convite necessario"}</span>
+        <span>{invite.personal ? "Convite validado" : "Convite necessário"}</span>
         <strong>{invite.personal?.name ?? "Link do personal"}</strong>
-        <small>{invite.personal?.title ?? "Cadastro bloqueado ate validar"}</small>
+        <small>{invite.personal?.title ?? "Cadastro bloqueado até validar"}</small>
       </div>
       <div className="student-orbit">
         <IconBarbell aria-hidden="true" />
@@ -965,7 +417,7 @@ function PersonaBadge({ role, tone }: { role: AuthRole; tone: "dark" | "light" }
       ) : (
         <IconRun aria-hidden="true" />
       )}
-      {role === "personal" ? "Area do Personal" : "Area do Aluno"}
+      {role === "personal" ? "Área do Personal" : "Área do Aluno"}
     </span>
   );
 }
@@ -995,7 +447,7 @@ function PanelHeading({
   const description = isPersonal
     ? tab === "login"
       ? "Acesse seu painel e gerencie alunos, treinos e pagamentos."
-      : "Configure seu perfil profissional em tres etapas guiadas."
+      : "Configure seu perfil profissional em três etapas guiadas."
     : tab === "login"
       ? "Entre com email e senha para acessar o app do aluno."
       : hasInvite
@@ -1004,7 +456,7 @@ function PanelHeading({
 
   return (
     <header className={`auth-heading ${tone}`} data-r="up">
-      <h1 id={AUTH_HEADING_ID} tabIndex={-1}>
+      <h1 id={ACCESS_HEADING_ID} tabIndex={-1}>
         {title}
       </h1>
       <p>{description}</p>
@@ -1437,7 +889,7 @@ function StudentForms({
         <SubmitButton
           tone="light"
           pending={submitting === "student-register"}
-          label="Criar conta e comecar"
+          label="Criar conta e começar"
           disabled={!canRegisterStudent}
         />
       </form>
@@ -1647,7 +1099,7 @@ function PasswordField({
           className={`auth-input ${tone}`}
           id={id}
           name={id}
-          placeholder="Minimo 8 caracteres"
+          placeholder="Mínimo 8 caracteres"
           required={required}
           type={visible ? "text" : "password"}
         />
@@ -1698,7 +1150,7 @@ function ControlledPasswordField({
           disabled={disabled}
           id={id}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Minimo 8 caracteres"
+          placeholder="Mínimo 8 caracteres"
           type={visible ? "text" : "password"}
           value={value}
         />
@@ -1827,8 +1279,8 @@ function SubmitButton({
 
 function FeatureList({ disabled }: { disabled: boolean }) {
   const features = [
-    "Treino do dia liberado apos cadastro",
-    "Historico e cargas salvos no app",
+    "Treino do dia liberado após cadastro",
+    "Histórico e cargas salvos no app",
     "100% gratuito para o aluno",
   ];
 
@@ -1994,87 +1446,4 @@ function useRevealMotion(rootRef: React.RefObject<HTMLDivElement | null>) {
       }
     };
   });
-}
-
-function togglePassword(
-  key: string,
-  setVisiblePasswords: React.Dispatch<React.SetStateAction<Record<string, boolean>>>,
-) {
-  setVisiblePasswords((current) => ({ ...current, [key]: !current[key] }));
-}
-
-function validatePersonalStep(step: number, form: PersonalRegisterForm) {
-  const errors: Record<string, string> = {};
-
-  if (step === 1) {
-    if (!form.firstName.trim()) {
-      errors.firstName = "Informe seu nome.";
-    }
-    if (!form.lastName.trim()) {
-      errors.lastName = "Informe seu sobrenome.";
-    }
-    if (!isEmail(form.email)) {
-      errors.personalEmail = "Informe um email valido.";
-    }
-  }
-
-  if (step === 3) {
-    if (getPasswordStrength(form.password).score < 2) {
-      errors.password = "Use ao menos 8 caracteres e combine letras ou numeros.";
-    }
-    if (form.password !== form.confirmPassword) {
-      errors.confirmPassword = "As senhas nao conferem.";
-    }
-  }
-
-  return errors;
-}
-
-function validateStudentRegister(form: StudentForm) {
-  const errors: Record<string, string> = {};
-
-  if (!form.name.trim()) {
-    errors.studentName = "Informe seu nome completo.";
-  }
-  if (!isEmail(form.email)) {
-    errors.studentEmail = "Informe um email valido.";
-  }
-  if (getPasswordStrength(form.password).score < 2) {
-    errors.studentPassword = "Use ao menos 8 caracteres e combine letras ou numeros.";
-  }
-  if (form.password !== form.confirmPassword) {
-    errors.studentConfirmPassword = "As senhas nao conferem.";
-  }
-
-  return errors;
-}
-
-function getInviteMessage(status: InviteValidation["status"]) {
-  if (status === "unavailable") {
-    return {
-      title: "Serviço de convite indisponível",
-      description:
-        "Não foi possível validar o convite agora. Tente novamente em instantes.",
-    };
-  }
-
-  if (status === "expired") {
-    return {
-      title: "Convite expirado",
-      description: "Este link nao esta mais ativo. Peca um novo convite ao seu personal.",
-    };
-  }
-
-  if (status === "invalid") {
-    return {
-      title: "Convite invalido",
-      description: "Nao encontramos este convite. Confira o link recebido no WhatsApp.",
-    };
-  }
-
-  return {
-    title: "Convite necessario",
-    description:
-      "Abra esta pagina pelo link enviado pelo seu personal para liberar o cadastro.",
-  };
 }

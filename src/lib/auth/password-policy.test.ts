@@ -9,8 +9,8 @@ import {
 describe("password policy", () => {
   it("keeps the registration strength rule: length 8 plus one extra class", () => {
     expect(getPasswordStrength("")).toEqual({ score: 1, label: "Fraca" });
-    expect(getPasswordStrength("12345678")).toEqual({ score: 2, label: "Razoavel" });
-    expect(getPasswordStrength("Abcdefgh")).toEqual({ score: 2, label: "Razoavel" });
+    expect(getPasswordStrength("12345678")).toEqual({ score: 2, label: "Razoável" });
+    expect(getPasswordStrength("Abcdefgh")).toEqual({ score: 2, label: "Razoável" });
     expect(getPasswordStrength("Abcdefg1")).toEqual({ score: 3, label: "Boa" });
     expect(getPasswordStrength("Abcdefg1!")).toEqual({ score: 4, label: "Forte" });
   });

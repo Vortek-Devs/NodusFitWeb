@@ -3,12 +3,12 @@ import { siteConfig } from "@/lib/seo";
 import manifest from "./manifest";
 
 describe("web app manifest", () => {
-  it("keeps the stable identity and opens the installed PWA on the access screen", () => {
+  it("keeps the stable identity and opens the installed PWA on /acesso-pwa", () => {
     const result = manifest();
 
     // id "/" preserva o id efetivo anterior (derivado de start_url "/") em https://<origem>/.
     expect(result.id).toBe("/");
-    expect(result.start_url).toBe("/acesso");
+    expect(result.start_url).toBe("/acesso-pwa");
     expect(result.scope).toBe("/");
     expect(result.display).toBe("standalone");
     expect(result.lang).toBe("pt-BR");

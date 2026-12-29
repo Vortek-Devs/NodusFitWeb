@@ -17,7 +17,7 @@ vi.mock("./opening-scene", async (importOriginal) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  window.history.replaceState({}, "", "/acesso");
+  window.history.replaceState({}, "", "/acesso-pwa");
   window.sessionStorage.clear();
   Object.defineProperty(window.navigator, "standalone", {
     configurable: true,
