@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { StudentDesktopHome } from "@/components/student/student-desktop";
+import { StudentShell } from "@/components/student/student-shell";
+import { StudentTodayClient } from "@/components/student/student-today-client";
 import { requireStudentAccess } from "@/lib/auth/student-access";
 
 export const metadata: Metadata = {
@@ -8,17 +11,16 @@ export const metadata: Metadata = {
 
 export default async function StudentHomePage() {
   const student = await requireStudentAccess();
+  const identity = { name: student.name, email: student.email };
 
   return (
-    <main className="min-h-screen bg-background px-4 pt-[calc(3rem+env(safe-area-inset-top))] pb-12 sm:px-6">
-      <section className="mx-auto max-w-3xl rounded-2xl border border-border bg-elevated p-6 shadow-card sm:p-8">
-        <p className="text-sm font-semibold tracking-wide text-ink-brand">NODUS FIT</p>
-        <h1 className="mt-3 text-3xl font-bold text-ink-primary">Olá, {student.name}</h1>
-        <p className="mt-3 text-ink-secondary">
-          Seu acesso de aluno está ativo. Seus treinos aparecerão aqui quando estiverem
-          disponíveis.
-        </p>
-      </section>
-    </main>
+    <>
+      {/* <lg: experiência Hoje do PWA/mobile (tema claro + abas). */}
+      <StudentShell active="hoje" identity={identity}>
+        <StudentTodayClient identity={identity} />
+      </StudentShell>
+      {/* ≥lg: preserva a tela desktop anterior à F4b (cartão central, tema escuro global). */}
+      <StudentDesktopHome name={student.name} />
+    </>
   );
 }
