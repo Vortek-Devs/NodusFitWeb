@@ -1,5 +1,6 @@
 "use client";
 
+import { IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StudentInviteForm } from "./student-invite-form";
@@ -7,6 +8,28 @@ import { StudentInvitesPanel } from "./student-invites-panel";
 
 export function PersonalInvitesClient() {
   const [inviteFormOpen, setInviteFormOpen] = useState(false);
+  const [inviteSeedEmail, setInviteSeedEmail] = useState("");
+  const [inviteFormKey, setInviteFormKey] = useState(0);
+
+  function openBlankInviteForm() {
+    setInviteSeedEmail("");
+    setInviteFormKey((key) => key + 1);
+    setInviteFormOpen(true);
+  }
+
+  function toggleInviteForm() {
+    if (inviteFormOpen) {
+      setInviteFormOpen(false);
+      return;
+    }
+    openBlankInviteForm();
+  }
+
+  function renewInvite(email: string) {
+    setInviteSeedEmail(email);
+    setInviteFormKey((key) => key + 1);
+    setInviteFormOpen(true);
+  }
 
   return (
     <div className="space-y-4 lg:space-y-5">
@@ -22,15 +45,18 @@ export function PersonalInvitesClient() {
         </div>
         <Button
           className="min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
-          onClick={() => setInviteFormOpen((open) => !open)}
+          onClick={toggleInviteForm}
           type="button"
           variant={inviteFormOpen ? "outline" : "default"}
         >
+          {!inviteFormOpen ? <IconPlus aria-hidden="true" size={18} /> : null}
           {inviteFormOpen ? "Fechar convite" : "Convidar aluno"}
         </Button>
       </header>
-      {inviteFormOpen ? <StudentInviteForm /> : null}
-      <StudentInvitesPanel showHeader={false} />
+      {inviteFormOpen ? (
+        <StudentInviteForm initialEmail={inviteSeedEmail} key={inviteFormKey} />
+      ) : null}
+      <StudentInvitesPanel onRenewInvite={renewInvite} showHeader={false} />
     </div>
   );
 }

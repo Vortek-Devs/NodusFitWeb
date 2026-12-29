@@ -669,4 +669,35 @@ describe("students roster", () => {
     expect(storage).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });
+
+  it("keeps search, status filter, sort and pagination in the mobile App layout", async () => {
+    const items = Array.from({ length: 20 }, (_, index) => ({
+      id: `11111111-1111-4111-8111-${String(index + 1).padStart(12, "0")}`,
+      name: `Aluno ${index + 1}`,
+      email: `aluno${index + 1}@example.test`,
+      status: index % 2 === 0 ? "ACTIVE" : "INACTIVE",
+      linkedAt: "2026-09-08T12:00:00Z",
+    }));
+    fetchMock.mockImplementation(studentFetch(() => page(items, 20)));
+    renderRoster();
+    expect((await screen.findAllByText("Aluno 1")).length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("textbox", { name: "Buscar por nome ou e-mail" }),
+    ).toHaveClass("min-h-12", "rounded-xl", "text-[16px]");
+    expect(screen.getByRole("combobox", { name: "Filtrar por status" })).toHaveClass(
+      "min-h-12",
+      "rounded-xl",
+      "text-[16px]",
+    );
+    expect(screen.getByRole("combobox", { name: "Ordenar alunos" })).toHaveClass(
+      "min-h-12",
+      "rounded-xl",
+      "text-[16px]",
+    );
+    expect(
+      screen.getByRole("navigation", { name: "Paginação dos alunos" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Página anterior" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Próxima página" })).toBeDisabled();
+  });
 });

@@ -10,6 +10,10 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  isUpdateNoticeSuppressed,
+  setUpdateNoticeOverlayOpen,
+} from "@/components/pwa/update-notice-overlay";
 import { PersonalAppShell } from "./personal-app-shell";
 
 const { pathname, replace, signOut } = vi.hoisted(() => ({
@@ -253,6 +257,20 @@ describe("PersonalDrawer (menu gaveta B56)", () => {
     for (const link of within(dialog).getAllByRole("link")) {
       expect(link).not.toHaveAttribute("aria-current");
     }
+  });
+
+  it("suppresses the PWA update notice while open and releases it when closed", async () => {
+    renderShell();
+    expect(isUpdateNoticeSuppressed()).toBe(false);
+    const dialog = openDrawer();
+    expect(isUpdateNoticeSuppressed()).toBe(true);
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Fechar menu de navegação" }),
+    );
+    await waitFor(() => expect(screen.queryByTestId("personal-drawer")).toBeNull());
+    expect(isUpdateNoticeSuppressed()).toBe(false);
+    setUpdateNoticeOverlayOpen("test-overlay", false);
   });
 
   it("closes on the X, returns focus to the hamburger and releases inert/scroll lock", async () => {

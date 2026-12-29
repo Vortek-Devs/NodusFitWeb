@@ -142,7 +142,9 @@ export function StudentsRosterClient() {
         </Button>
       </header>
       {inviteFormOpen ? <StudentInviteForm /> : null}
-      <StudentInvitesPanel />
+      <div className="hidden lg:block">
+        <StudentInvitesPanel />
+      </div>
       <FilterEditor filters={filters} update={update} />
       {query.isPending ? (
         <StudentLoading />

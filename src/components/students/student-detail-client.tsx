@@ -37,13 +37,26 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
         />
       ) : (
         student && (
-          <article className="rounded-xl border border-border bg-surface p-4 sm:p-5 lg:rounded-lg lg:p-6">
+          <article className="rounded-xl border border-border bg-surface p-4 sm:p-5 lg:p-6">
             <p className="hidden text-sm font-semibold text-ink-brand lg:block">
               Aluno vinculado
             </p>
-            <h1 className="break-words text-[22px] font-extrabold leading-7 tracking-normal text-ink-primary lg:mt-1 lg:font-display lg:text-2xl lg:font-normal">
-              {student.name}
-            </h1>
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="grid size-12 shrink-0 place-items-center rounded-full border border-border bg-elevated text-sm font-extrabold text-ink-brand"
+              >
+                {getInitials(student.name)}
+              </span>
+              <div className="min-w-0">
+                <h1 className="break-words text-[22px] font-extrabold leading-7 tracking-normal text-ink-primary lg:mt-1 lg:font-display lg:text-2xl lg:font-normal">
+                  {student.name}
+                </h1>
+                <div className="mt-1">
+                  <StudentStatusBadge appearance="app" status={student.status} />
+                </div>
+              </div>
+            </div>
             <Button
               asChild
               className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
@@ -54,9 +67,6 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
                 Criar plano de treino
               </Link>
             </Button>
-            <div className="mt-3">
-              <StudentStatusBadge appearance="app" status={student.status} />
-            </div>
             <dl className="mt-5 grid gap-4 lg:mt-6 lg:grid-cols-2 lg:gap-5">
               <Detail label="E-mail" value={student.email} />
               <Detail
@@ -77,6 +87,18 @@ export function StudentDetailClient({ studentId }: { studentId: string }) {
         )
       )}
     </div>
+  );
+}
+
+function getInitials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part.charAt(0))
+      .join("")
+      .toLocaleUpperCase("pt-BR") || "SF"
   );
 }
 

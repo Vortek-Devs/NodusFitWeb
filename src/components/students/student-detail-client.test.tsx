@@ -143,4 +143,24 @@ describe("student detail", () => {
     });
     expect(screen.queryByText(student.name)).not.toBeInTheDocument();
   });
+
+  it("renders the mobile App card with initials, status pill and the plan action", async () => {
+    fetchMock.mockResolvedValue(Response.json(student));
+    mount();
+    const heading = await screen.findByRole("heading", { name: student.name });
+    const card = heading.closest("article") as HTMLElement;
+    expect(card).toHaveClass("rounded-xl", "border-border", "bg-surface", "p-4");
+    expect(within(card).getByText("AR")).toHaveClass("rounded-full", "text-ink-brand");
+    expect(
+      within(card)
+        .getAllByText("Ativo")
+        .find((node) => node.classList.contains("rounded-pill")),
+    ).toHaveClass("bg-success-bg", "text-success-text");
+    expect(within(card).getByRole("link", { name: "Criar plano de treino" })).toHaveClass(
+      "min-h-[52px]",
+      "w-full",
+      "rounded-[14px]",
+      "font-extrabold",
+    );
+  });
 });

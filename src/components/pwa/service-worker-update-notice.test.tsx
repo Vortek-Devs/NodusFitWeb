@@ -11,6 +11,7 @@ vi.mock("./service-worker-update", async (importOriginal) => {
 });
 
 import { ServiceWorkerUpdateNotice } from "./service-worker-update-notice";
+import { setUpdateNoticeOverlayOpen } from "./update-notice-overlay";
 
 type FakeWorker = EventTarget & {
   state: ServiceWorkerState;
@@ -115,6 +116,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  setUpdateNoticeOverlayOpen("test-overlay", false);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   Reflect.deleteProperty(document, "visibilityState");
@@ -374,13 +376,40 @@ describe("ServiceWorkerUpdateNotice", () => {
     expect(registration.update).toHaveBeenCalledOnce();
   });
 
+  it("hides visually over open Personal overlays and returns when they close", async () => {
+    const registration = createRegistration();
+    createContainer(registration, { controller: {} });
+    await showWaitingWorker(registration);
+
+    expect(statusRegion()).not.toHaveClass("pwa-update-notice-suppressed");
+    act(() => {
+      setUpdateNoticeOverlayOpen("test-overlay", true);
+    });
+    expect(statusRegion()).toHaveClass("pwa-update-notice-suppressed");
+    expect(statusRegion()).not.toHaveClass("pwa-update-notice-idle");
+    expect(statusRegion()).toHaveTextContent("Nova versão disponível");
+
+    act(() => {
+      setUpdateNoticeOverlayOpen("test-overlay", false);
+    });
+    expect(statusRegion()).not.toHaveClass("pwa-update-notice-suppressed");
+    expect(screen.getByRole("button", { name: "Atualizar" })).toBeVisible();
+  });
+
   it("respects the PWA opening, focused fields and the student light theme in CSS", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
     expect(css).toContain("html[data-pwa-opening] .pwa-update-notice {");
     expect(css).toContain("html:has(.student-theme) .pwa-update-notice {");
-    expect(css).toContain(
-      'body:has(input:focus, textarea:focus, select:focus, [contenteditable="true"]:focus)',
+    // Campo focado usa máscara visual: a região viva continua no DOM e anunciável.
+    expect(css).toContain('input[type="text"]:focus');
+    expect(css).toContain('[contenteditable="true"]:focus');
+    expect(css).toMatch(
+      /body:has\([\s\S]*?\[contenteditable="true"\]:focus\s*\)\s*\.pwa-update-notice\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/,
     );
+    expect(css).not.toMatch(
+      /body:has\([\s\S]*?\[contenteditable="true"\]:focus\s*\)\s*\.pwa-update-notice\s*\{[^}]*display:\s*none/,
+    );
+    expect(css).toContain(".pwa-update-notice-suppressed {");
     expect(css).toContain(".pwa-update-notice-idle {");
   });
 });

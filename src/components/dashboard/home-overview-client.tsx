@@ -1,11 +1,15 @@
 "use client";
 
 import {
+  IconActivity,
+  IconAlertCircle,
   IconBarbell,
   IconCalendar,
   IconChevronRight,
+  IconFileText,
   IconMail,
   IconUserCheck,
+  IconUserPlus,
   IconUsers,
   IconUserX,
 } from "@tabler/icons-react";
@@ -156,6 +160,78 @@ export function HomeOverviewClient() {
           )}
         </section>
       ) : null}
+      {students.total === 0 ? (
+        <section
+          aria-labelledby="mobile-home-empty-title"
+          className="rounded-[20px] border border-border bg-surface p-5 text-center lg:hidden"
+        >
+          <span
+            aria-hidden="true"
+            className="mx-auto grid size-16 place-items-center rounded-full bg-hover text-ink-brand"
+          >
+            <IconUserPlus size={28} stroke={2} />
+          </span>
+          <h2
+            className="mt-4 font-display text-[22px] uppercase tracking-[0.3px] text-ink-primary"
+            id="mobile-home-empty-title"
+          >
+            Nenhum aluno ainda
+          </h2>
+          <p className="mx-auto mt-2 max-w-[300px] text-sm leading-5 text-ink-secondary">
+            Convide o primeiro aluno para montar sua carteira.
+          </p>
+          <Link
+            aria-label="Convidar aluno pelo Início"
+            className="mt-4 inline-flex min-h-[52px] w-full items-center justify-center rounded-[14px] bg-brand-400 px-4 text-[15px] font-extrabold text-on-brand transition-colors hover:bg-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            href="/personal/students"
+          >
+            Convidar aluno
+          </Link>
+        </section>
+      ) : (
+        <section aria-label="Resumo do painel" className="space-y-3 lg:hidden">
+          <MobileOverviewMetric
+            detail={`${students.active} ativos · ${students.inactive} inativos`}
+            icon={IconUsers}
+            label="Alunos"
+            value={students.total}
+          />
+          <MobileOverviewMetric
+            detail={pendingInvitesDetail(pendingInvites, invites)}
+            icon={IconMail}
+            label="Convites pendentes"
+            value={invites.pending}
+          />
+          <MobileOverviewMetric
+            detail={`${exerciseSummary.activeSystem} do sistema · ${exerciseSummary.activeCustom} próprios`}
+            icon={IconBarbell}
+            label="Exercícios ativos"
+            value={exerciseSummary.activeTotal}
+          />
+          <MobileOverviewMetric
+            detail={`${workoutTemplates.published} publicados · ${workoutTemplates.draft} rascunhos`}
+            icon={IconFileText}
+            label="Modelos de treino"
+            value={workoutTemplates.total}
+          />
+          <MobileOverviewMetric
+            detail={`${trainingPlans.published} publicados · ${trainingPlans.draft} rascunhos`}
+            icon={IconCalendar}
+            label="Planos"
+            value={trainingPlans.total}
+          />
+          <MobileOverviewMetric
+            detail={`${workoutAssignments.active} ativas · ${workoutAssignments.scheduled} agendadas · ${workoutAssignments.completed} concluídas`}
+            icon={IconActivity}
+            label="Atribuições"
+            value={
+              workoutAssignments.active +
+              workoutAssignments.scheduled +
+              workoutAssignments.completed
+            }
+          />
+        </section>
+      )}
       <OnboardingSteps
         exerciseCount={exerciseSummary.activeTotal}
         studentCount={students.total}
@@ -178,7 +254,7 @@ export function HomeOverviewClient() {
         </Button>
       </header>
 
-      <div className="space-y-3">
+      <div className="hidden space-y-3 lg:block">
         <dl
           aria-label="Resumo de Início"
           className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-[1.45fr_1fr_1fr_1fr]"
@@ -565,6 +641,51 @@ export function HomeOverviewClient() {
   );
 }
 
+function MobileOverviewMetric({
+  detail,
+  icon: Icon,
+  label,
+  value,
+}: {
+  detail: string;
+  icon: ComponentType<IconProps>;
+  label: string;
+  value: ReactNode;
+}) {
+  return (
+    <div className="rounded-[20px] border border-border bg-surface p-4">
+      <div className="flex items-center gap-2 text-ink-tertiary">
+        <Icon aria-hidden="true" size={20} stroke={2} />
+        <p className="font-mono text-[11px] font-bold uppercase leading-[1.2] tracking-[1.4px]">
+          {label}
+        </p>
+      </div>
+      <p className="mt-2 font-display text-[34px] leading-[36px] tracking-normal tabular-nums text-ink-primary">
+        {value}
+      </p>
+      <p className="mt-1 text-[13px] leading-5 text-ink-secondary">{detail}</p>
+    </div>
+  );
+}
+
+function pendingInvitesDetail(
+  pendingInvites: ReadonlyArray<{ expiresAt: string }>,
+  invites: { pending: number; used: number; expired: number; revoked: number },
+) {
+  const now = Date.now();
+  let soonest: number | null = null;
+  for (const invite of pendingInvites) {
+    const time = new Date(invite.expiresAt).getTime();
+    if (Number.isNaN(time) || time < now) continue;
+    if (soonest === null || time < soonest) soonest = time;
+  }
+  if (soonest !== null) {
+    const days = Math.max(0, Math.ceil((soonest - now) / 86_400_000));
+    return `próxima expira em ${days} ${days === 1 ? "dia" : "dias"}`;
+  }
+  return `${invites.used} usados · ${invites.expired} expirados · ${invites.revoked} revogados`;
+}
+
 function DashboardMetric({
   children,
   className,
@@ -794,16 +915,22 @@ function DashboardError({ error, retry }: { error: Error; retry: () => void }) {
   return (
     <section
       role="alert"
-      className="rounded-[20px] border border-border bg-surface p-4 lg:rounded-lg lg:p-5"
+      className="rounded-[20px] border border-border bg-surface p-5 text-center lg:rounded-lg lg:p-4 lg:text-left"
     >
-      <h1 className="font-display text-[21px] uppercase tracking-[0.3px] text-ink-primary lg:font-sans lg:text-lg lg:font-bold lg:normal-case lg:tracking-normal">
+      <span
+        aria-hidden="true"
+        className="mx-auto mb-3 grid size-16 place-items-center rounded-full bg-hover text-ink-brand lg:hidden"
+      >
+        <IconAlertCircle size={28} stroke={2} />
+      </span>
+      <h1 className="font-display text-[22px] uppercase tracking-[0.3px] text-ink-primary lg:font-sans lg:text-lg lg:font-bold lg:normal-case lg:tracking-normal">
         {onboarding
           ? "Complete seu perfil profissional"
           : denied
             ? "Acesso indisponível"
             : "Não foi possível carregar o início"}
       </h1>
-      <p className="mt-2 text-sm text-ink-secondary">
+      <p className="mt-2 text-sm leading-5 text-ink-secondary">
         {onboarding
           ? "Finalize os dados obrigatórios antes de acessar seus alunos."
           : denied
@@ -827,8 +954,7 @@ function DashboardError({ error, retry }: { error: Error; retry: () => void }) {
       ) : null}
       {!onboarding && !denied ? (
         <Button
-          variant="outline"
-          className="mt-4 min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-lg lg:text-sm lg:font-semibold"
+          className="mt-4 min-h-[52px] w-full rounded-[14px] bg-brand-400 text-[15px] font-extrabold text-on-brand hover:bg-brand-300 lg:min-h-11 lg:w-auto lg:rounded-lg lg:border lg:border-border lg:bg-transparent lg:text-sm lg:font-semibold lg:text-ink-primary lg:hover:bg-hover"
           onClick={retry}
         >
           Tentar novamente
@@ -852,32 +978,51 @@ function SessionExpired() {
 function DashboardLoading() {
   return (
     <div role="status" aria-label="Carregando Início" className="space-y-5 lg:space-y-6">
-      <div className="hidden justify-between gap-5 sm:flex-row sm:items-end lg:flex">
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-36" />
-          <Skeleton className="h-10 w-64" />
-          <Skeleton className="h-4 w-full max-w-md" />
+      <div className="lg:hidden">
+        <div aria-hidden="true" className="space-y-3">
+          <div className="h-[132px] rounded-[20px] bg-elevated motion-safe:animate-pulse" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-16 rounded-[16px] bg-elevated motion-safe:animate-pulse" />
+            <div className="h-16 rounded-[16px] bg-elevated motion-safe:animate-pulse" />
+          </div>
+          <div className="space-y-3 pt-3">
+            <div className="h-[52px] rounded-[16px] bg-elevated motion-safe:animate-pulse" />
+            <div className="h-[52px] rounded-[16px] bg-elevated motion-safe:animate-pulse" />
+            <div className="h-[52px] rounded-[16px] bg-elevated motion-safe:animate-pulse" />
+          </div>
         </div>
-        <Skeleton className="h-11 w-40" />
+        <p className="mt-3 text-center text-[13px] font-semibold text-ink-secondary">
+          Carregando seu painel...
+        </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
-      </div>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.72fr)]">
-        <div className="space-y-5">
-          <Skeleton className="h-80 rounded-xl" />
+      <div className="hidden space-y-5 lg:block lg:space-y-6">
+        <div className="hidden justify-between gap-5 sm:flex-row sm:items-end lg:flex">
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-10 w-64" />
+            <Skeleton className="h-4 w-full max-w-md" />
+          </div>
+          <Skeleton className="h-11 w-40" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
+        </div>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.72fr)]">
+          <div className="space-y-5">
+            <Skeleton className="h-80 rounded-xl" />
+            <Skeleton className="h-64 rounded-xl" />
+          </div>
           <Skeleton className="h-64 rounded-xl" />
         </div>
-        <Skeleton className="h-64 rounded-xl" />
       </div>
     </div>
   );

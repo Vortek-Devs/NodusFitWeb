@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   isUpdateWaiting,
   reloadPage,
@@ -8,6 +8,10 @@ import {
   SERVICE_WORKER_UPDATE_MESSAGE,
   shouldCheckForServiceWorkerUpdate,
 } from "./service-worker-update";
+import {
+  isUpdateNoticeSuppressed,
+  subscribeUpdateNoticeSuppression,
+} from "./update-notice-overlay";
 
 /**
  * Aviso não intrusivo de nova versão do PWA: detecta um service worker novo que
@@ -167,12 +171,17 @@ export function ServiceWorkerUpdateNotice() {
   }, [waitingWorker]);
 
   const showNotice = Boolean(waitingWorker) && !dismissed;
+  const suppressed = useSyncExternalStore(
+    subscribeUpdateNoticeSuppression,
+    isUpdateNoticeSuppressed,
+    () => false,
+  );
 
   return (
     <div
       aria-atomic="true"
       aria-live="polite"
-      className={`pwa-update-notice${showNotice ? "" : " pwa-update-notice-idle"}`}
+      className={`pwa-update-notice${showNotice ? "" : " pwa-update-notice-idle"}${suppressed ? " pwa-update-notice-suppressed" : ""}`}
       role="status"
     >
       {showNotice ? (

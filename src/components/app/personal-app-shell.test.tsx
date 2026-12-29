@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isUpdateNoticeSuppressed } from "@/components/pwa/update-notice-overlay";
 import { PersonalAppShell } from "./personal-app-shell";
 
 const { refresh, pathname, replace, signOut } = vi.hoisted(() => ({
@@ -566,12 +567,22 @@ describe("PersonalAppShell", () => {
       within(topbar).getByRole("button", { name: "Abrir menu de navegação" }),
     ).toBeInTheDocument();
     const mobileHeading = screen.getByTestId("personal-mobile-heading");
-    expect(within(mobileHeading).getByText("Painel do personal")).toBeInTheDocument();
+    expect(within(mobileHeading).getByText("Sulco FitApp")).toHaveClass(
+      "font-mono",
+      "text-ink-brand",
+    );
+    expect(within(mobileHeading).getByText("Personal")).toHaveClass(
+      "rounded-full",
+      "bg-brand-400",
+      "text-on-brand",
+    );
     expect(
-      within(mobileHeading).getByRole("heading", { name: "Sua base em foco" }),
+      within(mobileHeading).getByRole("heading", { name: "Olá, Carlos" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /OLÁ,/ })).toBeNull();
-    expect(screen.queryByText("Seu painel de treinos e alunos.")).toBeNull();
+    expect(
+      within(mobileHeading).getByText("Seu painel de treinos e alunos."),
+    ).toBeInTheDocument();
+    expect(within(mobileHeading).queryByText("Painel do personal")).toBeNull();
 
     const desktopNav = screen.getByRole("navigation", {
       name: "Navegação principal",
@@ -680,6 +691,21 @@ describe("PersonalAppShell", () => {
     expect(screen.queryByText("sensitive upstream detail")).toBeNull();
     expect(replace).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Menu da conta" })).toBeInTheDocument();
+  });
+
+  it("keeps the update notice suppressed while the mobile sheet or desktop menu is open and returns on close", () => {
+    render(<PersonalAppShell identity={identity}>Alunos</PersonalAppShell>);
+    expect(isUpdateNoticeSuppressed()).toBe(false);
+
+    fireEvent.click(screen.getByLabelText(`Abrir menu da conta de ${identity.name}`));
+    expect(isUpdateNoticeSuppressed()).toBe(true);
+    fireEvent.click(screen.getByLabelText(`Abrir menu da conta de ${identity.name}`));
+    expect(isUpdateNoticeSuppressed()).toBe(false);
+
+    fireEvent.click(screen.getByLabelText(`Menu da conta de ${identity.name}`));
+    expect(isUpdateNoticeSuppressed()).toBe(true);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(isUpdateNoticeSuppressed()).toBe(false);
   });
 
   it("opens Configurações in the mobile account sheet and refreshes canonical data", async () => {

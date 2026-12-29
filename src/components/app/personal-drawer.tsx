@@ -24,6 +24,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { setUpdateNoticeOverlayOpen } from "@/components/pwa/update-notice-overlay";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
 import { cn } from "@/lib/utils";
 
@@ -229,6 +230,11 @@ export function PersonalDrawer({
   }
 
   const show = open || rendered;
+  useEffect(() => {
+    if (!show) return;
+    setUpdateNoticeOverlayOpen("personal-drawer", true);
+    return () => setUpdateNoticeOverlayOpen("personal-drawer", false);
+  }, [show]);
   const portalTarget = typeof document !== "undefined" ? document.body : null;
   if (!show || !portalTarget) return null;
 
