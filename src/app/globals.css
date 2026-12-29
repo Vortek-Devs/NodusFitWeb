@@ -5916,3 +5916,1315 @@ body:has(
     margin-top: 2px;
   }
 }
+
+/* ===== F3b-2 — Editor de treino e plano no celular (visual B61, base F3a b502566) ===== */
+@media (max-width: 1023px) {
+  /* As telas do editor trazem o próprio cabeçalho; o heading genérico do shell não aparece. */
+  body:has(.f3b2-page) [data-testid="personal-mobile-heading"] {
+    display: none;
+  }
+
+  /* ---------- Cabeçalho do editor ---------- */
+  .f3b2-editor-header {
+    margin-top: -8px;
+    gap: 10px;
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .f3b2-editor-head-main {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .f3b2-editor-titles {
+    padding-top: 6px;
+  }
+
+  .f3b2-editor-kicker {
+    margin: 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-editor-title {
+    margin-top: 2px;
+    overflow: visible;
+    font-family: var(--font-display);
+    font-size: 24px;
+    line-height: 28px;
+    letter-spacing: normal;
+    text-overflow: clip;
+    text-transform: uppercase;
+    white-space: normal;
+  }
+
+  .f3b2-editor-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 7fr 6fr;
+    gap: 10px;
+  }
+
+  .f3b2-header-btn {
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 16px;
+  }
+
+  .f3b2-header-btn-outline {
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-header-btn-primary {
+    border: 0;
+    background: var(--color-brand-400);
+    color: var(--color-text-on-brand);
+  }
+
+  .f3b2-header-btn:disabled {
+    opacity: 1;
+  }
+
+  /* ---------- Abas/estrutura geral dos editores ---------- */
+  .f3b2-workout-grid,
+  .f3b2-plan-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .f3b2-config,
+  .f3b2-library,
+  .f3b2-plan-config,
+  .f3b2-plan-library {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .f3b2-mobile-panel-toggle {
+    display: flex;
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: left;
+  }
+
+  .f3b2-mobile-toggle-icon {
+    flex-shrink: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-mobile-panel-toggle[aria-expanded="true"] .f3b2-mobile-toggle-icon {
+    transform: rotate(180deg);
+  }
+
+  .f3b2-workout-grid > .f3b2-config {
+    margin-bottom: 22px;
+  }
+
+  .f3b2-workout-grid > .f3b2-library {
+    margin-top: 19px;
+  }
+
+  .f3b2-workout-form[data-editing="true"] .f3b2-structure {
+    display: none;
+  }
+
+  .f3b2-workout-form[data-editing="true"] .f3b2-config {
+    display: none;
+  }
+
+  .f3b2-workout-form[data-editing="true"][data-mobile-config-open="true"] .f3b2-config {
+    display: block;
+  }
+
+  .f3b2-workout-form[data-editing="true"] .f3b2-mobile-panel-toggle {
+    margin-bottom: 14px;
+  }
+
+  .f3b2-workout-form[data-editing="true"] .f3b2-library {
+    margin-top: 19px;
+  }
+
+  .f3b2-plan-grid > .f3b2-plan-config {
+    margin-bottom: 14px;
+  }
+
+  .f3b2-plan-grid > .f3b2-plan-library {
+    margin-top: 19px;
+  }
+
+  .f3b2-plan-form[data-editing="true"] .f3b2-plan-config,
+  .f3b2-plan-form[data-editing="true"] .f3b2-plan-library,
+  .f3b2-plan-form[data-editing="true"] .f3b2-week-summary {
+    display: none;
+  }
+
+  .f3b2-plan-form[data-editing="true"][data-mobile-config-open="true"] .f3b2-plan-config {
+    display: block;
+  }
+
+  .f3b2-plan-form[data-editing="true"][data-mobile-library-open="true"]
+    .f3b2-plan-library {
+    display: block;
+    margin-top: 14px;
+  }
+
+  .f3b2-plan-form[data-editing="true"] .f3b2-mobile-config-toggle {
+    margin-bottom: 14px;
+  }
+
+  .f3b2-plan-form[data-editing="true"] .f3b2-mobile-library-toggle {
+    margin-top: 16px;
+  }
+
+  .f3b2-plan-form[data-empty-plan="true"] .f3b2-plan-workout,
+  .f3b2-plan-form[data-empty-plan="true"] .f3b2-add-workout-btn {
+    display: none;
+  }
+
+  .f3b2-config-head,
+  .f3b2-library-head,
+  .f3b2-plan-library-head {
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .f3b2-kicker {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-kicker-brand {
+    color: var(--color-brand-400);
+  }
+
+  .f3b2-section-title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 24px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-copy {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  /* ---------- Campos ---------- */
+  .f3b2-input {
+    display: block;
+    min-height: 44px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-surface);
+    padding: 8px 12px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-input::placeholder {
+    color: var(--color-text-tertiary);
+    opacity: 1;
+  }
+
+  .f3b2-select {
+    appearance: none;
+    padding-right: 36px;
+    padding-left: 12px;
+    color: var(--color-text-secondary);
+    /* O SVG inline em data URI não resolve var(); usa --color-text-tertiary do tema escuro. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%275%27 viewBox=%270 0 8 5%27%3E%3Cpath d=%27M1 1l3 3 3-3%27 stroke=%27%23a1a1a6%27 stroke-width=%271.5%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 18px center;
+    background-size: 8px 5px;
+  }
+
+  textarea.f3b2-input {
+    padding: 12px;
+  }
+
+  .f3b2-textarea {
+    height: 96px;
+    min-height: 0;
+    resize: none;
+  }
+
+  .f3b2-field-label {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-field-label > * {
+    margin-block: 0;
+  }
+
+  .f3b2-field-label > span {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-field-label > .f3b2-input,
+  .f3b2-field-label > select,
+  .f3b2-field-label > textarea {
+    margin-top: 3px;
+  }
+
+  /* ---------- Configuração (treino) ---------- */
+  .f3b2-config .f3b2-section-title {
+    margin-top: 1px;
+  }
+
+  .f3b2-config-body {
+    display: block;
+    padding: 0;
+    margin-top: 8px;
+  }
+
+  .f3b2-config-body > label {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+  }
+
+  .f3b2-config-body > label + label {
+    margin-top: 13px;
+  }
+
+  .f3b2-config-body > label > * {
+    margin-block: 0;
+  }
+
+  .f3b2-config-body > label > span {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-config-body > label > .f3b2-input {
+    margin-top: 3px;
+  }
+
+  /* ---------- Métricas ---------- */
+  .f3b2-metrics {
+    display: grid;
+    margin-top: 16px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    gap: 12px;
+  }
+
+  .f3b2-metrics-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .f3b2-metrics-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .f3b2-metric {
+    display: flex;
+    min-height: 64px;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 8px 12px 9px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-bg-surface);
+  }
+
+  .f3b2-metric-value {
+    order: 2;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 28px;
+    letter-spacing: normal;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-metric-label {
+    order: 1;
+    margin: 0;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-text-tertiary);
+  }
+
+  /* ---------- Estrutura (treino novo) ---------- */
+  .f3b2-structure {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .f3b2-structure-bar {
+    display: none;
+  }
+
+  .f3b2-structure-head {
+    align-items: flex-start;
+    gap: 12px;
+    padding-left: 0;
+  }
+
+  .f3b2-structure-kicker {
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-structure-title {
+    margin-top: 3px;
+  }
+
+  .f3b2-structure-copy {
+    margin-top: 2px;
+    max-width: 270px;
+  }
+
+  .f3b2-draft-badge {
+    margin-top: 4px;
+    border-radius: 9999px;
+    padding: 4px 10px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  .f3b2-main > * {
+    margin-block: 0;
+  }
+
+  .f3b2-main > .f3b2-structure + .f3b2-empty-card {
+    margin-top: 13px;
+  }
+
+  .f3b2-main > .f3b2-block + .f3b2-block,
+  .f3b2-main > .f3b2-empty-card + section {
+    margin-top: 12px;
+  }
+
+  /* ---------- Card vazio (B1) ---------- */
+  .f3b2-empty-card {
+    overflow: visible;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg-surface);
+    padding: 16px 16px 15px;
+  }
+
+  .f3b2-empty-ring,
+  .f3b2-empty-icon {
+    display: none;
+  }
+
+  .f3b2-empty-inner {
+    display: block;
+  }
+
+  .f3b2-empty-kicker {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 20px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-empty-title {
+    margin: 2px 0 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: normal;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-empty-copy {
+    max-width: 250px;
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-steps {
+    display: flex;
+    flex-direction: column;
+    margin-top: 10px;
+    gap: 9px;
+  }
+
+  .f3b2-step {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    grid-template-rows: 15px 16px;
+    column-gap: 16px;
+    row-gap: 0;
+    align-items: start;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .f3b2-step > p:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 15px;
+    color: var(--color-brand-400);
+  }
+
+  .f3b2-step > p:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 15px;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-step > p:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-preview-btn {
+    display: flex;
+    width: 200px;
+    height: 44px;
+    min-height: 44px;
+    margin-top: 14px;
+    padding: 0 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* ---------- Bloco/Exercício (editar treino) ---------- */
+  .f3b2-block {
+    overflow: visible;
+    border-color: var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg-surface);
+    box-shadow: none;
+  }
+
+  .f3b2-block-head {
+    align-items: center;
+    padding: 11px 16px 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .f3b2-block-summary {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .f3b2-block-index {
+    width: 16px;
+    height: auto;
+    margin-top: 3px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  .f3b2-block-name {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-block-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-icon-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 8px;
+    border-color: var(--color-border);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-block-body {
+    display: block;
+    padding: 0 16px 15px;
+  }
+
+  .f3b2-exercise {
+    display: block;
+    margin-top: 6px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .f3b2-exercise > * {
+    margin-block: 0;
+  }
+
+  .f3b2-exercise > .f3b2-numbers {
+    margin-top: 3px;
+  }
+
+  .f3b2-exercise > .f3b2-load-field,
+  .f3b2-exercise > .f3b2-notes-field {
+    margin-top: 5px;
+  }
+
+  .f3b2-exercise-remove,
+  .f3b2-exercise-name {
+    display: none;
+  }
+
+  .f3b2-exercise-head {
+    align-items: flex-start;
+    margin: 0;
+  }
+
+  .f3b2-exercise-kicker {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-numbers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 3px;
+    row-gap: 5px;
+    column-gap: 12px;
+  }
+
+  .f3b2-exercise .f3b2-field-label {
+    margin: 0;
+  }
+
+  .f3b2-exercise .f3b2-field-label > span {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-exercise .f3b2-field-label > .f3b2-input {
+    margin-top: 1px;
+  }
+
+  .f3b2-load-field {
+    max-width: none;
+    margin-top: 5px !important;
+  }
+
+  .f3b2-notes-field {
+    margin-top: 5px !important;
+  }
+
+  .f3b2-exercise-notes {
+    height: 96px;
+    min-height: 0;
+    padding: 12px;
+  }
+
+  /* ---------- Biblioteca (treino) ---------- */
+  .f3b2-library-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .f3b2-library-head > * {
+    margin-block: 0;
+  }
+
+  .f3b2-library-head > div:first-child {
+    display: block;
+  }
+
+  .f3b2-library-title {
+    margin-top: 4px;
+  }
+
+  .f3b2-library-count {
+    display: none;
+  }
+
+  .f3b2-library-search {
+    display: block;
+    margin-top: 5px;
+  }
+
+  .f3b2-library-search-icon {
+    display: none;
+  }
+
+  .f3b2-library-search-input {
+    padding-left: 12px;
+  }
+
+  .f3b2-chips {
+    margin: 6px 0 0;
+    height: 44px;
+    padding: 0;
+    gap: 8px;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .f3b2-chip {
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-chip > span {
+    display: inline-flex;
+    height: 32px;
+    align-items: center;
+    padding: 0 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 9999px;
+    background: var(--color-bg-surface);
+    color: var(--color-text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+
+  .f3b2-chip[aria-pressed="true"] > span {
+    border-color: var(--color-brand-400);
+    background: var(--color-brand-400);
+    color: var(--color-text-on-brand);
+  }
+
+  .f3b2-library-list {
+    display: flex;
+    max-height: none;
+    flex-direction: column;
+    margin-top: 8px;
+    gap: 8px;
+    overflow: visible;
+  }
+
+  .f3b2-library-list > li {
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-bg-surface);
+  }
+
+  .f3b2-library-list > li + li {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .f3b2-library-item-main {
+    align-items: flex-start;
+  }
+
+  .f3b2-library-item-icon {
+    display: none;
+  }
+
+  .f3b2-library-item-name {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-library-tags {
+    margin-top: 2px;
+    gap: 0;
+  }
+
+  .f3b2-library-tags > span {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 16px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-library-tags > span + span::before {
+    content: " · ";
+  }
+
+  .f3b2-library-add {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+    padding: 0;
+    border-radius: 8px;
+    border-color: var(--color-border);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+  }
+
+  /* ---------- Plano (novo/editar) ---------- */
+  .f3b2-plan-config > * {
+    margin-block: 0;
+  }
+
+  .f3b2-plan-config > .f3b2-section-title {
+    margin-top: 0;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+  }
+
+  .f3b2-plan-config .f3b2-input {
+    margin-top: 2px;
+  }
+
+  .f3b2-plan-config > .f3b2-field-label {
+    margin-top: 4px;
+  }
+
+  .f3b2-plan-config .f3b2-metrics {
+    margin-top: 16px;
+  }
+
+  .f3b2-plan-copy {
+    max-width: 295px;
+    margin-top: 15px;
+  }
+
+  .f3b2-week-summary {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .f3b2-week-title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 24px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-week-name {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: normal;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-plan-form .f3b2-main > * {
+    margin-block: 0;
+  }
+
+  .f3b2-plan-form:not([data-editing="true"]) .f3b2-plan-empty {
+    margin-top: 7px;
+  }
+
+  .f3b2-plan-form .f3b2-add-workout-btn {
+    margin-top: 16px;
+  }
+
+  .f3b2-plan-empty {
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg-surface);
+    padding: 16px 16px 12px;
+    text-align: left;
+  }
+
+  .f3b2-plan-empty-icon {
+    display: none;
+  }
+
+  .f3b2-plan-empty-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+
+  .f3b2-plan-empty-copy {
+    margin: 2px 0 0;
+    font-size: 13px;
+    line-height: 17px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-plan-workout {
+    padding: 9px 15px 15px;
+    border-color: var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg-surface);
+  }
+
+  .f3b2-plan-workout-head {
+    align-items: flex-start;
+    margin-bottom: 12px;
+  }
+
+  .f3b2-plan-workout-title {
+    margin: 5px 0 0;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-plan-workout-weekday {
+    display: none;
+  }
+
+  .f3b2-plan-workout-actions {
+    gap: 12px;
+    margin-right: 4px;
+  }
+
+  .f3b2-plan-workout-fields {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+
+  .f3b2-plan-workout .f3b2-field-label > span {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+
+  .f3b2-plan-workout .f3b2-field-label > .f3b2-input {
+    margin-top: 0;
+  }
+
+  .f3b2-note-label {
+    margin-top: 10px;
+  }
+
+  .f3b2-input-note {
+    height: 72px;
+    min-height: 72px;
+    padding-top: 12px;
+    padding-bottom: 38px;
+    line-height: 22px;
+  }
+
+  .f3b2-add-workout-btn {
+    display: flex;
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .f3b2-plan-library-head {
+    padding: 0;
+  }
+
+  .f3b2-plan-library-head > * {
+    margin-block: 0;
+  }
+
+  .f3b2-plan-library-title {
+    display: none;
+  }
+
+  .f3b2-plan-library-copy {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-plan-library-search {
+    margin-top: 6px;
+  }
+
+  .f3b2-plan-template-list {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+    gap: 12px;
+  }
+
+  .f3b2-plan-template-item {
+    padding: 10px 12px 9px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-bg-surface);
+  }
+
+  .f3b2-plan-template-list > li + li {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .f3b2-plan-template-name {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+
+  .f3b2-plan-template-version {
+    margin-top: 1px;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-plan-template-add {
+    display: flex;
+    width: 190px;
+    height: 44px;
+    min-height: 44px;
+    margin-top: 3px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* ---------- Publicado / atribuição ---------- */
+  .f3b2-published {
+    display: flex;
+    max-width: none;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    gap: 0;
+  }
+
+  .f3b2-published {
+    margin-bottom: 18px;
+  }
+
+  .f3b2-published > * {
+    margin-block: 0;
+  }
+
+  .f3b2-published-kicker {
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-published-title {
+    margin-top: 7px;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 28px;
+    letter-spacing: normal;
+    text-transform: uppercase;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-published-copy {
+    max-width: 264px;
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+  }
+
+  .f3b2-published-actions {
+    display: grid;
+    margin-top: 11px;
+    grid-template-columns: 172px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .f3b2-published-btn {
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .f3b2-published-btn-primary {
+    border: 0;
+    background: var(--color-brand-400);
+    color: var(--color-text-on-brand);
+  }
+
+  .f3b2-assignment {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .f3b2-assignment-head {
+    margin: 0;
+  }
+
+  .f3b2-assignment-title {
+    margin-top: 3px;
+  }
+
+  .f3b2-assignment-copy {
+    max-width: 282px;
+    margin-top: 2px;
+  }
+
+  .f3b2-assignment-form {
+    display: flex;
+    flex-direction: column;
+    margin-top: 11px;
+    gap: 8px;
+  }
+
+  .f3b2-assignment-form > .f3b2-field-label {
+    margin: 0;
+  }
+
+  .f3b2-assignment-form .f3b2-field-label > span {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--color-text-secondary);
+  }
+
+  .f3b2-assignment-form .f3b2-field-label > .f3b2-input {
+    margin-top: 4px;
+  }
+
+  .f3b2-assignment-submit-wrap {
+    margin-top: 8px;
+  }
+
+  .f3b2-assignment-submit {
+    display: flex;
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--color-brand-400);
+    color: var(--color-text-on-brand);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 20px;
+  }
+
+  .f3b2-assignment-submit:disabled {
+    opacity: 1;
+  }
+
+  /* ---------- Carregando / erro ---------- */
+  .f3b2-editor-loading {
+    margin-top: -8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-tertiary);
+    font-size: 13px;
+  }
+
+  .f3b2-editor-error {
+    display: flex;
+    flex-direction: column;
+    margin-top: -8px;
+  }
+
+  .f3b2-error-top {
+    width: fit-content;
+    min-height: 44px;
+    align-items: center;
+    gap: 12px;
+    text-decoration: none;
+  }
+
+  .f3b2-error-back-icon {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-error-back-label {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    color: var(--color-brand-400);
+  }
+
+  .f3b2-error-card {
+    margin-top: 92px;
+    padding: 12px 16px;
+    border-color: var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg-surface);
+    text-align: center;
+  }
+
+  .f3b2-error-title {
+    max-width: 230px;
+    margin: 0 auto;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 32px;
+    letter-spacing: normal;
+    text-transform: uppercase;
+    color: var(--color-text-primary);
+  }
+
+  .f3b2-error-detail {
+    max-width: 300px;
+    margin: 6px auto 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-text-tertiary);
+    word-break: break-word;
+  }
+
+  .f3b2-error-retry {
+    display: flex;
+    width: 310px;
+    max-width: 100%;
+    min-height: 44px;
+    margin: 12px auto -20px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--color-brand-400);
+    color: var(--color-text-on-brand);
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 18px;
+  }
+
+  .f3b2-error-back {
+    display: none;
+  }
+}
