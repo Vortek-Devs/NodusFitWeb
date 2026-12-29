@@ -4490,10 +4490,10 @@ html[data-pwa-opening] [data-pwa-access-content] {
 
 .acesso-pwa-google {
   display: flex;
+  width: calc(100% - 48px);
   min-height: 48px;
   align-items: center;
   gap: 12px;
-  align-self: stretch;
   margin: -40px 24px 0;
   padding: 0 13px;
   border: 1px solid #2c2c30;
@@ -4596,31 +4596,28 @@ html[data-pwa-opening] [data-pwa-access-content] {
 }
 
 .acesso-pwa-legal {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: center;
-  column-gap: 4px;
-  margin-top: 12px;
+  margin: 12px 0 0;
+  padding: 14px 0;
   color: #a1a1a6;
   font-size: 11px;
   line-height: 16px;
   text-align: center;
-}
-
-.acesso-pwa-legal span {
-  padding-top: 14px;
+  text-wrap: balance;
 }
 
 .acesso-pwa-legal a {
-  display: inline-flex;
-  min-width: 44px;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  display: inline-block;
   color: #d6d4d6;
   font-weight: 700;
   text-decoration: none;
+}
+
+/* Área de toque de 44px sem alargar a linha nem mudar a quebra do texto. */
+.acesso-pwa-legal a::after {
+  position: absolute;
+  inset: -14px -4px;
+  content: "";
 }
 
 .acesso-pwa-error-banner {
