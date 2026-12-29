@@ -18,4 +18,12 @@ describe("safe-area no topo das superfícies em CSS", () => {
   it("reserva a safe area no painel visual empilhado do Acesso e da recuperação de senha", () => {
     expect(css).toContain("padding: calc(32px + env(safe-area-inset-top)) 24px 32px;");
   });
+
+  it("reserva a safe area no topo 56 do Personal mobile e desliga a animação da gaveta com reduced motion", () => {
+    expect(css).toContain("height: calc(56px + env(safe-area-inset-top, 0px));");
+    expect(css).toContain("padding: env(safe-area-inset-top, 0px) 8px 0;");
+    expect(css).toContain("animation: pdrawer-slide-in 250ms");
+    expect(css).toContain("animation: pdrawer-slide-out 250ms");
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+  });
 });
