@@ -264,10 +264,14 @@ export function PersonalDrawer({
         role="dialog"
       >
         <div
-          className="flex h-[calc(56px+env(safe-area-inset-top,0px))] shrink-0 items-center justify-between gap-3 border-b border-border px-4 pt-[env(safe-area-inset-top,0px)]"
+          className="flex h-[calc(56px+env(safe-area-inset-top,0px))] shrink-0 items-center justify-between gap-3 border-b border-border pl-2.5 pr-4 pt-[env(safe-area-inset-top,0px)]"
           data-testid="personal-drawer-header"
         >
-          <span aria-hidden="true" className="flex shrink-0 items-center">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-12 w-[97px] shrink-0 items-center justify-center rounded-[8px] bg-black p-1.5"
+            data-testid="personal-drawer-logo"
+          >
             {/* biome-ignore lint/performance/noImgElement: brand mark loads without the next/image loader, which breaks without a configured image pipeline */}
             <img
               alt=""

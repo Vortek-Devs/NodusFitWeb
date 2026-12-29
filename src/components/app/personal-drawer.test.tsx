@@ -119,8 +119,24 @@ describe("PersonalDrawer (menu gaveta B56)", () => {
     expect(overlay).toHaveClass("fixed", "inset-0", "z-40", "bg-black/60", "lg:hidden");
     expect(screen.getByTestId("personal-drawer-header")).toHaveClass(
       "h-[calc(56px+env(safe-area-inset-top,0px))]",
+      "pl-2.5",
+      "pr-4",
       "pt-[env(safe-area-inset-top,0px)]",
     );
+    const logoBox = screen.getByTestId("personal-drawer-logo");
+    expect(logoBox).toHaveClass(
+      "h-12",
+      "w-[97px]",
+      "shrink-0",
+      "items-center",
+      "justify-center",
+      "rounded-[8px]",
+      "bg-black",
+      "p-1.5",
+    );
+    const drawLogo = logoBox.querySelector('img[src="/brand/sulco-fitapp-logo.png"]');
+    expect(drawLogo).not.toBeNull();
+    expect(drawLogo).toHaveClass("h-9", "w-auto");
     expect(
       within(dialog).getByRole("navigation", { name: "Navegação do menu" }),
     ).toHaveClass("touch-pan-y", "overflow-y-auto");
