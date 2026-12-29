@@ -69,7 +69,9 @@ export function useModalSheet({
     const focusables = () =>
       Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []);
     const firstFocusable = focusables()[0];
-    (firstFocusable ?? panel)?.focus?.();
+    const initialFocus =
+      panel?.querySelector<HTMLElement>("[data-modal-initial-focus]") ?? firstFocusable;
+    (initialFocus ?? panel)?.focus?.();
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {

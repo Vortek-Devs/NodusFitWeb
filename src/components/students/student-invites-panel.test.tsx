@@ -195,4 +195,50 @@ describe("StudentInvitesPanel", () => {
       }),
     ).toBeEnabled();
   });
+
+  it("blocks Escape and Cancelar while revoking and shows the failure inside the dialog", async () => {
+    let resolveRevoke: (response: Response) => void = () => {};
+    fetchMock.mockImplementation((input, init) => {
+      if (isListCall(input, init)) return Promise.resolve(invitesPage([invite()]));
+      if (String(input).endsWith(`/v1/invites/${pendingId}/revoke`)) {
+        return new Promise<Response>((resolve) => {
+          resolveRevoke = resolve;
+        });
+      }
+      throw new Error(`Unexpected call: ${String(input)}`);
+    });
+    renderPanel();
+    await screen.findByText("Pendente");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Revogar convite de ana@example.test" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Revogar este convite?" });
+    const cancel = screen.getByRole("button", { name: "Cancelar" });
+    expect(cancel).toHaveFocus();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Confirmar revogação do convite de ana@example.test",
+      }),
+    );
+    expect(cancel).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.getByRole("dialog", { name: "Revogar este convite?" }),
+    ).toBeInTheDocument();
+
+    resolveRevoke(problem(409, "INVITE_NOT_REVOCABLE", "Convite já utilizado."));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Este convite não pode mais ser revogado porque já foi utilizado ou expirou.",
+    );
+    expect(dialog).toContainElement(alert);
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Revogar este convite?" })).toBeNull(),
+    );
+  });
 });

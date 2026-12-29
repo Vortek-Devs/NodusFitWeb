@@ -83,10 +83,13 @@ export function StudentInvitesPanel({
   }
 
   const cancelConfirm = useCallback(() => {
+    // Enquanto a revogação está em andamento, Escape/Cancelar não fecham a folha
+    // (o erro da chamada precisa aparecer nela).
+    if (revokingId !== null) return;
     restoreFocusEmailRef.current = confirmingEmailRef.current;
     setConfirmingId(null);
     setRevokeError("");
-  }, []);
+  }, [revokingId]);
 
   useEffect(() => {
     if (confirmingId !== null) return;
@@ -270,6 +273,7 @@ export function StudentInvitesPanel({
                               </Button>
                               <Button
                                 className="min-h-[52px] w-full rounded-[14px] text-[15px] font-extrabold lg:min-h-11 lg:w-auto lg:rounded-[12px] lg:border-transparent lg:bg-transparent lg:text-sm lg:font-semibold"
+                                data-modal-initial-focus=""
                                 disabled={revokingId === invite.id}
                                 onClick={cancelConfirm}
                                 type="button"

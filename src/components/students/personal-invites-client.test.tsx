@@ -213,6 +213,7 @@ describe("PersonalInvitesClient", () => {
     expect(screen.getByTestId("revoke-confirm-overlay")).toHaveClass("lg:hidden");
     expect(document.body.style.overflow).toBe("hidden");
     expect(isUpdateNoticeSuppressed()).toBe(true);
+    expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
     expect(revokeSheet).toContainElement(document.activeElement as HTMLElement);
 
     fireEvent.keyDown(document, { key: "Escape" });
