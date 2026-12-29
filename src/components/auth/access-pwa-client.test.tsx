@@ -681,6 +681,235 @@ describe("AccessPwaClient account states (5)", () => {
     expect(calls).toBe(2);
   });
 
+  it("accepts the invite for a brand-new student with a token and navigates to /student", async () => {
+    client.useSession.mockReturnValue({
+      isPending: false,
+      data: { user: { id: "student-1", email: "student@example.com" } },
+    });
+    const calls: { url: string; init?: RequestInit }[] = [];
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      if (url === "/api/backend/me")
+        return Response.json(
+          studentMe(
+            { personalProfileId: null, studentProfileId: null },
+            {
+              studentProfile: null,
+              onboarding: { required: true, missingFields: [] },
+            },
+          ),
+        );
+      if (url === "/api/registration-invites/accept")
+        return Response.json({ accepted: true });
+      return Response.json({});
+    });
+    render(<AccessPwaClient initialRole="aluno" invite={validInvite} token="Abc_123" />);
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/student"));
+    expect(client.signOut).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Falta aceitar o convite" })).toBeNull();
+    const accept = calls.find((call) => call.url === "/api/registration-invites/accept");
+    expect(accept).toBeDefined();
+    expect(accept?.init?.method).toBe("POST");
+    expect(JSON.parse(String(accept?.init?.body))).toEqual({ token: "Abc_123" });
+  });
+
+  it("shows the pending invite screen without a token and never calls the invite acceptance", async () => {
+    withSession("student-1");
+    const urls: string[] = [];
+    fetchMock.mockImplementation(async (url: string) => {
+      urls.push(url);
+      if (url === "/api/backend/me")
+        return Response.json(
+          studentMe(
+            { personalProfileId: null, studentProfileId: null },
+            {
+              studentProfile: null,
+              onboarding: { required: true, missingFields: [] },
+            },
+          ),
+        );
+      return Response.json({});
+    });
+    render(
+      <AccessPwaClient
+        initialRole="aluno"
+        invite={{ status: "missing" }}
+        accountError="conta-indisponivel"
+      />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Falta aceitar o convite" }),
+    ).toBeVisible();
+    expect(urls).toEqual(["/api/backend/me"]);
+    expect(urls).not.toContain("/api/registration-invites/accept");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("shows the acceptance error with retry and sign-out options and does not navigate", async () => {
+    withSession("student-1");
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === "/api/backend/me")
+        return Response.json(
+          studentMe(
+            { personalProfileId: null, studentProfileId: null },
+            {
+              studentProfile: null,
+              onboarding: { required: true, missingFields: [] },
+            },
+          ),
+        );
+      if (url === "/api/registration-invites/accept")
+        return Response.json(
+          { code: "INVITE_INVALID", detail: "Convite inválido ou expirado." },
+          { status: 400 },
+        );
+      return Response.json({});
+    });
+    render(<AccessPwaClient initialRole="aluno" invite={validInvite} token="Abc_123" />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Convite inválido ou expirado.");
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Sair e entrar com outra conta" }),
+    ).toBeVisible();
+    expect(replace).not.toHaveBeenCalled();
+    expect(client.signOut).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "banned",
+      me: studentMe(
+        {
+          isBanned: true,
+          personalProfileId: null,
+          studentProfileId: null,
+        },
+        {
+          studentProfile: null,
+          onboarding: { required: true, missingFields: [] },
+        },
+      ),
+      heading: "Esta conta está bloqueada.",
+    },
+    {
+      label: "inactive",
+      me: studentMe(
+        {
+          isActive: false,
+          personalProfileId: null,
+          studentProfileId: null,
+        },
+        {
+          studentProfile: null,
+          onboarding: { required: true, missingFields: [] },
+        },
+      ),
+      heading: "Esta conta está desativada.",
+    },
+    {
+      label: "email-unverified",
+      me: studentMe(
+        {
+          emailVerified: false,
+          personalProfileId: null,
+          studentProfileId: null,
+        },
+        {
+          studentProfile: null,
+          onboarding: { required: true, missingFields: [] },
+        },
+      ),
+      heading: "Confirme seu e-mail",
+    },
+  ])("does not call the invite acceptance for a $label student even with a token", async ({
+    me,
+    heading,
+  }) => {
+    withSession("student-1");
+    const urls: string[] = [];
+    fetchMock.mockImplementation(async (url: string) => {
+      urls.push(url);
+      if (url === "/api/backend/me") return Response.json(me);
+      return Response.json({});
+    });
+    render(<AccessPwaClient initialRole="aluno" invite={validInvite} token="Abc_123" />);
+
+    expect(await screen.findByRole("heading", { name: heading })).toBeVisible();
+    expect(urls).toEqual(["/api/backend/me"]);
+    expect(urls).not.toContain("/api/registration-invites/accept");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("offers sign out and another account when session confirmation fails", async () => {
+    withSession("student-1");
+    fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
+    render(<AccessPwaClient initialRole="aluno" invite={{ status: "missing" }} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Não foi possível confirmar seu acesso. Tente novamente.",
+    );
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sair e entrar com outra conta" }),
+    );
+    await waitFor(() => expect(client.signOut).toHaveBeenCalledOnce());
+    expect(replace).toHaveBeenCalledWith("/acesso-pwa");
+  });
+
+  it("reaches the token acceptance path after entering a code from the pending screen", async () => {
+    withSession("student-1");
+    const pendingMe = studentMe(
+      { personalProfileId: null, studentProfileId: null },
+      {
+        studentProfile: null,
+        onboarding: { required: true, missingFields: [] },
+      },
+    );
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === "/api/backend/me") return Response.json(pendingMe);
+      if (url === "/api/registration-invites/accept")
+        return Response.json({ accepted: true });
+      return Response.json({});
+    });
+    const first = render(
+      <AccessPwaClient
+        initialRole="aluno"
+        invite={{ status: "missing" }}
+        accountError="conta-indisponivel"
+      />,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Falta aceitar o convite" }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Informar código do convite" }));
+    fireEvent.change(screen.getByLabelText("Código do convite"), {
+      target: { value: "Code_2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Validar convite" }));
+    expect(assign).toHaveBeenCalledWith("/acesso-pwa?perfil=aluno&token=Code_2");
+    expect(
+      fetchMock.mock.calls.filter(
+        (call) => call[0] === "/api/registration-invites/accept",
+      ),
+    ).toHaveLength(0);
+
+    first.unmount();
+    render(<AccessPwaClient initialRole="aluno" invite={validInvite} token="Code_2" />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/student"));
+    const accept = fetchMock.mock.calls.find(
+      (call) => call[0] === "/api/registration-invites/accept",
+    );
+    expect(accept).toBeDefined();
+    expect(JSON.parse(String((accept?.[1] as RequestInit | undefined)?.body))).toEqual({
+      token: "Code_2",
+    });
+  });
+
   it("shows the pending invite state and opens the invite code step", async () => {
     withSession("student-1");
     fetchMock.mockImplementation(async (url: string) =>

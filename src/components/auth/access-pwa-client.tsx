@@ -253,6 +253,7 @@ export function AccessPwaClient(props: AccessPwaClientProps) {
                 onAccountState={(state) => {
                   if (!suppressSessionGate) setAccountState(state);
                 }}
+                onSignOut={signOutAndReturn}
                 resolveAccess={(sessionUserId) =>
                   resolveAccessAccount(sessionUserId, {
                     personalIncompleteAsState: stateMode,
