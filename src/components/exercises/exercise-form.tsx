@@ -1,5 +1,6 @@
 "use client";
 
+import { IconChevronLeft } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -71,25 +72,40 @@ export function ExerciseForm({ exerciseId, initialAnnouncement }: ExerciseFormPr
   }
 
   return (
-    <div className="space-y-5">
-      <Button variant="outline" asChild>
-        <Link href="/personal/exercises">Voltar para exercícios</Link>
+    <div className="f3b1-page f3b1-form-root space-y-5">
+      <Button
+        variant="outline"
+        asChild
+        className={
+          readOnly
+            ? "max-lg:hidden"
+            : "f3b1-back max-lg:justify-start max-lg:gap-1 max-lg:border-0 max-lg:bg-transparent max-lg:px-0 max-lg:text-[13px] max-lg:font-semibold max-lg:text-ink-brand max-lg:hover:bg-transparent"
+        }
+      >
+        <Link href="/personal/exercises">
+          <IconChevronLeft aria-hidden="true" className="hidden max-lg:block" size={14} />
+          Voltar para exercícios
+        </Link>
       </Button>
 
       {announcement ? (
         <p
           role="status"
           aria-live="polite"
-          className="rounded-lg border border-border bg-surface px-4 py-3 text-sm font-semibold text-success-text"
+          className="f3b1-form-announcement rounded-lg border border-border bg-surface px-4 py-3 text-sm font-semibold text-success-text"
         >
           {announcement}
         </p>
       ) : null}
 
       {loading ? (
-        <ExerciseLoading detail />
+        <div className="f3b1-form-state">
+          <ExerciseLoading detail />
+        </div>
       ) : error ? (
-        <ExerciseQueryError detail error={error} retry={retry} />
+        <div className="f3b1-form-state">
+          <ExerciseQueryError detail error={error} retry={retry} />
+        </div>
       ) : readOnly && detailQuery.data ? (
         <ReadOnlyExercise exercise={detailQuery.data} />
       ) : isCreate && optionsQuery.data ? (
@@ -222,35 +238,37 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
   }
 
   return (
-    <div className="space-y-5">
-      <header>
-        <p className="text-sm font-semibold text-ink-brand">
+    <div className="f3b1-form space-y-5">
+      <header className="f3b1-form-header">
+        <p className="text-sm font-semibold text-ink-brand max-lg:text-[12px] max-lg:font-medium max-lg:leading-4 max-lg:text-ink-tertiary">
           {exercise ? "Meu exercício" : "Catálogo personalizado"}
         </p>
-        <h1 className="mt-1 font-display text-2xl tracking-normal text-ink-primary">
+        <h1 className="mt-1 font-display text-2xl tracking-normal text-ink-primary max-lg:mt-1.5 max-lg:text-[24px] max-lg:leading-[28px] max-lg:uppercase">
           {exercise ? "Editar exercício" : "Novo exercício"}
         </h1>
-        <p className="mt-2 max-w-2xl text-sm text-ink-secondary">
+        <p
+          className={`mt-2 max-w-2xl text-sm text-ink-secondary max-lg:mt-1 max-lg:leading-[17px] ${exercise ? "max-lg:max-w-[280px]" : "max-lg:max-w-[250px]"}`}
+        >
           {exercise
             ? "Atualize as informações usadas na montagem dos treinos."
             : "Cadastre um exercício próprio para reutilizá-lo nos seus treinos."}
         </p>
       </header>
 
-      <form noValidate onSubmit={submit} className="space-y-5">
-        <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-          <div className="grid gap-5 sm:grid-cols-2">
+      <form noValidate onSubmit={submit} className="f3b1-form-body space-y-5">
+        <section className="f3b1-fields rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0">
+          <div className="grid gap-5 sm:grid-cols-2 max-lg:gap-x-3 max-lg:gap-y-2.5">
             <div className="sm:col-span-2">
               <label
                 htmlFor="exercise-name"
-                className="text-sm font-semibold text-ink-primary"
+                className="block text-sm font-semibold text-ink-primary max-lg:text-[13px] max-lg:leading-4"
               >
                 Nome do exercício
               </label>
               <Input
                 ref={nameRef}
                 id="exercise-name"
-                className="mt-2"
+                className="mt-2 max-lg:mt-1 max-lg:rounded-lg"
                 value={draft.name}
                 maxLength={NAME_MAX_LENGTH}
                 required
@@ -266,7 +284,7 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
             <div>
               <label
                 htmlFor="exercise-modality"
-                className="text-sm font-semibold text-ink-primary"
+                className="block text-sm font-semibold text-ink-primary max-lg:text-[13px] max-lg:leading-4"
               >
                 Modalidade
               </label>
@@ -283,7 +301,7 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
                     modality: event.target.value as ExerciseModality,
                   }))
                 }
-                className="mt-2 min-h-11 w-full rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-invalid:border-danger"
+                className="f3b1-select mt-2 min-h-11 w-full rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-invalid:border-danger max-lg:mt-1 max-lg:rounded-lg max-lg:px-3"
               >
                 {Object.entries(modalityLabels).map(([value, label]) => (
                   <option key={value} value={value}>
@@ -297,32 +315,42 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
             <div className="sm:col-span-2">
               <label
                 htmlFor="exercise-instructions"
-                className="text-sm font-semibold text-ink-primary"
+                className="block text-sm font-semibold text-ink-primary max-lg:text-[13px] max-lg:leading-4"
               >
                 Instruções
               </label>
-              <textarea
-                id="exercise-instructions"
-                value={draft.instructions ?? ""}
-                rows={5}
-                maxLength={INSTRUCTIONS_MAX_LENGTH}
-                aria-invalid={fieldErrors.instructions ? true : undefined}
-                aria-describedby={
-                  fieldErrors.instructions
-                    ? "exercise-instructions-error"
-                    : "exercise-instructions-help"
-                }
-                onChange={(event) =>
-                  updateDraft((current) => ({
-                    ...current,
-                    instructions: event.target.value,
-                  }))
-                }
-                className="mt-2 min-h-32 w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary placeholder:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-invalid:border-danger"
-              />
+              <div className="f3b1-instructions-wrap relative">
+                <textarea
+                  id="exercise-instructions"
+                  value={draft.instructions ?? ""}
+                  rows={5}
+                  maxLength={INSTRUCTIONS_MAX_LENGTH}
+                  placeholder=" "
+                  aria-invalid={fieldErrors.instructions ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.instructions
+                      ? "exercise-instructions-error"
+                      : "exercise-instructions-help"
+                  }
+                  onChange={(event) =>
+                    updateDraft((current) => ({
+                      ...current,
+                      instructions: event.target.value,
+                    }))
+                  }
+                  className="mt-2 block min-h-32 w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-base text-ink-primary placeholder:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-invalid:border-danger max-lg:mt-1 max-lg:h-[96px] max-lg:min-h-0 max-lg:rounded-lg max-lg:px-3 max-lg:py-3"
+                />
+                <span
+                  aria-hidden="true"
+                  className="f3b1-instructions-placeholder pointer-events-none absolute top-2.5 left-3 hidden text-base leading-5 text-ink-secondary max-lg:block"
+                >
+                  Opcional. Até {INSTRUCTIONS_MAX_LENGTH.toLocaleString("pt-BR")}{" "}
+                  caracteres.
+                </span>
+              </div>
               <p
                 id="exercise-instructions-help"
-                className="mt-1 text-xs text-ink-secondary"
+                className="mt-1 text-xs text-ink-secondary max-lg:sr-only"
               >
                 Opcional. Até {INSTRUCTIONS_MAX_LENGTH.toLocaleString("pt-BR")}{" "}
                 caracteres.
@@ -352,24 +380,26 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
 
         <fieldset
           aria-describedby={fieldErrors.muscles ? "exercise-muscles-error" : undefined}
-          className="rounded-lg border border-border bg-surface p-5 sm:p-6"
+          className="f3b1-checklist f3b1-muscles rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-xl max-lg:p-3 max-lg:pb-3.5"
         >
-          <legend className="px-1 text-base font-bold text-ink-primary">
+          <legend className="px-1 text-base font-bold text-ink-primary max-lg:float-left max-lg:w-full max-lg:px-0 max-lg:text-[15px] max-lg:leading-5">
             Grupos musculares
           </legend>
-          <p className="mt-1 text-sm text-ink-secondary">
+          <p className="mt-1 text-sm text-ink-secondary max-lg:clear-both max-lg:mt-1 max-lg:text-[12px] max-lg:leading-[17px]">
             Um grupo não pode ser principal e secundário ao mesmo tempo.
           </p>
-          <ul className="mt-4 divide-y divide-border-muted">
+          <ul className="mt-4 divide-y divide-border-muted max-lg:mt-3.5 max-lg:divide-y-0 max-lg:space-y-[11px]">
             {options.muscleGroups.map((option) => {
               const primary = draft.primaryMuscleGroupIds.includes(option.id);
               const secondary = draft.secondaryMuscleGroupIds.includes(option.id);
               return (
                 <li
                   key={option.id}
-                  className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4"
+                  className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4 max-lg:grid-cols-2 max-lg:gap-x-2.5 max-lg:gap-y-0 max-lg:py-0"
                 >
-                  <span className="font-medium text-ink-primary">{option.name}</span>
+                  <span className="font-medium text-ink-primary max-lg:col-span-2 max-lg:block max-lg:text-[13px] max-lg:font-bold max-lg:leading-5">
+                    {option.name}
+                  </span>
                   <CheckLabel
                     label={`${option.name} como grupo principal`}
                     text="Principal"
@@ -411,11 +441,19 @@ function ExerciseEditor({ exercise, options, onAnnouncement }: ExerciseEditorPro
 
         {submitError ? <MutationErrorAlert error={submitError} /> : null}
 
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button variant="outline" asChild>
+        <div className="f3b1-actions grid grid-cols-[3fr_4fr] gap-3.5 lg:flex lg:flex-row lg:justify-end lg:gap-3">
+          <Button
+            variant="outline"
+            asChild
+            className="max-lg:min-h-11 max-lg:rounded-[10px] max-lg:px-3 max-lg:text-sm max-lg:font-bold"
+          >
             <Link href="/personal/exercises">Cancelar</Link>
           </Button>
-          <Button type="submit" disabled={submitting}>
+          <Button
+            type="submit"
+            disabled={submitting}
+            className="max-lg:min-h-11 max-lg:rounded-[10px] max-lg:px-3 max-lg:text-[15px] max-lg:font-extrabold"
+          >
             {submitting
               ? "Salvando..."
               : exercise
@@ -463,15 +501,17 @@ function ArchiveSection({
   onConfirm: () => void;
 }) {
   return (
-    <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-      <h2 className="text-base font-bold text-ink-primary">Arquivar exercício</h2>
-      <p className="mt-1 text-sm text-ink-secondary">
+    <section className="f3b1-archive rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-xl max-lg:p-3">
+      <h2 className="text-base font-bold text-ink-primary max-lg:text-[15px] max-lg:leading-5">
+        Arquivar exercício
+      </h2>
+      <p className="mt-1 text-sm text-ink-secondary max-lg:mt-1 max-lg:text-[13px] max-lg:leading-[17px]">
         O histórico será preservado e o exercício sairá do catálogo ativo.
       </p>
       <Button
         ref={triggerRef}
         variant="destructive"
-        className="mt-4"
+        className="mt-4 max-lg:-mb-5 max-lg:mt-2.5 max-lg:flex max-lg:min-h-11 max-lg:w-[190px] max-lg:rounded-[10px] max-lg:border max-lg:border-border max-lg:bg-transparent max-lg:px-5 max-lg:text-sm max-lg:font-bold max-lg:text-ink-primary max-lg:hover:bg-hover"
         aria-expanded={confirming}
         aria-controls="archive-exercise-confirmation"
         aria-disabled={confirming}
@@ -537,14 +577,18 @@ function OptionChecklist({
   return (
     <fieldset
       aria-describedby={error ? "exercise-equipment-error" : undefined}
-      className="rounded-lg border border-border bg-surface p-5 sm:p-6"
+      className="f3b1-checklist rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-xl max-lg:p-3 max-lg:pb-2.5"
     >
-      <legend className="px-1 text-base font-bold text-ink-primary">{legend}</legend>
-      <p className="mt-1 text-sm text-ink-secondary">{description}</p>
+      <legend className="px-1 text-base font-bold text-ink-primary max-lg:float-left max-lg:w-full max-lg:px-0 max-lg:text-[15px] max-lg:leading-5">
+        {legend}
+      </legend>
+      <p className="mt-1 text-sm text-ink-secondary max-lg:clear-both max-lg:mt-1 max-lg:text-[12px] max-lg:leading-4">
+        {description}
+      </p>
       {options.length === 0 ? (
         <p className="mt-4 text-sm text-ink-secondary">Nenhuma opção disponível.</p>
       ) : (
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 max-lg:mt-2 max-lg:grid-cols-2 max-lg:gap-x-2 max-lg:gap-y-0">
           {options.map((option) => (
             <CheckLabel
               key={option.id}
@@ -575,14 +619,14 @@ function CheckLabel({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm text-ink-primary hover:bg-hover has-disabled:cursor-not-allowed has-disabled:opacity-50">
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm text-ink-primary hover:bg-hover has-disabled:cursor-not-allowed has-disabled:opacity-50 max-lg:gap-2.5 max-lg:px-0 max-lg:text-sm max-lg:hover:bg-transparent">
       <input
         type="checkbox"
         aria-label={label}
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="size-5 shrink-0 accent-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        className="f3b1-checkbox size-5 shrink-0 accent-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       />
       <span>{text}</span>
     </label>
@@ -592,24 +636,34 @@ function CheckLabel({
 function ReadOnlyExercise({ exercise }: { exercise: ExerciseCatalogDetail }) {
   const isSystem = exercise.ownerPersonalId === null;
   return (
-    <article className="rounded-lg border border-border bg-surface p-5 sm:p-6">
+    <article className="rounded-lg border border-border bg-surface p-5 sm:p-6 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0">
       <div className="flex flex-wrap gap-2">
-        <Badge variant="outline">
+        <Badge
+          variant="outline"
+          className="max-lg:border max-lg:border-brand-400 max-lg:bg-transparent max-lg:px-2.5 max-lg:text-ink-brand"
+        >
           {isSystem ? "Exercício do sistema" : "Meu exercício"}
         </Badge>
-        <Badge variant={exercise.status === "ACTIVE" ? "success" : "warning"}>
+        <Badge
+          variant={exercise.status === "ACTIVE" ? "success" : "warning"}
+          className={
+            exercise.status === "ACTIVE"
+              ? "max-lg:border max-lg:border-success max-lg:bg-transparent max-lg:px-2.5 max-lg:text-success"
+              : "max-lg:border max-lg:border-warning max-lg:bg-transparent max-lg:px-2.5 max-lg:text-warning"
+          }
+        >
           {exercise.status === "ACTIVE" ? "Ativo" : "Arquivado"}
         </Badge>
       </div>
-      <h1 className="mt-3 break-words font-display text-2xl tracking-normal text-ink-primary">
+      <h1 className="mt-3 break-words font-display text-2xl tracking-normal text-ink-primary max-lg:mt-3 max-lg:text-[24px] max-lg:leading-[28px] max-lg:uppercase">
         {exercise.name}
       </h1>
-      <p className="mt-2 text-sm text-ink-secondary">
+      <p className="mt-2 text-sm text-ink-secondary max-lg:mt-3 max-lg:max-w-[255px] max-lg:leading-[17px]">
         {isSystem
           ? "Este item é mantido pelo sistema e está disponível somente para visualização."
           : "Este exercício foi arquivado e está disponível somente para visualização."}
       </p>
-      <dl className="mt-6 grid gap-5 sm:grid-cols-2">
+      <dl className="mt-6 grid gap-5 sm:grid-cols-2 max-lg:mt-3 max-lg:grid-cols-1 max-lg:gap-2 max-lg:rounded-xl max-lg:border max-lg:border-border max-lg:bg-surface max-lg:p-3">
         <Detail label="Modalidade" value={modalityLabels[exercise.modality]} />
         <Detail label="Equipamentos" value={joinOptionNames(exercise.equipment)} />
         <Detail
@@ -631,10 +685,10 @@ function ReadOnlyExercise({ exercise }: { exercise: ExerciseCatalogDetail }) {
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">
+      <dt className="text-xs font-semibold uppercase tracking-wide text-ink-secondary max-lg:text-xs max-lg:font-normal max-lg:normal-case max-lg:tracking-normal">
         {label}
       </dt>
-      <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-primary">
+      <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-primary max-lg:mt-0.5 max-lg:text-[13px] max-lg:leading-5 max-lg:text-ink-secondary">
         {value}
       </dd>
     </div>
@@ -662,7 +716,7 @@ function MutationErrorAlert({
     <div
       role="alert"
       aria-live="assertive"
-      className={`${compact ? "mt-4" : ""} rounded-lg border border-border bg-danger-bg p-4 text-sm text-danger-text`}
+      className={`${compact ? "mt-4" : "f3b1-form-error"} rounded-lg border border-border bg-danger-bg p-4 text-sm text-danger-text`}
     >
       <p className="font-semibold">{presentation.message}</p>
       {presentation.meta ? (

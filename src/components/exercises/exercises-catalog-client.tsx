@@ -66,7 +66,7 @@ const features = tableFeatures({
 });
 const EMPTY_EXERCISES: ExerciseCatalogItem[] = [];
 const selectClass =
-  "min-h-11 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  "f3b1-select min-h-11 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-lg:rounded-lg max-lg:px-3 max-lg:text-base";
 
 export function ExercisesCatalogClient() {
   const params = useSearchParams();
@@ -108,17 +108,28 @@ export function ExercisesCatalogClient() {
   const data = query.data;
   const routeAnnouncement =
     params.get("saved") === "archived" ? "Exercício arquivado." : null;
+  // No celular (B61) os estados de carregando/erro/vazio escondem contagem, botão,
+  // busca e filtros; no desktop (lg+) eles continuam como antes em qualquer estado.
+  const showMobileListChrome =
+    !query.isError && !query.isPending && data !== undefined && data.totalCount > 0;
+  const mobileHidden = showMobileListChrome ? "" : "max-lg:hidden";
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <div
+      className={`f3b1-page f3b1-catalog space-y-5 ${showMobileListChrome ? "max-lg:space-y-3" : "max-lg:space-y-[26px]"}`}
+    >
+      <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between max-lg:gap-2 max-lg:border-b-0 max-lg:pb-0">
         <div>
-          <p className="text-sm font-semibold text-ink-brand">Biblioteca de treino</p>
-          <h1 className="mt-1 flex items-center gap-2 font-display text-3xl tracking-normal text-ink-primary">
-            <IconBarbell aria-hidden="true" size={28} />
+          <p className="text-sm font-semibold text-ink-brand max-lg:text-[12px] max-lg:font-medium max-lg:leading-4 max-lg:text-ink-tertiary">
+            Biblioteca de treino
+          </p>
+          <h1 className="mt-1 flex items-center gap-2 font-display text-3xl tracking-normal text-ink-primary max-lg:mt-2 max-lg:text-[24px] max-lg:leading-[28px] max-lg:uppercase">
+            <IconBarbell aria-hidden="true" className="max-lg:hidden" size={28} />
             Exercícios
           </h1>
-          <p className="mt-2 text-sm text-ink-secondary">
+          <p
+            className={`mt-2 text-sm text-ink-secondary max-lg:mt-2 max-lg:text-[12px] max-lg:leading-4 ${mobileHidden}`}
+          >
             {data && !query.isError
               ? query.isPlaceholderData
                 ? "Atualizando catálogo…"
@@ -126,9 +137,12 @@ export function ExercisesCatalogClient() {
               : "Consulte o catálogo do sistema e seus exercícios."}
           </p>
         </div>
-        <Button asChild>
+        <Button
+          asChild
+          className={`max-lg:min-h-11 max-lg:w-full max-lg:rounded-[10px] max-lg:text-[15px] max-lg:font-extrabold ${mobileHidden}`}
+        >
           <Link href="/personal/exercises/new">
-            <IconPlus aria-hidden="true" size={18} />
+            <IconPlus aria-hidden="true" className="max-lg:hidden" size={18} />
             Novo exercício
           </Link>
         </Button>
@@ -143,12 +157,14 @@ export function ExercisesCatalogClient() {
         </p>
       )}
 
-      <ExerciseFilterEditor
-        filters={filters}
-        options={optionsQuery.data}
-        optionsPending={!optionsQuery.data}
-        update={update}
-      />
+      <div className={mobileHidden}>
+        <ExerciseFilterEditor
+          filters={filters}
+          options={optionsQuery.data}
+          optionsPending={!optionsQuery.data}
+          update={update}
+        />
+      </div>
 
       {optionsQuery.isError && !query.isError && (
         <section role="alert" className="rounded-lg border border-border bg-surface p-4">
@@ -219,23 +235,33 @@ export function ExercisesCatalogClient() {
                   <Button
                     aria-label="Página anterior"
                     variant="outline"
+                    className="max-lg:min-h-11 max-lg:rounded-[10px] max-lg:px-6 max-lg:text-sm max-lg:font-bold"
                     disabled={filters.page === 1 || query.isFetching}
                     onClick={() => update({ page: filters.page - 1 })}
                   >
-                    <IconChevronLeft size={18} aria-hidden="true" />
+                    <IconChevronLeft
+                      className="max-lg:hidden"
+                      size={18}
+                      aria-hidden="true"
+                    />
                     Anterior
                   </Button>
-                  <span className="text-sm text-ink-secondary">
+                  <span className="text-sm text-ink-secondary max-lg:text-xs">
                     Página {filters.page}
                   </span>
                   <Button
                     aria-label="Próxima página"
                     variant="outline"
+                    className="max-lg:min-h-11 max-lg:rounded-[10px] max-lg:px-6 max-lg:text-sm max-lg:font-bold"
                     disabled={filters.page * 20 >= data.totalCount || query.isFetching}
                     onClick={() => update({ page: filters.page + 1 })}
                   >
                     Próxima
-                    <IconChevronRight size={18} aria-hidden="true" />
+                    <IconChevronRight
+                      className="max-lg:hidden"
+                      size={18}
+                      aria-hidden="true"
+                    />
                   </Button>
                 </nav>
               </>
@@ -300,15 +326,15 @@ function ExerciseResults({
         {items.map((exercise) => (
           <li
             key={exercise.id}
-            className="min-w-0 rounded-lg border border-border bg-surface p-4"
+            className="f3b1-catalog-card min-w-0 rounded-lg border border-border bg-surface p-4 max-lg:rounded-xl max-lg:p-2.5"
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2 className="break-words font-semibold text-ink-primary">
+              <h2 className="break-words font-semibold text-ink-primary max-lg:text-[15px] max-lg:font-bold max-lg:leading-5">
                 {exercise.name}
               </h2>
               <OwnershipBadge exercise={exercise} />
             </div>
-            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 max-lg:mt-2 max-lg:grid-cols-1 max-lg:gap-0 max-lg:text-[11px] max-lg:leading-4">
               <CompactDetail
                 label="Modalidade"
                 value={modalityLabel(exercise.modality)}
@@ -319,7 +345,7 @@ function ExerciseResults({
               />
               <CompactDetail label="Criado em" value={formatDate(exercise.createdAt)} />
             </dl>
-            <div className="mt-4 border-t border-border-muted pt-3">
+            <div className="f3b1-catalog-actions mt-4 border-t border-border-muted pt-3 max-lg:mt-[9px] max-lg:border-t-0 max-lg:pt-0">
               <ExerciseActions
                 exercise={exercise}
                 presentation="card"
@@ -380,7 +406,14 @@ function createColumns(
 function OwnershipBadge({ exercise }: { exercise: ExerciseCatalogItem }) {
   const mine = exercise.ownerPersonalId !== null;
   return (
-    <Badge variant={mine ? "success" : "outline"}>
+    <Badge
+      className={
+        mine
+          ? "max-lg:border max-lg:border-brand-400 max-lg:bg-transparent max-lg:px-2.5 max-lg:text-ink-brand"
+          : "max-lg:border max-lg:border-border max-lg:bg-transparent max-lg:px-2.5 max-lg:text-ink-secondary"
+      }
+      variant={mine ? "success" : "outline"}
+    >
       {mine ? "Meu exercício" : "Sistema"}
     </Badge>
   );
@@ -425,16 +458,20 @@ function ExerciseActions({
     }
   }
 
+  const cardOutlineAction =
+    "max-lg:min-h-11 max-lg:rounded-[10px] max-lg:border max-lg:border-border max-lg:bg-transparent max-lg:px-6 max-lg:text-sm max-lg:font-bold max-lg:text-ink-primary max-lg:hover:bg-hover";
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="ghost" asChild>
+    <div className="f3b1-actions-row flex flex-wrap items-center gap-2">
+      <Button variant="ghost" asChild className={cardOutlineAction}>
         <Link
           href={`/personal/exercises/${exercise.id}`}
           aria-label={
             mutable ? `Editar ${exercise.name}` : `Ver detalhes de ${exercise.name}`
           }
         >
-          {mutable ? <IconPencil aria-hidden="true" size={17} /> : null}
+          {mutable ? (
+            <IconPencil aria-hidden="true" className="max-lg:hidden" size={17} />
+          ) : null}
           {mutable ? "Editar" : "Ver detalhes"}
         </Link>
       </Button>
@@ -442,12 +479,13 @@ function ExerciseActions({
         <Button
           ref={trigger}
           variant="ghost"
+          className={cardOutlineAction}
           aria-expanded={confirming}
           aria-controls={confirmationId}
           aria-label={`Arquivar ${exercise.name}`}
           onClick={() => setConfirming(true)}
         >
-          <IconArchive aria-hidden="true" size={17} />
+          <IconArchive aria-hidden="true" className="max-lg:hidden" size={17} />
           Arquivar
         </Button>
       )}
@@ -456,15 +494,18 @@ function ExerciseActions({
           id={confirmationId}
           role="alertdialog"
           aria-labelledby={titleId}
-          className="w-full min-w-56 rounded-lg border border-border bg-elevated p-3 shadow-card"
+          className="w-full min-w-56 rounded-lg border border-border bg-elevated p-3 shadow-card max-lg:min-w-0 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0 max-lg:shadow-none"
           onKeyDown={(event) => {
             if (event.key === "Escape") cancel();
           }}
         >
-          <p id={titleId} className="font-semibold text-ink-primary">
+          <p
+            id={titleId}
+            className="font-semibold text-ink-primary max-lg:text-[15px] max-lg:font-bold max-lg:leading-5"
+          >
             Arquivar {exercise.name}?
           </p>
-          <p className="mt-1 text-sm text-ink-secondary">
+          <p className="mt-1 text-sm text-ink-secondary max-lg:mt-1.5 max-lg:text-[13px] max-lg:leading-[17px]">
             O exercício deixa de aparecer no catálogo ativo.
           </p>
           {archive.isError && (
@@ -472,9 +513,10 @@ function ExerciseActions({
               {mutationErrorMessage(archive.error)}
             </p>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-2 max-lg:mt-3 max-lg:grid max-lg:grid-cols-[90px_1fr] max-lg:gap-2">
             <Button
               variant="outline"
+              className="max-lg:min-h-11 max-lg:w-full max-lg:rounded-[10px] max-lg:border max-lg:border-border max-lg:bg-transparent max-lg:px-3 max-lg:text-sm max-lg:font-bold max-lg:text-ink-primary max-lg:hover:bg-hover"
               autoFocus
               disabled={archive.isPending}
               onClick={cancel}
@@ -483,6 +525,7 @@ function ExerciseActions({
             </Button>
             <Button
               variant="destructive"
+              className="max-lg:min-h-11 max-lg:w-full max-lg:rounded-[10px] max-lg:border-0 max-lg:bg-brand-400 max-lg:px-3 max-lg:text-sm max-lg:font-extrabold max-lg:text-on-brand max-lg:hover:bg-brand-300"
               disabled={archive.isPending}
               aria-label={`Confirmar arquivamento de ${exercise.name}`}
               onClick={() => {
@@ -558,12 +601,12 @@ function ExerciseFilterEditor({
       <FilterTimerBoundary key={editor.navigation} cancel={cancel} />
       <div className="relative">
         <IconSearch
-          className="pointer-events-none absolute left-3 top-3 text-ink-tertiary"
+          className="pointer-events-none absolute left-3 top-3 text-ink-tertiary max-lg:hidden"
           size={20}
           aria-hidden="true"
         />
         <Input
-          className="pl-10 placeholder:text-ink-secondary"
+          className="pl-10 placeholder:text-ink-secondary max-lg:rounded-lg max-lg:pl-3"
           aria-label="Buscar exercício"
           placeholder="Buscar exercício por nome"
           value={draft}
@@ -579,7 +622,7 @@ function ExerciseFilterEditor({
           }}
         />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5 max-lg:gap-2">
         <select
           className={selectClass}
           aria-label="Filtrar por status"
@@ -673,23 +716,36 @@ function CatalogEmpty({
 }) {
   const filtered = hasActiveExerciseFilters(filters);
   return (
-    <section className="rounded-lg border border-border bg-surface p-6 text-center">
-      <h2 className="font-bold text-ink-primary">
+    <section className="f3b1-state-card rounded-lg border border-border bg-surface p-6 text-center max-lg:rounded-xl max-lg:px-4 max-lg:pb-2.5 max-lg:pt-5">
+      <h2
+        className={`font-bold text-ink-primary max-lg:font-display max-lg:uppercase max-lg:tracking-normal ${
+          filtered
+            ? "max-lg:text-[17px] max-lg:leading-[22px]"
+            : "max-lg:text-[20px] max-lg:leading-[24px]"
+        }`}
+      >
         {filtered
           ? "Nenhum exercício corresponde aos filtros"
           : "Nenhum exercício disponível"}
       </h2>
-      <p className="mt-2 text-sm text-ink-secondary">
+      <p className="mt-2 text-sm text-ink-secondary max-lg:mx-auto max-lg:mt-1 max-lg:max-w-[270px] max-lg:text-[13px] max-lg:leading-[17px]">
         {filtered
           ? "Ajuste a busca ou limpe os filtros."
           : "Crie seu primeiro exercício para começar o catálogo."}
       </p>
       {filtered ? (
-        <Button variant="outline" className="mt-4" onClick={clear}>
+        <Button
+          variant="outline"
+          className="mt-4 max-lg:mt-3 max-lg:-mb-5 max-lg:flex max-lg:mx-auto max-lg:min-h-11 max-lg:w-[310px] max-lg:max-w-full max-lg:rounded-[10px] max-lg:border-0 max-lg:bg-brand-400 max-lg:text-[15px] max-lg:font-extrabold max-lg:text-on-brand max-lg:hover:bg-brand-300"
+          onClick={clear}
+        >
           Limpar filtros
         </Button>
       ) : (
-        <Button className="mt-4" asChild>
+        <Button
+          className="mt-4 max-lg:mt-3 max-lg:-mb-5 max-lg:flex max-lg:mx-auto max-lg:min-h-11 max-lg:w-[310px] max-lg:max-w-full max-lg:rounded-[10px] max-lg:text-[15px] max-lg:font-extrabold"
+          asChild
+        >
           <Link href="/personal/exercises/new">Criar exercício</Link>
         </Button>
       )}
@@ -699,11 +755,13 @@ function CatalogEmpty({
 
 function CompactDetail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">
+    <div className="min-w-0 max-lg:flex max-lg:items-baseline max-lg:gap-1">
+      <dt className="f3b1-detail-label text-xs font-semibold uppercase tracking-wide text-ink-secondary max-lg:inline max-lg:text-[11px] max-lg:font-normal max-lg:normal-case max-lg:tracking-normal max-lg:text-ink-secondary">
         {label}
       </dt>
-      <dd className="mt-1 break-words text-ink-primary">{value}</dd>
+      <dd className="mt-1 break-words text-ink-primary max-lg:mt-0 max-lg:inline max-lg:text-[11px] max-lg:leading-4 max-lg:text-ink-secondary">
+        {value}
+      </dd>
     </div>
   );
 }
