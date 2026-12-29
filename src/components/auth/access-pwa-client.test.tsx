@@ -861,6 +861,31 @@ describe("AccessPwaClient account states (5)", () => {
     expect(replace).toHaveBeenCalledWith("/acesso-pwa");
   });
 
+  it("keeps the screen and offers a retry when sign out returns an error", async () => {
+    withSession("student-1");
+    fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
+    client.signOut.mockResolvedValueOnce({ error: { message: "logout failed" } });
+    render(<AccessPwaClient initialRole="aluno" invite={{ status: "missing" }} />);
+
+    await screen.findByText("Não foi possível confirmar seu acesso. Tente novamente.");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sair e entrar com outra conta" }),
+    );
+    await waitFor(() => expect(client.signOut).toHaveBeenCalledOnce());
+    const signOutMessage = await screen.findByText(
+      "Não foi possível sair. Tente novamente.",
+    );
+    expect(signOutMessage.closest('[role="alert"]')).not.toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+
+    const retry = screen.getByRole("button", { name: "Tentar sair novamente" });
+    expect(retry).toBeEnabled();
+    client.signOut.mockResolvedValueOnce({ data: {} });
+    fireEvent.click(retry);
+    await waitFor(() => expect(client.signOut).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/acesso-pwa"));
+  });
+
   it("reaches the token acceptance path after entering a code from the pending screen", async () => {
     withSession("student-1");
     const pendingMe = studentMe(
