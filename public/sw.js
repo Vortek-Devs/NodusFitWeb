@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nodusfit-offline-spike-v3";
+const CACHE_VERSION = "nodusfit-offline-spike-53696dc29156";
 const TRAINING_CACHE = `${CACHE_VERSION}-training`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const TRAINING_PATH = "/student/workout";
@@ -7,11 +7,18 @@ const APP_SHELL_URLS = [TRAINING_PATH, "/manifest.webmanifest", "/favicon.ico"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(TRAINING_CACHE)
-      .then((cache) => cache.addAll(APP_SHELL_URLS))
-      .then(() => self.skipWaiting()),
+    caches.open(TRAINING_CACHE).then((cache) => cache.addAll(APP_SHELL_URLS)),
   );
+  // Sem skipWaiting automático: no primeiro install o navegador ativa sem esperar
+  // (não há worker antigo controlando páginas); numa atualização o worker novo fica
+  // em waiting até a página enviar SKIP_WAITING depois do toque em "Atualizar".
+});
+
+// Enviado pela página só depois do consentimento do usuário no aviso de atualização.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    event.waitUntil(self.skipWaiting());
+  }
 });
 
 self.addEventListener("activate", (event) => {

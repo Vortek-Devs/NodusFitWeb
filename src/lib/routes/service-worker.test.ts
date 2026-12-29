@@ -1,6 +1,24 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createContext, Script } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
+import {
+  renderServiceWorkerSource,
+  SERVICE_WORKER_CACHE_PREFIX,
+  SERVICE_WORKER_PLACEHOLDER,
+  writeServiceWorker,
+} from "../../../scripts/generate-service-worker.mjs";
+
+const committedServiceWorker = readFileSync("public/sw.js", "utf8");
+const committedCacheVersion =
+  /const CACHE_VERSION = "([^"]+)";/.exec(committedServiceWorker)?.[1] ?? "";
+// Os testes de comportamento rodam o template atual (não dependem da versão gerada
+// no arquivo commitado); o public/sw.js gerado é conferido à parte.
+const TEST_CACHE_VERSION = "nodusfit-offline-spike-abcdef012345";
+const serviceWorkerTestSource = renderServiceWorkerSource(TEST_CACHE_VERSION);
+const trainingCacheName = `${TEST_CACHE_VERSION}-training`;
+const staticCacheName = `${TEST_CACHE_VERSION}-static`;
 
 type SwEvent = {
   request?: {
@@ -9,6 +27,7 @@ type SwEvent = {
     headers?: Headers;
     cache?: string;
   };
+  data?: unknown;
   respondWith?: (response: Promise<unknown>) => void;
   waitUntil?: (work: Promise<unknown>) => void;
 };
@@ -75,8 +94,7 @@ function createHarness() {
     clients: { claim },
   };
 
-  const source = readFileSync("public/sw.js", "utf8");
-  new Script(source).runInContext(
+  new Script(serviceWorkerTestSource).runInContext(
     createContext({ self, caches, fetch: fetchMock, URL, Response }),
   );
 
@@ -91,14 +109,16 @@ function createHarness() {
 }
 
 describe("public/sw.js", () => {
-  it("pins the training path and bumps the cache version for the role route", () => {
-    const source = readFileSync("public/sw.js", "utf8");
-    expect(source).toContain('const CACHE_VERSION = "nodusfit-offline-spike-v3";');
-    expect(source).toContain('const TRAINING_PATH = "/student/workout";');
-    expect(source).not.toContain("/aluno/treino");
+  it("pins the training path and carries a per-build cache version", () => {
+    expect(committedCacheVersion).toMatch(/^nodusfit-offline-spike-[a-f0-9]{12}$/);
+    expect(committedServiceWorker).not.toContain(SERVICE_WORKER_PLACEHOLDER);
+    // public/sw.js é o template preenchido com a versão (sem edição manual esquecida).
+    expect(committedServiceWorker).toBe(renderServiceWorkerSource(committedCacheVersion));
+    expect(committedServiceWorker).toContain('const TRAINING_PATH = "/student/workout";');
+    expect(committedServiceWorker).not.toContain("/aluno/treino");
   });
 
-  it("installs the new training shell into the new cache", async () => {
+  it("installs the training shell into the per-build cache without skipping waiting in install", async () => {
     const harness = createHarness();
     const install = harness.listeners.get("install");
     expect(install).toBeDefined();
@@ -108,21 +128,56 @@ describe("public/sw.js", () => {
 
     expect(harness.addAllCalls).toEqual([
       {
-        name: "nodusfit-offline-spike-v3-training",
+        name: trainingCacheName,
         urls: ["/student/workout", "/manifest.webmanifest", "/favicon.ico"],
       },
     ]);
+    // No primeiro install o navegador ativa sozinho; o install nunca chama skipWaiting.
+    expect(harness.skipWaiting).not.toHaveBeenCalled();
+  });
+
+  it("activates only after the page sends SKIP_WAITING", async () => {
+    const harness = createHarness();
+    const install = harness.listeners.get("install");
+    expect(install).toBeDefined();
+    const waitUntil = vi.fn();
+    install?.({ waitUntil });
+    await waitUntil.mock.calls[0]?.[0];
+    expect(harness.skipWaiting).not.toHaveBeenCalled();
+
+    const message = harness.listeners.get("message");
+    expect(message).toBeDefined();
+    message?.({ data: { type: "OUTRA_COISA" }, waitUntil: vi.fn() });
+    expect(harness.skipWaiting).not.toHaveBeenCalled();
+
+    const messageWaitUntil = vi.fn();
+    message?.({ data: { type: "SKIP_WAITING" }, waitUntil: messageWaitUntil });
+    await messageWaitUntil.mock.calls[0]?.[0];
     expect(harness.skipWaiting).toHaveBeenCalledOnce();
   });
 
-  it("deletes only old offline-spike cache versions on activate", async () => {
+  it("keeps the credential filters and offline caches after the update change", () => {
+    const source = readFileSync("public/sw.js", "utf8");
+    expect(source).toContain('url.pathname.startsWith("/api/")');
+    expect(source).toContain('request.cache === "no-store"');
+    expect(source).toContain("hasAuthorizationHeader");
+    expect(source).toContain("self.clients.claim()");
+    expect(source).toContain(
+      'const APP_SHELL_URLS = [TRAINING_PATH, "/manifest.webmanifest", "/favicon.ico"];',
+    );
+  });
+
+  it("deletes only old caches of this app on activate and keeps unrelated caches", async () => {
     const harness = createHarness();
     for (const name of [
       "nodusfit-offline-spike-v1-training",
       "nodusfit-offline-spike-v2-training",
       "nodusfit-offline-spike-v2-static",
-      "nodusfit-offline-spike-v3-training",
+      `${SERVICE_WORKER_CACHE_PREFIX}000000000000-training`,
+      trainingCacheName,
+      staticCacheName,
       "unrelated-cache",
+      "outro-app-v1",
     ]) {
       harness.cachesByName.set(name, new Map());
     }
@@ -133,8 +188,10 @@ describe("public/sw.js", () => {
     await waitUntil.mock.calls[0]?.[0];
 
     expect([...harness.cachesByName.keys()]).toEqual([
-      "nodusfit-offline-spike-v3-training",
+      trainingCacheName,
+      staticCacheName,
       "unrelated-cache",
+      "outro-app-v1",
     ]);
     expect(harness.claim).toHaveBeenCalledOnce();
   });
@@ -160,9 +217,7 @@ describe("public/sw.js", () => {
       "network:https://app.example/student/workout",
     );
     expect(harness.fetchMock).toHaveBeenCalledWith(request);
-    expect(
-      harness.cachesByName.get("nodusfit-offline-spike-v3-training")?.has(request.url),
-    ).toBe(true);
+    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url)).toBe(true);
 
     harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
     const offlineRespondWith = vi.fn();
@@ -256,9 +311,7 @@ describe("public/sw.js", () => {
       onFetch?.({ request, respondWith, waitUntil: vi.fn() });
       const response = await (respondWith.mock.calls[0]?.[0] as Promise<Response>);
       expect(await response.text()).toBe("private");
-      expect(
-        harness.cachesByName.get("nodusfit-offline-spike-v3-training")?.has(request.url),
-      ).toBe(false);
+      expect(harness.cachesByName.get(trainingCacheName)?.has(request.url)).toBe(false);
     }
   });
 
@@ -275,9 +328,7 @@ describe("public/sw.js", () => {
     const request = { method: "GET", url: "https://app.example/student/workout" };
     onFetch?.({ request, respondWith, waitUntil: vi.fn() });
     await respondWith.mock.calls[0]?.[0];
-    expect(
-      harness.cachesByName.get("nodusfit-offline-spike-v3-training")?.has(request.url),
-    ).toBe(false);
+    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url)).toBe(false);
   });
 
   it("keeps static chunks cache-first but skips no-store responses", async () => {
@@ -298,9 +349,7 @@ describe("public/sw.js", () => {
     });
     await privateRespondWith.mock.calls[0]?.[0];
     expect(
-      privateHarness.cachesByName
-        .get("nodusfit-offline-spike-v3-static")
-        ?.has(request.url) ?? false,
+      privateHarness.cachesByName.get(staticCacheName)?.has(request.url) ?? false,
     ).toBe(false);
 
     const publicHarness = createHarness();
@@ -312,10 +361,96 @@ describe("public/sw.js", () => {
     });
     await publicRespondWith.mock.calls[0]?.[0];
     expect(
-      publicHarness.cachesByName
-        .get("nodusfit-offline-spike-v3-static")
-        ?.get(request.url),
+      publicHarness.cachesByName.get(staticCacheName)?.get(request.url),
     ).toBeInstanceOf(Response);
     expect(publicHarness.fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe("service worker build version generation", () => {
+  function makeRoot() {
+    const root = mkdtempSync(path.join(tmpdir(), "sulco-sw-"));
+    mkdirSync(path.join(root, "src", "app"), { recursive: true });
+    mkdirSync(path.join(root, "public"), { recursive: true });
+    writeFileSync(path.join(root, "src", "app", "tela.tsx"), "export const tela = 1;\n");
+    writeFileSync(path.join(root, "public", "favicon.ico"), "icon-v1");
+    return root;
+  }
+
+  it("changes sw.js bytes and CACHE_VERSION when only a screen changes", () => {
+    const rootA = makeRoot();
+    const rootB = makeRoot();
+    try {
+      const first = writeServiceWorker({ rootDir: rootA });
+      const same = writeServiceWorker({ rootDir: rootB });
+      expect(same.version).toBe(first.version);
+      expect(same.source).toBe(first.source);
+      expect(first.version).toMatch(/^nodusfit-offline-spike-[a-f0-9]{12}$/);
+      expect(first.source).toContain(`const CACHE_VERSION = "${first.version}";`);
+      expect(first.source).not.toContain(SERVICE_WORKER_PLACEHOLDER);
+
+      // Só uma tela muda no build B.
+      writeFileSync(
+        path.join(rootB, "src", "app", "tela.tsx"),
+        "export const tela = 2;\n",
+      );
+      const changed = writeServiceWorker({ rootDir: rootB });
+      expect(changed.version).not.toBe(first.version);
+      expect(changed.source).not.toBe(first.source);
+      expect(changed.source).toContain(`const CACHE_VERSION = "${changed.version}";`);
+      expect(readFileSync(path.join(rootB, "public", "sw.js"), "utf8")).toBe(
+        changed.source,
+      );
+    } finally {
+      rmSync(rootA, { recursive: true, force: true });
+      rmSync(rootB, { recursive: true, force: true });
+    }
+  });
+
+  it("also changes the version when only a public asset changes", () => {
+    const root = makeRoot();
+    try {
+      const first = writeServiceWorker({ rootDir: root });
+      writeFileSync(path.join(root, "public", "favicon.ico"), "icon-v2");
+      const second = writeServiceWorker({ rootDir: root });
+      expect(second.version).not.toBe(first.version);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("includes locked dependencies and build config files in the version", () => {
+    const root = makeRoot();
+    try {
+      writeFileSync(path.join(root, "package-lock.json"), '{"v":1}\n');
+      const first = writeServiceWorker({ rootDir: root });
+      writeFileSync(path.join(root, "package-lock.json"), '{"v":2}\n');
+      const second = writeServiceWorker({ rootDir: root });
+      expect(second.version).not.toBe(first.version);
+
+      writeFileSync(path.join(root, "postcss.config.mjs"), "export default {};\n");
+      const third = writeServiceWorker({ rootDir: root });
+      expect(third.version).not.toBe(second.version);
+
+      writeFileSync(path.join(root, "tsconfig.json"), "{}\n");
+      const fourth = writeServiceWorker({ rootDir: root });
+      expect(fourth.version).not.toBe(third.version);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("renders the template version and rejects templates without the placeholder", () => {
+    expect(renderServiceWorkerSource("nodusfit-offline-spike-abcdef012345")).toContain(
+      'const CACHE_VERSION = "nodusfit-offline-spike-abcdef012345";',
+    );
+    const root = makeRoot();
+    try {
+      const badTemplate = path.join(root, "bad-template.js");
+      writeFileSync(badTemplate, "self.addEventListener('install', () => {});\n");
+      expect(() => renderServiceWorkerSource("x", badTemplate)).toThrow(/placeholder/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
