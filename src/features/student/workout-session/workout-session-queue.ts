@@ -60,6 +60,8 @@ export type SessionQueue = {
   appliedSetKeys: string[];
   /** COMPLETE_SESSION já enfileirado: série não entra depois dele. */
   closing: boolean;
+  /** Confirmação do aluno gravada para encerrar mesmo com série stuck (Adendo 4, item 1). */
+  closeConfirmed: boolean;
   ops: SessionQueueOp[];
 };
 
@@ -194,6 +196,7 @@ export function createSessionQueue({
     conflictAttempts: 0,
     appliedSetKeys: [],
     closing: false,
+    closeConfirmed: false,
     ops: [
       {
         opId,
@@ -278,12 +281,23 @@ export function hasStuckSet(queue: SessionQueue): boolean {
 
 export type CompleteGate = "ok" | "needs-confirm" | "already-closing";
 
-/** Encerramento com série stuck: espera; com confirmação do aluno, segue. */
+/**
+ * Porta do encerramento:
+ * - `needs-confirm`: há série stuck e a confirmação do aluno ainda não está gravada;
+ *   o encerramento (novo ou já enfileirado) espera — use `confirmClose` para gravar.
+ * - `already-closing`: já existe COMPLETE_SESSION na fila (e nada espera confirmação).
+ * - `ok`: pode enfileirar o encerramento.
+ */
 export function completeGate(queue: SessionQueue): CompleteGate {
-  if (queue.closing || queue.ops.some((op) => op.kind === "COMPLETE_SESSION")) {
-    return "already-closing";
-  }
-  return hasStuckSet(queue) ? "needs-confirm" : "ok";
+  if (hasStuckSet(queue) && !queue.closeConfirmed) return "needs-confirm";
+  const closing = queue.closing || queue.ops.some((op) => op.kind === "COMPLETE_SESSION");
+  return closing ? "already-closing" : "ok";
+}
+
+/** Grava a confirmação do aluno para encerrar com série stuck (a tela chama isso). */
+export function confirmClose(queue: SessionQueue): SessionQueue {
+  if (queue.closeConfirmed) return queue;
+  return { ...cloneQueue(queue), closeConfirmed: true };
 }
 
 /**
@@ -295,10 +309,16 @@ export function enqueueComplete(
   input: EnqueueCompleteInput,
   options: { confirmStuck?: boolean } = {},
 ): SessionQueue {
-  if (completeGate(queue) !== "ok" && !(options.confirmStuck && hasStuckSet(queue))) {
+  const alreadyClosing =
+    queue.closing || queue.ops.some((op) => op.kind === "COMPLETE_SESSION");
+  if (alreadyClosing) {
+    // já está encerrando: não cria um segundo encerramento; grava a confirmação, se vier
+    if (options.confirmStuck && hasStuckSet(queue) && !queue.closeConfirmed) {
+      return { ...cloneQueue(queue), closeConfirmed: true };
+    }
     return queue;
   }
-  if (queue.ops.some((op) => op.kind === "COMPLETE_SESSION")) return queue;
+  if (hasStuckSet(queue) && !options.confirmStuck) return queue;
   const next = cloneQueue(queue);
   const previous = lastPendingOp(next);
   const payload: Record<string, unknown> = {};
@@ -320,16 +340,23 @@ export function enqueueComplete(
   });
   next.nextVersion += 1;
   next.closing = true;
+  if (hasStuckSet(next)) next.closeConfirmed = true;
   return next;
 }
 
-/** Operações a enviar agora: as `pending`, em ordem. Se o CREATE falhou, nada segue. */
+/**
+ * Operações a enviar agora: as `pending`, em ordem. Se o CREATE falhou, nada segue.
+ * COMPLETE_SESSION não é enviado enquanto houver série stuck, salvo com a confirmação
+ * do aluno gravada na fila (closeConfirmed).
+ */
 export function pendingPrefix(queue: SessionQueue): SessionQueueOp[] {
   const create = queue.ops.find((op) => op.kind === "CREATE_SESSION");
   if (create && create.state === "stuck") return [];
+  const completeWaits = hasStuckSet(queue) && !queue.closeConfirmed;
   const prefix: SessionQueueOp[] = [];
   for (const op of queue.ops) {
     if (op.state !== "pending") continue;
+    if (op.kind === "COMPLETE_SESSION" && completeWaits) continue;
     prefix.push(op);
     if (prefix.length >= MAX_BATCH_SIZE) break;
   }
@@ -368,6 +395,7 @@ export function retryStuck(queue: SessionQueue): SessionQueue {
       op.code = null;
     }
   }
+  next.conflictAttempts = 0;
   return next;
 }
 
@@ -473,16 +501,51 @@ export function isSyncInFlight(): boolean {
   return syncInFlight;
 }
 
+export type SyncOutcome = { status: "synced"; queue: SessionQueue } | { status: "busy" };
+
+/** Junta a fila guardada (fresca) com o estado em memória: o que já foi aplicado não volta. */
+function mergeFromCurrent(
+  current: SessionQueue,
+  fresh: SessionQueue,
+  removed: ReadonlySet<string>,
+): SessionQueue {
+  const next = cloneQueue(current);
+  for (const op of fresh.ops) {
+    if (removed.has(op.opId) || next.ops.some((item) => item.opId === op.opId)) continue;
+    next.ops.push({ ...op, payload: { ...op.payload } });
+  }
+  for (const key of fresh.appliedSetKeys ?? []) {
+    if (!next.appliedSetKeys.includes(key)) next.appliedSetKeys.push(key);
+  }
+  next.nextVersion = Math.max(next.nextVersion, fresh.nextVersion);
+  if (fresh.closing) next.closing = true;
+  if (fresh.closeConfirmed) next.closeConfirmed = true;
+  return next;
+}
+
+/** COMPLETE_SESSION pendente sem nenhuma série pendente = sessão já encerrada: dá por feito. */
+function treatCompleteAsDone(queue: SessionQueue) {
+  const hasPendingSet = queue.ops.some(
+    (op) => op.kind === "ADD_SET" && op.state === "pending",
+  );
+  if (hasPendingSet) return;
+  queue.ops = queue.ops.filter(
+    (op) => !(op.kind === "COMPLETE_SESSION" && op.state === "pending"),
+  );
+  queue.closing = true;
+}
+
 /**
- * Envia a fila até esvaziar ou ficar presa. Devolve a fila nova; gravar no aparelho é
- * responsabilidade de quem chama (também no fim). Antes de cada envio, `io.saveQueue`
- * grava a fila (nunca reenvia sem gravar o que mudou).
+ * Envia a fila até esvaziar ou ficar presa.
+ * - `busy`: já há um envio em andamento — devolve "ocupado", quem chama NÃO grava nada.
+ * - `synced`: fila nova para gravar (a gravação é de quem chama; antes de cada envio
+ *   `io.saveQueue` grava, nunca reenvia sem gravar o que mudou).
  */
-export async function syncQueue(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
-  if (syncInFlight) return input;
+export async function syncQueue(input: SessionQueue, io: SyncIo): Promise<SyncOutcome> {
+  if (syncInFlight) return { status: "busy" };
   syncInFlight = true;
   try {
-    return await runSync(input, io);
+    return { status: "synced", queue: await runSync(input, io) };
   } finally {
     syncInFlight = false;
   }
@@ -491,7 +554,26 @@ export async function syncQueue(input: SessionQueue, io: SyncIo): Promise<Sessio
 async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
   const maxAttempts = io.maxConflictAttempts ?? 3;
   let queue = cloneQueue(input);
+  const removed = new Set<string>();
   let guard = 0;
+
+  // Depois de TODA espera de rede: relê a fila guardada e junta. Devolve true = parar
+  // na hora (fila relida é de outro aluno ou de outra sessão que não a adotada).
+  const reload = async (): Promise<boolean> => {
+    if (!io.readQueue) return false;
+    const fresh = await io.readQueue();
+    if (!fresh) return false;
+    if (fresh.studentId !== queue.studentId || fresh.sessionId !== queue.sessionId) {
+      return true;
+    }
+    queue = mergeFromCurrent(queue, fresh, removed);
+    return false;
+  };
+
+  const drop = (opId: string) => {
+    removeOp(queue, opId);
+    removed.add(opId);
+  };
 
   while (guard < 20) {
     guard += 1;
@@ -503,15 +585,10 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
     const envelope = prefix.map((op) => ({ ...op, payload: { ...op.payload } }));
     const response = await io.sendBatch(io.newId(), envelope);
 
-    // Série concluída durante a espera não se perde: junta pela fila atual, por opId.
-    const fresh = io.readQueue ? await io.readQueue() : null;
-    if (fresh && fresh.studentId === queue.studentId) {
-      queue = cloneQueue(fresh);
-    }
+    if (await reload()) break;
     for (const op of queue.ops) {
       if (prefixIds.has(op.opId)) op.sent = true;
     }
-
     if (!response) break;
 
     // marca quem teve resposta ANTES de processar (a cadeia refeita no meio da rodada
@@ -528,9 +605,9 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
     let recognized = 0;
     let appliedAny = false;
     let needsVersionReconcile = false;
-    let rejectedActor: SessionQueueOp | null = null;
-    let payloadActor: SessionQueueOp | null = null;
-    let openActor: SessionQueueOp | null = null;
+    let rejectedId: string | null = null;
+    let payloadId: string | null = null;
+    let openId: string | null = null;
 
     for (const item of response.results) {
       const op = queue.ops.find((candidate) => candidate.opId === item.operationId);
@@ -540,7 +617,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
         appliedAny = true;
         if (op.kind === "ADD_SET" && op.dedupeKey)
           queue.appliedSetKeys.push(op.dedupeKey);
-        removeOp(queue, op.opId);
+        drop(op.opId);
         if (op.kind === "CREATE_SESSION") {
           queue.serverSessionId = op.resourceId;
           const canonical = item.canonicalVersion ?? 1;
@@ -548,6 +625,16 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
             queue = rechainFromVersion(queue, canonical);
           }
         }
+        continue;
+      }
+      if (item.code === "INVALID_SESSION_TRANSITION") {
+        if (op.kind === "COMPLETE_SESSION") {
+          needsVersionReconcile = true;
+          continue;
+        }
+        // sessão encerrada ou cancelada em outro aparelho: série guardada como SESSION_CLOSED
+        op.state = "stuck";
+        op.code = "SESSION_CLOSED";
         continue;
       }
       if (
@@ -558,7 +645,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
         continue;
       }
       if (item.status === "conflict" && item.code === "OPERATION_PAYLOAD_CONFLICT") {
-        payloadActor = payloadActor ?? op;
+        payloadId = payloadId ?? op.opId;
         continue;
       }
       if (
@@ -566,34 +653,35 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
         item.code === "OPEN_SESSION_ALREADY_EXISTS" &&
         op.kind === "CREATE_SESSION"
       ) {
-        openActor = openActor ?? op;
+        openId = openId ?? op.opId;
         continue;
       }
       op.state = "stuck";
       op.code = item.code ?? item.status;
-      rejectedActor = rejectedActor ?? op;
+      rejectedId = rejectedId ?? op.opId;
     }
 
     if (recognized === 0) break; // resposta sem item reconhecido: para a rodada, tenta depois
     if (appliedAny) queue.conflictAttempts = 0;
 
-    if (openActor) {
+    if (openId) {
       const lookup = await io.readActiveSession();
-      if (lookup.status !== "found") {
-        if (lookup.status === "failed") break; // queda de rede: pending tenta depois
-        break; // não há sessão aberta agora: tenta de novo depois
-      }
+      if (await reload()) break;
+      const openOp = queue.ops.find((op) => op.opId === openId);
+      if (!openOp) continue;
+      if (lookup.status === "failed") break; // queda de rede: pending tenta depois
+      if (lookup.status !== "found") break;
       const remote = lookup.session;
       const sameWorkout =
         remote.workoutAssignmentId === queue.assignmentId &&
         remote.trainingPlanVersionItemId === queue.planItemId;
       if (!sameWorkout) {
         // outro treino: guarda tudo e mostra a sessão aberta; nada é cancelado/encerrado
-        openActor.state = "stuck";
-        openActor.code = "OPEN_SESSION_ALREADY_EXISTS";
+        openOp.state = "stuck";
+        openOp.code = "OPEN_SESSION_ALREADY_EXISTS";
         break;
       }
-      removeOp(queue, openActor.opId);
+      drop(openOp.opId);
       queue.serverSessionId = remote.sessionId;
       queue.sessionId = remote.sessionId;
       queue.ops = queue.ops.filter((op) => {
@@ -601,6 +689,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
         const match = findRemoteSet(remote, op);
         if (match === "same-set") {
           if (op.dedupeKey) queue.appliedSetKeys.push(op.dedupeKey);
+          removed.add(op.opId);
           return false; // mesma série já feita: sai da fila
         }
         return true; // inclusive mesmo número com dados diferentes: fica guardada
@@ -617,27 +706,48 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
       continue;
     }
 
-    if (payloadActor) {
+    if (payloadId) {
       const lookup = await io.readActiveSession();
+      if (await reload()) break;
+      const payloadOp = queue.ops.find((op) => op.opId === payloadId);
+      if (!payloadOp) continue;
       if (lookup.status === "failed") break; // queda de rede: pending tenta depois
       const entered =
         lookup.status === "found" &&
-        remoteHasSetLog(lookup.session, payloadActor.resourceId);
+        remoteHasSetLog(lookup.session, payloadOp.resourceId);
       if (entered) {
-        if (payloadActor.dedupeKey) queue.appliedSetKeys.push(payloadActor.dedupeKey);
-        removeOp(queue, payloadActor.opId);
+        if (payloadOp.dedupeKey) queue.appliedSetKeys.push(payloadOp.dedupeKey);
+        drop(payloadOp.opId);
         continue;
       }
-      payloadActor.state = "stuck";
-      payloadActor.code = "OPERATION_PAYLOAD_CONFLICT";
+      payloadOp.state = "stuck";
+      payloadOp.code = "OPERATION_PAYLOAD_CONFLICT";
       continue;
     }
 
-    if (needsVersionReconcile || rejectedActor) {
+    if (needsVersionReconcile || rejectedId) {
       // se quem falhou foi o início da sessão, nada segue e tudo fica guardado
-      if (rejectedActor && rejectedActor.kind === "CREATE_SESSION") break;
+      const rejectedOp = rejectedId
+        ? queue.ops.find((op) => op.opId === rejectedId)
+        : null;
+      if (rejectedOp && rejectedOp.kind === "CREATE_SESSION") break;
       const lookup = await io.readActiveSession();
-      if (lookup.status !== "found") break; // falhou ou não há: pending tenta depois
+      if (await reload()) break;
+      if (lookup.status === "failed") break; // queda de rede: pending tenta depois
+      if (lookup.status === "none") {
+        // não há sessão aberta: se o CREATE já tinha sido aplicado, ela foi encerrada ou
+        // cancelada em outro aparelho → séries guardadas como SESSION_CLOSED
+        if (queue.serverSessionId !== null) {
+          for (const op of queue.ops) {
+            if (op.state === "pending" && op.kind === "ADD_SET") {
+              op.state = "stuck";
+              op.code = "SESSION_CLOSED";
+            }
+          }
+          treatCompleteAsDone(queue);
+        }
+        break;
+      }
       const expectedId = queue.serverSessionId ?? queue.sessionId;
       if (lookup.session.sessionId !== expectedId) break;
       queue = rechainFromVersion(queue, lookup.session.version);
@@ -683,6 +793,7 @@ export function parseStoredQueue(raw: string | null | undefined): ParseQueueResu
     typeof item.nextVersion === "number" &&
     (item.serverSessionId === null || typeof item.serverSessionId === "string") &&
     typeof item.conflictAttempts === "number" &&
+    (item.closeConfirmed === undefined || typeof item.closeConfirmed === "boolean") &&
     Array.isArray(item.ops);
   if (!okBase) return { status: "invalid" };
   for (const rawOp of item.ops as unknown[]) {
@@ -710,6 +821,7 @@ export function parseStoredQueue(raw: string | null | undefined): ParseQueueResu
         ? queue.appliedSetKeys.filter((key): key is string => typeof key === "string")
         : [],
       closing: queue.closing === true,
+      closeConfirmed: queue.closeConfirmed === true,
     },
   };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type ActiveSessionLookup,
   completeGate,
+  confirmClose,
   createSessionQueue,
   enqueueAddSet,
   enqueueComplete,
@@ -47,6 +48,12 @@ function withAdds(queue: SessionQueue, count: number): SessionQueue {
   let next = queue;
   for (let n = 1; n <= count; n += 1) next = enqueueAddSet(next, addInput(n));
   return next;
+}
+
+async function run(queue: SessionQueue, io: SyncIo): Promise<SessionQueue> {
+  const outcome = await syncQueue(queue, io);
+  if (outcome.status !== "synced") throw new Error("syncQueue ocupado");
+  return outcome.queue;
 }
 
 const ok = (operationId: string, canonicalVersion: number): SyncResultItem => ({
@@ -142,7 +149,7 @@ describe("fila no aparelho", () => {
     const sendBatch = vi
       .fn()
       .mockResolvedValueOnce({ results: [ok("op-create", 1), ok("op-add-1", 2)] });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => none,
       newId: () => "b",
@@ -171,7 +178,7 @@ describe("envio (Adendo 1)", () => {
         ],
       });
     const io = { sendBatch, readActiveSession: vi.fn(), newId: () => "batch" };
-    const afterDrop = await syncQueue(queue, io);
+    const afterDrop = await run(queue, io);
     expect(
       afterDrop.ops.map((op) => [op.opId, op.state, op.sent, op.expectedVersion]),
     ).toEqual([
@@ -179,7 +186,7 @@ describe("envio (Adendo 1)", () => {
       ["op-add-1", "pending", true, 1],
     ]);
     expect(sendBatch).toHaveBeenCalledTimes(1);
-    const afterReplay = await syncQueue(afterDrop, io);
+    const afterReplay = await run(afterDrop, io);
     const envelope = (ops: SessionQueueOp[]) =>
       ops.map((op) => ({
         opId: op.opId,
@@ -214,7 +221,7 @@ describe("envio (Adendo 1)", () => {
       })
       .mockResolvedValueOnce({ results: [ok("op-add-2", 4), ok("op-add-3", 5)] });
     const readActiveSession = vi.fn().mockResolvedValue(found(remote({ version: 3 })));
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession,
       newId: () => "b",
@@ -248,7 +255,7 @@ describe("envio (Adendo 1)", () => {
               } as SyncResultItem),
         ),
       }));
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(remote({ version: 1 })),
       newId: () => "b",
@@ -273,7 +280,7 @@ describe("envio (Adendo 1)", () => {
         ],
       })
       .mockResolvedValueOnce({ results: [ok("op-add-1", 3), ok("op-add-2", 4)] });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(remote({ version: 2 })),
       newId: () => "b",
@@ -303,7 +310,7 @@ describe("envio (Adendo 1)", () => {
         },
       ],
     });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(session),
       newId: () => "b",
@@ -324,7 +331,7 @@ describe("envio (Adendo 1)", () => {
         },
       ],
     });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(remote({ version: 2 })),
       newId: () => "b",
@@ -370,7 +377,7 @@ describe("envio (Adendo 1)", () => {
         },
       ],
     });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(session),
       newId: () => "b",
@@ -402,7 +409,7 @@ describe("envio (Adendo 1)", () => {
       workoutAssignmentId: "as-outro",
       trainingPlanVersionItemId: "pi-outro",
     });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(session),
       newId: () => "b",
@@ -415,24 +422,35 @@ describe("envio (Adendo 1)", () => {
     expect(done.serverSessionId).toBeNull();
   });
 
-  it("rejeição mantém a operação guardada e para o envio", async () => {
+  it("rejeição mantém a operação guardada e a seguinte segue sem depender dela", async () => {
     const queue = withAdds(baseQueue(), 2);
-    const sendBatch = vi.fn().mockResolvedValueOnce({
-      results: [
-        ok("op-create", 1),
-        { operationId: "op-add-1", status: "rejected", code: "PAYLOAD_INVALID" },
-        { operationId: "op-add-2", status: "blocked", code: "DEPENDENCY_FAILED" },
-      ],
-    });
-    const done = await syncQueue(queue, {
+    const sendBatch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        results: [
+          ok("op-create", 1),
+          { operationId: "op-add-1", status: "rejected", code: "PAYLOAD_INVALID" },
+          { operationId: "op-add-2", status: "blocked", code: "DEPENDENCY_FAILED" },
+        ],
+      })
+      .mockImplementationOnce(async (_b: string, ops: SessionQueueOp[]) => ({
+        results: ops.map((op, index) => ok(op.opId, 2 + index)),
+      }));
+    const done = await run(queue, {
       sendBatch,
-      readActiveSession: async () => none,
+      readActiveSession: async () => found(remote({ version: 1 })),
       newId: () => "b",
     });
-    expect(sendBatch).toHaveBeenCalledTimes(1);
+    expect(sendBatch).toHaveBeenCalledTimes(2);
+    expect(
+      sentOps(sendBatch)[1].map((op) => [
+        op.opId,
+        op.expectedVersion,
+        op.dependsOnOperationId,
+      ]),
+    ).toEqual([["op-add-2", 1, null]]);
     expect(done.ops.map((op) => [op.opId, op.state, op.code])).toEqual([
       ["op-add-1", "stuck", "PAYLOAD_INVALID"],
-      ["op-add-2", "pending", null],
     ]);
   });
 });
@@ -465,7 +483,9 @@ describe("envio (Adendo 3)", () => {
     // cliques durante a espera: a série 2 entra na fila guardada
     stored = enqueueAddSet(stored, addInput(2));
     release({ results: [ok("op-create", 1), ok("op-add-1", 2)] });
-    const done = await running;
+    const outcome = await running;
+    if (outcome.status !== "synced") throw new Error("ocupado");
+    const done = outcome.queue;
     // a série que entrou durante a espera foi enviada na rodada seguinte e não se perdeu
     expect(sentOps(sendBatch)[1].map((op) => op.opId)).toEqual(["op-add-2"]);
     expect(done.ops).toHaveLength(0);
@@ -487,10 +507,11 @@ describe("envio (Adendo 3)", () => {
     };
     const first = syncQueue(queue, io);
     const second = await syncQueue(queue, io);
-    expect(second).toBe(queue);
-    expect(sendBatch).toHaveBeenCalledTimes(1);
     release({ results: [ok("op-create", 1), ok("op-add-1", 2)] });
-    await first;
+    const outcome = await first;
+    expect(second).toEqual({ status: "busy" });
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+    expect(outcome.status).toBe("synced");
   });
 
   it("2: grava a fila refeita antes de reenviar", async () => {
@@ -513,7 +534,7 @@ describe("envio (Adendo 3)", () => {
         events.push("send");
         return { results: ops.map((op, index) => ok(op.opId, 4 + index)) };
       });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(remote({ version: 3 })),
       newId: () => "b",
@@ -539,7 +560,7 @@ describe("envio (Adendo 3)", () => {
         { operationId: "op-add-2", status: "blocked", code: "DEPENDENCY_FAILED" },
       ],
     });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => failed,
       newId: () => "b",
@@ -567,7 +588,7 @@ describe("envio (Adendo 3)", () => {
       .mockImplementationOnce(async (_b: string, ops: SessionQueueOp[]) => ({
         results: ops.map((op, index) => ok(op.opId, 3 + index)),
       }));
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(remote({ version: 2 })),
       newId: () => "b",
@@ -591,7 +612,7 @@ describe("envio (Adendo 3)", () => {
       ],
     });
     const readActiveSession = vi.fn();
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession,
       newId: () => "b",
@@ -605,7 +626,7 @@ describe("envio (Adendo 3)", () => {
     ]);
     // e um novo sync não manda nada enquanto o CREATE estiver stuck
     const again = vi.fn();
-    await syncQueue(done, { sendBatch: again, readActiveSession, newId: () => "b" });
+    await run(done, { sendBatch: again, readActiveSession, newId: () => "b" });
     expect(again).not.toHaveBeenCalled();
   });
 
@@ -626,7 +647,7 @@ describe("envio (Adendo 3)", () => {
           ok("op-add-2", 3),
         ],
       });
-    const first = await syncQueue(queue, {
+    const first = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(remote({ version: 2 })),
       newId: () => "b",
@@ -636,7 +657,7 @@ describe("envio (Adendo 3)", () => {
     expect(retried.ops.every((op) => op.state === "pending" && op.code === null)).toBe(
       true,
     );
-    const second = await syncQueue(retried, {
+    const second = await run(retried, {
       sendBatch,
       readActiveSession: async () => found(remote({ version: 2 })),
       newId: () => "b",
@@ -654,7 +675,7 @@ describe("envio (Adendo 3)", () => {
         { operationId: "op-add-2", status: "rejected", code: "PAYLOAD_INVALID" },
       ],
     });
-    const afterRetry = await syncQueue(stuckQueue, {
+    const afterRetry = await run(stuckQueue, {
       sendBatch,
       readActiveSession: async () => found(remote({ version: 2 })),
       newId: () => "b",
@@ -722,7 +743,7 @@ describe("envio (Adendo 3)", () => {
         },
       ],
     });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(session),
       newId: () => "b",
@@ -774,7 +795,7 @@ describe("envio (Adendo 3)", () => {
         },
       ],
     });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => found(session),
       newId: () => "b",
@@ -790,7 +811,7 @@ describe("envio (Adendo 3)", () => {
     const sendBatch = vi.fn().mockResolvedValueOnce({
       results: [{ operationId: "op-desconhecido", status: "applied" }],
     });
-    const done = await syncQueue(queue, {
+    const done = await run(queue, {
       sendBatch,
       readActiveSession: async () => none,
       newId: () => "b",
@@ -800,5 +821,230 @@ describe("envio (Adendo 3)", () => {
       ["op-create", "pending"],
       ["op-add-1", "pending"],
     ]);
+  });
+});
+
+describe("Adendo 4 — Etapa 3.2", () => {
+  it("1: COMPLETE não é enviado enquanto houver série stuck sem confirmação; confirmação grava e envia", async () => {
+    const queue = enqueueComplete(withAdds(baseQueue(), 1), {
+      opId: "op-complete",
+      activeDurationSeconds: 100,
+    });
+    const sendBatch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        results: [
+          ok("op-create", 1),
+          { operationId: "op-add-1", status: "rejected", code: "PAYLOAD_INVALID" },
+          { operationId: "op-complete", status: "blocked", code: "DEPENDENCY_FAILED" },
+        ],
+      })
+      .mockImplementationOnce(async (_b: string, ops: SessionQueueOp[]) => ({
+        results: ops.map((op, index) => ok(op.opId, 5 + index)),
+      }));
+    const readActiveSession = vi.fn().mockResolvedValue(found(remote({ version: 2 })));
+    const first = await run(queue, { sendBatch, readActiveSession, newId: () => "b" });
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+    expect(first.ops.map((op) => [op.opId, op.state])).toEqual([
+      ["op-add-1", "stuck"],
+      ["op-complete", "pending"],
+    ]);
+    expect(completeGate(first)).toBe("needs-confirm");
+    // confirmar pelo enqueueComplete (confirmStuck) grava a confirmação sem criar outro encerramento
+    const confirmed = enqueueComplete(
+      first,
+      { opId: "op-complete-2", activeDurationSeconds: 100 },
+      { confirmStuck: true },
+    );
+    expect(confirmed.ops.filter((op) => op.kind === "COMPLETE_SESSION")).toHaveLength(1);
+    expect(confirmed.closeConfirmed).toBe(true);
+    expect(completeGate(confirmed)).toBe("already-closing");
+    expect(completeGate(confirmClose(first))).toBe("already-closing");
+    const second = await run(confirmed, {
+      sendBatch,
+      readActiveSession,
+      newId: () => "b",
+    });
+    expect(sentOps(sendBatch)[1].map((op) => op.opId)).toEqual(["op-complete"]);
+    expect(second.ops.map((op) => op.opId)).toEqual(["op-add-1"]);
+  });
+
+  it("2: série concluída durante a leitura da sessão não se perde", async () => {
+    let stored = withAdds(baseQueue(), 2);
+    let stage = 0;
+    const sendBatch = vi.fn(
+      async (_b: string, ops: SessionQueueOp[]): Promise<SyncBatchResponse> => {
+        stage += 1;
+        if (stage === 1) {
+          return {
+            results: [
+              ok("op-create", 1),
+              { operationId: "op-add-1", status: "conflict", code: "VERSION_CONFLICT" },
+              { operationId: "op-add-2", status: "blocked", code: "DEPENDENCY_FAILED" },
+            ],
+          };
+        }
+        return { results: ops.map((op, index) => ok(op.opId, 10 + index)) };
+      },
+    );
+    const io: SyncIo = {
+      sendBatch,
+      readActiveSession: async () => {
+        // durante a leitura da sessão, o aluno conclui a série 3
+        stored = enqueueAddSet(stored, addInput(3));
+        return found(remote({ version: 2 }));
+      },
+      newId: () => "b",
+      readQueue: () => stored,
+      saveQueue: (q) => {
+        stored = structuredClone(q);
+      },
+    };
+    const done = await run(stored, io);
+    expect(sentOps(sendBatch)[1].map((op) => op.opId)).toContain("op-add-3");
+    expect(done.ops).toHaveLength(0);
+  });
+
+  it("4: troca de conta no meio do envio para na hora: nenhum envio nem gravação a mais", async () => {
+    const queue = withAdds(baseQueue(), 2);
+    let stored: SessionQueue = queue;
+    let saves = 0;
+    const sendBatch = vi.fn(async () => {
+      stored = { ...structuredClone(queue), studentId: "aluno-2" };
+      return {
+        results: [ok("op-create", 1), ok("op-add-1", 2), ok("op-add-2", 3)],
+      };
+    });
+    const io: SyncIo = {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+      readQueue: () => stored,
+      saveQueue: () => {
+        saves += 1;
+      },
+    };
+    const done = await run(queue, io);
+    expect(saves).toBe(1);
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+    expect(done.ops).toHaveLength(3);
+  });
+
+  it("5: retryStuck zera conflictAttempts", () => {
+    const base = withAdds(baseQueue(), 1);
+    const stuckQueue: SessionQueue = {
+      ...base,
+      conflictAttempts: 3,
+      ops: base.ops.map((op, index) =>
+        index === 1 ? { ...op, state: "stuck" as const, code: "VERSION_CONFLICT" } : op,
+      ),
+    };
+    const retried = retryStuck(stuckQueue);
+    expect(retried.conflictAttempts).toBe(0);
+    expect(retried.ops[1].state).toBe("pending");
+  });
+
+  it("6: série em sessão fechada em outro aparelho vira stuck SESSION_CLOSED", async () => {
+    const queue = withAdds(baseQueue(), 2);
+    const sendBatch = vi.fn().mockResolvedValueOnce({
+      results: [
+        ok("op-create", 1),
+        {
+          operationId: "op-add-1",
+          status: "conflict",
+          code: "INVALID_SESSION_TRANSITION",
+        },
+        {
+          operationId: "op-add-2",
+          status: "conflict",
+          code: "INVALID_SESSION_TRANSITION",
+        },
+      ],
+    });
+    const done = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => found(remote()),
+      newId: () => "b",
+    });
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+    expect(done.ops.map((op) => [op.opId, op.state, op.code])).toEqual([
+      ["op-add-1", "stuck", "SESSION_CLOSED"],
+      ["op-add-2", "stuck", "SESSION_CLOSED"],
+    ]);
+  });
+
+  it("6: CREATE aplicado e leitura sem sessão aberta guarda as séries como SESSION_CLOSED", async () => {
+    const queue = withAdds(baseQueue(), 1);
+    const sendBatch = vi.fn().mockResolvedValueOnce({
+      results: [
+        ok("op-create", 1),
+        { operationId: "op-add-1", status: "conflict", code: "VERSION_CONFLICT" },
+      ],
+    });
+    const done = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+    });
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+    expect(done.ops.map((op) => [op.opId, op.state, op.code])).toEqual([
+      ["op-add-1", "stuck", "SESSION_CLOSED"],
+    ]);
+  });
+
+  it("6: COMPLETE com sessão já fechada e sem séries restantes é tratado como encerrado", async () => {
+    let queue = withAdds(baseQueue(), 1);
+    const sendBatch = vi
+      .fn()
+      .mockResolvedValueOnce({ results: [ok("op-create", 1), ok("op-add-1", 2)] });
+    queue = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+    });
+    queue = enqueueComplete(queue, { opId: "op-complete", activeDurationSeconds: 300 });
+    sendBatch.mockResolvedValueOnce({
+      results: [
+        {
+          operationId: "op-complete",
+          status: "conflict",
+          code: "INVALID_SESSION_TRANSITION",
+        },
+      ],
+    });
+    const done = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+    });
+    expect(done.ops).toHaveLength(0);
+    expect(done.closing).toBe(true);
+  });
+
+  it("7: confirmStuck depois de já encerrado não cria segundo encerramento", async () => {
+    let queue = withAdds(baseQueue(), 1);
+    const sendBatch = vi
+      .fn()
+      .mockResolvedValueOnce({ results: [ok("op-create", 1), ok("op-add-1", 2)] })
+      .mockResolvedValueOnce({ results: [ok("op-complete", 3)] });
+    queue = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+    });
+    queue = enqueueComplete(queue, { opId: "op-complete", activeDurationSeconds: 60 });
+    const closed = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+    });
+    expect(closed.ops).toHaveLength(0);
+    const again = enqueueComplete(
+      closed,
+      { opId: "op-complete-2", activeDurationSeconds: 60 },
+      { confirmStuck: true },
+    );
+    expect(again).toBe(closed);
+    expect(again.ops).toHaveLength(0);
   });
 });
