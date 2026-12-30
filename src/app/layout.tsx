@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Manrope } from "next/font/google";
 import localFont from "next/font/local";
 import { PWA_INSTALL_CAPTURE_SCRIPT } from "@/components/pwa/install/install-prompt-store";
 import { buildPwaOpeningBootstrapScript } from "@/components/pwa/opening/opening-config";
@@ -10,10 +9,11 @@ import { ServiceWorkerUpdateNotice } from "@/components/pwa/service-worker-updat
 import { createJsonLd, openGraphImage, serializeJsonLd, siteConfig } from "@/lib/seo";
 import "./globals.css";
 
-const manrope = Manrope({
+const manrope = localFont({
+  src: "./fonts/manrope-latin-variable.woff2",
   variable: "--font-manrope",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: "400 800",
+  display: "swap",
 });
 
 const anton = localFont({
@@ -23,9 +23,11 @@ const anton = localFont({
   display: "swap",
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+  src: "./fonts/geist-mono-latin-variable.woff2",
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: "100 900",
+  display: "swap",
 });
 
 const jsonLd = serializeJsonLd(createJsonLd());
