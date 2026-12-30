@@ -24,6 +24,13 @@ import {
  * a partir das funções puras — a mesma estrutura na Web e no App.
  */
 
+/** Aviso abaixo do cartão (sem internet, série não aceita, entrar de novo, não guardou…). */
+export type WorkoutScreenNotice = {
+  tone: "info" | "warning" | "danger" | "ok";
+  title: string;
+  body: string | null;
+};
+
 export const SCREEN_MAX_WIDTH = 390;
 /** Abaixo de 360 px a coluna usa as medidas compactas (prancha 07, 320 px). */
 export const SCREEN_COMPACT_BELOW = 360;
@@ -72,11 +79,14 @@ export type ScreenSetRow = {
   detail: string | null;
 };
 
-/** Valores da série em andamento (botões − +). */
+/**
+ * Valores da série em andamento (botões − +). `null` = valor sem carga/repetições
+ * conhecidas: a tela mostra "–" (Adendo 9) e o ADD_SET grava null, nunca 0.
+ */
 export type ScreenActiveSet = {
-  loadKg: number;
+  loadKg: number | null;
   loadUnit: "KG" | "LB";
-  reps: number;
+  reps: number | null;
 };
 
 export type ScreenRest = {
@@ -115,7 +125,7 @@ export type WorkoutScreenModel = {
   rest: ScreenRest | null;
 };
 
-export type WorkoutScreenDraft = { loadKg: number; reps: number };
+export type WorkoutScreenDraft = { loadKg: number | null; reps: number | null };
 
 function unitText(loadUnit: "KG" | "LB" | undefined): "kg" | "lb" {
   return loadUnit === "LB" ? "lb" : "kg";
@@ -216,11 +226,15 @@ export function buildWorkoutScreenModel({
   const activeSet: ScreenActiveSet | null =
     hasCurrent && current
       ? {
-          loadKg: draft?.loadKg ?? Math.max(0, current.loadKg ?? 0),
+          loadKg: draft ? draft.loadKg : current.loadKg,
           loadUnit: current.loadUnit,
-          reps:
-            draft?.reps ??
-            (current.repsMin > 0 ? current.repsMin : Math.max(0, current.repsMax)),
+          reps: draft
+            ? draft.reps
+            : current.repsMin > 0
+              ? current.repsMin
+              : current.repsMax > 0
+                ? current.repsMax
+                : null,
         }
       : null;
   return {

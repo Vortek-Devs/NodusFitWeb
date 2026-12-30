@@ -130,7 +130,8 @@ export type EnqueueAddSetInput = {
   setNumber: number;
   workoutSessionExerciseId?: string;
   workoutTemplateVersionExerciseId?: string;
-  repsCompleted: number;
+  /** O que está nos controles de repetições; null = dado sem valor (Adendo 9). */
+  repsCompleted: number | null;
   loadKg: number | null;
   loadUnit?: "KG" | "LB";
   restSecondsActual?: number | null;
@@ -242,7 +243,6 @@ export function enqueueAddSet(
     measurementKind: "REPS_LOAD",
     setRole: "WORK",
     laterality: "NONE",
-    repsCompleted: input.repsCompleted,
     loadUnit: input.loadUnit ?? "KG",
     isCompleted: true,
     recordedAt: input.recordedAt,
@@ -253,6 +253,8 @@ export function enqueueAddSet(
   if (input.workoutTemplateVersionExerciseId) {
     payload.workoutTemplateVersionExerciseId = input.workoutTemplateVersionExerciseId;
   }
+  // null = dado sem valor: o campo fica de fora (o servidor trata null e ausente igual)
+  if (input.repsCompleted !== null) payload.repsCompleted = input.repsCompleted;
   if (input.loadKg !== null) payload.loadKg = input.loadKg;
   if (input.restSecondsActual !== null && input.restSecondsActual !== undefined) {
     payload.restSecondsActual = Math.max(0, Math.round(input.restSecondsActual));
@@ -466,12 +468,13 @@ function sameExercise(
   return false;
 }
 
-function sameSetData(op: SessionQueueOp, set: RemoteSessionSet): boolean {
-  const reps = op.payload.repsCompleted;
+/** Compara a série da fila com a do servidor: null e ausente contam como iguais. */
+export function sameSetData(op: SessionQueueOp, set: RemoteSessionSet): boolean {
+  const reps = op.payload.repsCompleted ?? null;
   const loadKg = op.payload.loadKg ?? null;
   const loadUnit = (op.payload.loadUnit as string | undefined) ?? "KG";
   return (
-    set.repsCompleted === reps &&
+    (set.repsCompleted ?? null) === reps &&
     (set.loadKg ?? null) === loadKg &&
     (set.loadUnit ?? "KG") === loadUnit
   );

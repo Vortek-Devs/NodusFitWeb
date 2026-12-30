@@ -15,6 +15,7 @@ import {
   type SyncBatchResponse,
   type SyncIo,
   type SyncResultItem,
+  sameSetData,
   serializeQueue,
   stuckOp,
   syncQueue,
@@ -1131,5 +1132,56 @@ describe("Adendo 4 — Etapa 3.2", () => {
     );
     expect(again).toBe(closed);
     expect(again.ops).toHaveLength(0);
+  });
+});
+
+describe("Adendo 9 — repetição/carga sem valor (null)", () => {
+  it("repsCompleted null: campo fica de fora do envelope; comparação trata null e ausente como iguais", () => {
+    const queue = enqueueAddSet(baseQueue(), {
+      ...addInput(1),
+      repsCompleted: null,
+      loadKg: null,
+    });
+    const op = queue.ops[queue.ops.length - 1];
+    expect("repsCompleted" in op.payload).toBe(false);
+    expect("loadKg" in op.payload).toBe(false);
+    expect(
+      sameSetData(op, {
+        setLogId: "set-1",
+        setNumber: 1,
+        repsCompleted: null,
+        loadKg: null,
+      }),
+    ).toBe(true);
+    expect(sameSetData(op, { setLogId: "set-1", setNumber: 1 })).toBe(true);
+    expect(sameSetData(op, { setLogId: "set-1", setNumber: 1, repsCompleted: 5 })).toBe(
+      false,
+    );
+    const withValues = enqueueAddSet(baseQueue(), {
+      ...addInput(2),
+      repsCompleted: 10,
+      loadKg: 80,
+    });
+    const opValues = withValues.ops[withValues.ops.length - 1];
+    expect(opValues.payload.repsCompleted).toBe(10);
+    expect(opValues.payload.loadKg).toBe(80);
+    expect(
+      sameSetData(opValues, {
+        setLogId: "set-2",
+        setNumber: 2,
+        repsCompleted: 10,
+        loadKg: 80,
+        loadUnit: "KG",
+      }),
+    ).toBe(true);
+    expect(
+      sameSetData(opValues, {
+        setLogId: "set-2",
+        setNumber: 2,
+        repsCompleted: 10,
+        loadKg: null,
+        loadUnit: "KG",
+      }),
+    ).toBe(false);
   });
 });

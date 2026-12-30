@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { WorkoutScreenPreview } from "./workout-screen-preview";
+import { requireStudentAccess } from "@/lib/auth/student-access";
+import { WorkoutSessionClient } from "./workout-session-client";
 
 export const metadata: Metadata = {
   title: {
@@ -16,6 +17,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function StudentWorkoutPage() {
-  return <WorkoutScreenPreview />;
+export default async function StudentWorkoutPage() {
+  const student = await requireStudentAccess();
+  return <WorkoutSessionClient studentId={student.userId} />;
 }

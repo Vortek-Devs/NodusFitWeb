@@ -4,6 +4,8 @@
  * principais. Os mesmos casos de teste existem no App (paridade).
  */
 
+import { LOAD_STEP_KG, REP_STEP as REPS_STEP } from "./workout-session-set-values";
+
 export const SEGMENT_GAP_DEFAULT = 4;
 export const SEGMENT_GAP_MANY = 3;
 export const MANY_EXERCISES = 10;
@@ -380,8 +382,8 @@ export function setRowStates(progress: SessionProgress): SetRowState[] {
   });
 }
 
-export const LOAD_STEP_KG = 2.5;
-export const REPS_STEP = 1;
+// Passo único por repositório: vem de workout-session-set-values.ts (Adendo 9).
+export { LOAD_STEP_KG, REPS_STEP };
 
 /** Duas casas, como os passos de 2,5 kg pedem (21,25 + 2,5 = 23,75). */
 function roundTwoDecimals(value: number): number {

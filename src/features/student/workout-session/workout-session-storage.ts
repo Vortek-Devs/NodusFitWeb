@@ -84,7 +84,7 @@ export type StoredQueuesListing = {
   listStatus: "ok" | "empty" | "invalid" | "failed";
   queues: SessionQueue[];
   /** Sessões da lista que não puderam ser lidas (para a tela não dizer "não há treino"). */
-  problems: Array<{ sessionId: string; status: "invalid" | "failed" }>;
+  problems: Array<{ sessionId: string; status: "invalid" | "failed" | "empty" }>;
 };
 
 /** Filas guardadas do aluno, dizendo também o que não pôde ser lido. */
@@ -99,7 +99,12 @@ export async function listStoredQueues(
   for (const sessionId of list.sessionIds) {
     const read = await readStoredQueue(store, studentId, sessionId);
     if (read.status === "ok") queues.push(read.queue);
-    else if (read.status === "invalid" || read.status === "failed") {
+    else if (
+      read.status === "invalid" ||
+      read.status === "failed" ||
+      read.status === "empty"
+    ) {
+      // sessão na lista que volta vazia também não some em silêncio
       problems.push({ sessionId, status: read.status });
     }
   }
@@ -178,7 +183,11 @@ async function writeQueueTask(
     if (oldKey && store.removeItem) await store.removeItem(oldKey);
     return listOk ? "saved" : "savedListUnreadable";
   } catch {
-    // aparelho cheio / armazenamento indisponível: não gravou, sem exceção solta
+    // O erro pode acontecer DEPOIS de a fila (e o índice, no App) já estar gravada —
+    // ao apagar as sobras ou gravar a lista. Por isso notSaved NÃO é "nada gravado": a
+    // tela nunca diz "Série guardada" nesse caso e só repete a gravação da MESMA fila
+    // (mesmo opId e SetLogId), nunca cria outra série. Sem exceção solta e sem travar as
+    // gravações seguintes.
     return "notSaved";
   }
 }
@@ -186,7 +195,8 @@ async function writeQueueTask(
 /**
  * Grava a fila (uma de cada vez, em sequência) e devolve o que aconteceu:
  * `saved` (fila e lista), `savedListUnreadable` (fila gravada, lista ilegível e intocada)
- * ou `notSaved` (nada gravado: fila guardada inválida, falha de leitura ou erro ao gravar).
+ * ou `notSaved` (a gravação não terminou: fila guardada inválida, falha de leitura ou erro ao gravar —
+ * que pode vir depois de a fila já estar gravada; a tela só repete a gravação da MESMA fila).
  */
 export function writeStoredQueue(
   store: KeyValueStore,

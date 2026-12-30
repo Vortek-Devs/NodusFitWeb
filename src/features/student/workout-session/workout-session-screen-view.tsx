@@ -9,18 +9,15 @@ import {
   IconPlus,
 } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
+import { formatKg } from "./workout-session-logic";
 import type {
   ScreenRest,
   ScreenSetRow,
   WorkoutScreenModel,
+  WorkoutScreenNotice,
 } from "./workout-session-screen";
 
-/** Aviso abaixo do cartão (B1.c: sem internet, série não aceita, entrar de novo…). */
-export type WorkoutScreenNotice = {
-  tone: "info" | "warning" | "danger" | "ok";
-  title: string;
-  body: string | null;
-};
+export type { WorkoutScreenNotice };
 
 export type WorkoutScreenViewProps = {
   model: WorkoutScreenModel;
@@ -87,7 +84,9 @@ function SetRow({
               >
                 <IconMinus aria-hidden="true" size={18} stroke={2.6} />
               </button>
-              <span className="ws-step-value ws-step-load">{active.loadKg}</span>
+              <span className="ws-step-value ws-step-load">
+                {active.loadKg === null ? "–" : formatKg(active.loadKg)}
+              </span>
               <button
                 aria-label="Aumentar carga"
                 className="ws-step"
@@ -109,7 +108,9 @@ function SetRow({
               >
                 <IconMinus aria-hidden="true" size={18} stroke={2.6} />
               </button>
-              <span className="ws-step-value ws-step-reps">{active.reps}</span>
+              <span className="ws-step-value ws-step-reps">
+                {active.reps === null ? "–" : active.reps}
+              </span>
               <button
                 aria-label="Aumentar repetições"
                 className="ws-step"

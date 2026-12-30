@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { completeCurrentSet, newSessionState } from "./workout-session-controller";
 import {
   createSessionQueue,
   enqueueAddSet,
@@ -341,5 +342,83 @@ describe("Adendo 7 (B1.0) — Web", () => {
       ops: [...q.ops, { ...structuredClone(q.ops[0]), resourceId: "outro-id" }],
     };
     expect(parseStoredQueue(serializeQueue(conflicting))).toEqual({ status: "invalid" });
+  });
+});
+
+function planExercise() {
+  return {
+    templateExerciseId: "ex-1",
+    sourceExerciseId: "src-1",
+    name: "Supino reto",
+    sets: 2,
+    repsMin: 10,
+    repsMax: 10,
+    loadKg: 80,
+    loadUnit: "KG" as const,
+    restSeconds: 90,
+    lastTime: null,
+  };
+}
+
+describe("Adendo 8 (B1.c) — Web", () => {
+  it("notSaved só repete a MESMA fila (mesmo opId e SetLogId), nunca cria outra série", async () => {
+    const base = memoryStore();
+    let count = 0;
+    const state = completeCurrentSet(
+      newSessionState({
+        studentId: "aluno-1",
+        sessionId: "sess-1",
+        opId: "op-create",
+        assignmentId: "assign-1",
+        planItemId: "item-1",
+        scheduledDate: "2026-12-30",
+        plan: { name: "Peito", exercises: [planExercise()] },
+        now: 1000,
+      }),
+      {
+        now: 2000,
+        newId: () => {
+          count += 1;
+          return `id-${count}`;
+        },
+      },
+    );
+    const add = state.queue.ops.find((op) => op.kind === "ADD_SET");
+    expect(add).toBeDefined();
+    let failNext = true;
+    const failing: KeyValueStore = {
+      getItem: (key) => base.getItem(key),
+      setItem: async (key, value) => {
+        if (failNext) {
+          failNext = false;
+          throw new Error("cheio");
+        }
+        return base.setItem(key, value);
+      },
+      removeItem: (key) => base.removeItem?.(key),
+    };
+    expect(await writeStoredQueue(failing, state.queue)).toBe("notSaved");
+    expect(completeCurrentSet(state, { now: 2100, newId: () => "outro" })).toBe(state);
+    expect(await writeStoredQueue(base, state.queue)).toBe("saved");
+    const read = await readStoredQueue(base, "aluno-1", "sess-1");
+    expect(read.status).toBe("ok");
+    if (read.status === "ok") {
+      const stored = read.queue.ops.filter((op) => op.kind === "ADD_SET");
+      expect(stored).toHaveLength(1);
+      expect(stored[0].opId).toBe(add?.opId);
+      expect(stored[0].resourceId).toBe(add?.resourceId);
+    }
+  });
+
+  it("listStoredQueues: sessão na lista que volta vazia entra em problems (não some em silêncio)", async () => {
+    const store = memoryStore();
+    await writeStoredQueue(store, queue("sess-1"));
+    store.data.set(
+      studentSessionsKey("aluno-1"),
+      JSON.stringify(["sess-1", "sess-vazia"]),
+    );
+    const listing = await listStoredQueues(store, "aluno-1");
+    expect(listing.queues.map((item) => item.sessionId)).toEqual(["sess-1"]);
+    expect(listing.problems).toEqual([{ sessionId: "sess-vazia", status: "empty" }]);
   });
 });

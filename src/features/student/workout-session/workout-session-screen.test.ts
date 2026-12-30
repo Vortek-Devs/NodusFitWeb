@@ -167,7 +167,7 @@ describe("modelo da tela do treino em andamento (B1.a)", () => {
     });
     expect(range.rows[0].detail).toBeNull();
     expect(range.rows[1].detail).toBe("8–12 repetições");
-    expect(range.activeSet).toEqual({ loadKg: 0, loadUnit: "KG", reps: 8 });
+    expect(range.activeSet).toEqual({ loadKg: null, loadUnit: "KG", reps: 8 });
     expect(range.exercise.lastTime).toBe("Última vez: 80 kg × 10");
     expect(range.next).toBeNull();
   });
