@@ -501,7 +501,10 @@ export function isSyncInFlight(): boolean {
   return syncInFlight;
 }
 
-export type SyncOutcome = { status: "synced"; queue: SessionQueue } | { status: "busy" };
+export type SyncOutcome =
+  | { status: "synced"; queue: SessionQueue }
+  | { status: "busy" }
+  | { status: "stopped" };
 
 /** Junta a fila guardada (fresca) com o estado em memória: o que já foi aplicado não volta. */
 function mergeFromCurrent(
@@ -511,7 +514,16 @@ function mergeFromCurrent(
 ): SessionQueue {
   const next = cloneQueue(current);
   for (const op of fresh.ops) {
-    if (removed.has(op.opId) || next.ops.some((item) => item.opId === op.opId)) continue;
+    if (removed.has(op.opId)) continue;
+    const currentOp = next.ops.find((item) => item.opId === op.opId);
+    if (currentOp) {
+      // retryStuck tocado durante o envio (stuck → pending na fila guardada) não se perde
+      if (currentOp.state === "stuck" && op.state === "pending") {
+        currentOp.state = "pending";
+        currentOp.code = null;
+      }
+      continue;
+    }
     next.ops.push({ ...op, payload: { ...op.payload } });
   }
   for (const key of fresh.appliedSetKeys ?? []) {
@@ -545,29 +557,35 @@ export async function syncQueue(input: SessionQueue, io: SyncIo): Promise<SyncOu
   if (syncInFlight) return { status: "busy" };
   syncInFlight = true;
   try {
-    return { status: "synced", queue: await runSync(input, io) };
+    const result = await runSync(input, io);
+    return result.stopped
+      ? { status: "stopped" }
+      : { status: "synced", queue: result.queue };
   } finally {
     syncInFlight = false;
   }
 }
 
-async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
+async function runSync(
+  input: SessionQueue,
+  io: SyncIo,
+): Promise<{ queue: SessionQueue; stopped: boolean }> {
   const maxAttempts = io.maxConflictAttempts ?? 3;
   let queue = cloneQueue(input);
   const removed = new Set<string>();
   let guard = 0;
 
-  // Depois de TODA espera de rede: relê a fila guardada e junta. Devolve true = parar
-  // na hora (fila relida é de outro aluno ou de outra sessão que não a adotada).
-  const reload = async (): Promise<boolean> => {
-    if (!io.readQueue) return false;
+  // Depois de TODA espera de rede: relê a fila guardada e junta. "stop" = parar na hora,
+  // sem gravar (fila relida é de outro aluno, de outra sessão que não a adotada, ou sumiu).
+  const reload = async (): Promise<"ok" | "stop"> => {
+    if (!io.readQueue) return "ok";
     const fresh = await io.readQueue();
-    if (!fresh) return false;
+    if (!fresh) return "stop";
     if (fresh.studentId !== queue.studentId || fresh.sessionId !== queue.sessionId) {
-      return true;
+      return "stop";
     }
     queue = mergeFromCurrent(queue, fresh, removed);
-    return false;
+    return "ok";
   };
 
   const drop = (opId: string) => {
@@ -585,7 +603,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
     const envelope = prefix.map((op) => ({ ...op, payload: { ...op.payload } }));
     const response = await io.sendBatch(io.newId(), envelope);
 
-    if (await reload()) break;
+    if ((await reload()) === "stop") return { queue, stopped: true };
     for (const op of queue.ops) {
       if (prefixIds.has(op.opId)) op.sent = true;
     }
@@ -666,7 +684,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
 
     if (openId) {
       const lookup = await io.readActiveSession();
-      if (await reload()) break;
+      if ((await reload()) === "stop") return { queue, stopped: true };
       const openOp = queue.ops.find((op) => op.opId === openId);
       if (!openOp) continue;
       if (lookup.status === "failed") break; // queda de rede: pending tenta depois
@@ -708,7 +726,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
 
     if (payloadId) {
       const lookup = await io.readActiveSession();
-      if (await reload()) break;
+      if ((await reload()) === "stop") return { queue, stopped: true };
       const payloadOp = queue.ops.find((op) => op.opId === payloadId);
       if (!payloadOp) continue;
       if (lookup.status === "failed") break; // queda de rede: pending tenta depois
@@ -732,7 +750,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
         : null;
       if (rejectedOp && rejectedOp.kind === "CREATE_SESSION") break;
       const lookup = await io.readActiveSession();
-      if (await reload()) break;
+      if ((await reload()) === "stop") return { queue, stopped: true };
       if (lookup.status === "failed") break; // queda de rede: pending tenta depois
       if (lookup.status === "none") {
         // não há sessão aberta: se o CREATE já tinha sido aplicado, ela foi encerrada ou
@@ -749,7 +767,20 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
         break;
       }
       const expectedId = queue.serverSessionId ?? queue.sessionId;
-      if (lookup.session.sessionId !== expectedId) break;
+      if (lookup.session.sessionId !== expectedId) {
+        // sessão aberta é OUTRA: a nossa não está mais aberta → séries guardadas como
+        // SESSION_CLOSED (visível como não aceita). Não cancela nem encerra a outra.
+        if (queue.serverSessionId !== null) {
+          for (const op of queue.ops) {
+            if (op.state === "pending" && op.kind === "ADD_SET") {
+              op.state = "stuck";
+              op.code = "SESSION_CLOSED";
+            }
+          }
+          treatCompleteAsDone(queue);
+        }
+        break;
+      }
       queue = rechainFromVersion(queue, lookup.session.version);
       if (needsVersionReconcile) {
         queue.conflictAttempts += 1;
@@ -761,7 +792,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<SessionQueue> {
       // a gravação da fila refeita acontece no topo da próxima volta, antes do envio
     }
   }
-  return queue;
+  return { queue, stopped: false };
 }
 
 export type ParseQueueResult =

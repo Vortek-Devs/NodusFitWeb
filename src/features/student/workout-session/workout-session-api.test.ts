@@ -68,7 +68,9 @@ describe("rede do treino em andamento (Web)", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     const ops = [sampleOp()];
-    const result = await sendSyncBatch("batch-1", ops);
+    const outcome = await sendSyncBatch("batch-1", ops);
+    expect(outcome.status).toBe("ok");
+    const result = outcome.status === "ok" ? outcome.results : [];
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/backend/v1/sync/operations");
@@ -76,7 +78,7 @@ describe("rede do treino em andamento (Web)", () => {
     const body = JSON.parse(String(init.body));
     expect(body.batchId).toBe("batch-1");
     expect(body.operations[0]).toEqual(toWireOperation(ops[0]));
-    expect(result?.results).toEqual([
+    expect(result).toEqual([
       {
         operationId: "op-create",
         operationKind: undefined,
@@ -98,12 +100,12 @@ describe("rede do treino em andamento (Web)", () => {
     ]);
   });
 
-  it("sendSyncBatch nunca lança: erro de rede, 5xx ou corpo inválido → null", async () => {
+  it("sendSyncBatch nunca lança: erro de rede, 5xx, 429 ou corpo inválido → retry", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("x", { status: 503 })),
     );
-    expect(await sendSyncBatch("b", [sampleOp()])).toBeNull();
+    expect(await sendSyncBatch("b", [sampleOp()])).toEqual({ status: "retry" });
 
     vi.stubGlobal(
       "fetch",
@@ -111,13 +113,13 @@ describe("rede do treino em andamento (Web)", () => {
         throw new Error("offline");
       }),
     );
-    expect(await sendSyncBatch("b", [sampleOp()])).toBeNull();
+    expect(await sendSyncBatch("b", [sampleOp()])).toEqual({ status: "retry" });
 
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ nada: true })),
     );
-    expect(await sendSyncBatch("b", [sampleOp()])).toBeNull();
+    expect(await sendSyncBatch("b", [sampleOp()])).toEqual({ status: "retry" });
   });
 
   it("fetchActiveSession: found, none e failed (nunca lança)", async () => {
@@ -178,5 +180,71 @@ describe("rede do treino em andamento (Web)", () => {
       }),
     );
     expect(await fetchActiveSession()).toEqual({ status: "failed" });
+  });
+});
+
+describe("Adendo 5, pontos 7 e 8 — limite de tempo e erro que não é falta de internet", () => {
+  it("429 e 5xx = retry; 401/403 = relogin; outros 4xx = refused", async () => {
+    const cases: Array<[number, string]> = [
+      [429, "retry"],
+      [500, "retry"],
+      [503, "retry"],
+      [401, "relogin"],
+      [403, "relogin"],
+      [400, "refused"],
+      [422, "refused"],
+    ];
+    for (const [status, expected] of cases) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response("x", { status })),
+      );
+      expect(await sendSyncBatch("b", [sampleOp()])).toEqual({ status: expected });
+    }
+  });
+
+  it("limite de tempo: fetch que nunca responde vira retry em 10 s (não fica pendurado)", async () => {
+    vi.useFakeTimers();
+    try {
+      let aborted = false;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_url: string, init?: RequestInit) => {
+          return new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              aborted = true;
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+            });
+          });
+        }),
+      );
+      const promise = sendSyncBatch("b", [sampleOp()]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await promise).toEqual({ status: "retry" });
+      expect(aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fetchActiveSession também tem limite de tempo e vira failed", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_url: string, init?: RequestInit) => {
+          return new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+            });
+          });
+        }),
+      );
+      const promise = fetchActiveSession();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await promise).toEqual({ status: "failed" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

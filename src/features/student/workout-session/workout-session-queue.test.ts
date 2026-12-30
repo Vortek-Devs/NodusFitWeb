@@ -924,10 +924,95 @@ describe("Adendo 4 — Etapa 3.2", () => {
         saves += 1;
       },
     };
-    const done = await run(queue, io);
+    const outcome = await syncQueue(queue, io);
+    expect(outcome).toEqual({ status: "stopped" });
     expect(saves).toBe(1);
     expect(sendBatch).toHaveBeenCalledTimes(1);
-    expect(done.ops).toHaveLength(3);
+  });
+
+  it("2: fila guardada sumiu durante o envio (saída da conta) → stopped, sem gravar", async () => {
+    const queue = withAdds(baseQueue(), 1);
+    let stored: SessionQueue | null = queue;
+    let saves = 0;
+    const sendBatch = vi.fn(async () => {
+      stored = null;
+      return { results: [ok("op-create", 1), ok("op-add-1", 2)] };
+    });
+    const io: SyncIo = {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+      readQueue: () => stored,
+      saveQueue: () => {
+        saves += 1;
+      },
+    };
+    const outcome = await syncQueue(queue, io);
+    expect(outcome).toEqual({ status: "stopped" });
+    expect(saves).toBe(1);
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("3: sessão aberta é outra → séries guardadas como SESSION_CLOSED, sem tocar na outra", async () => {
+    const queue = withAdds(baseQueue(), 1);
+    const sendBatch = vi.fn().mockResolvedValueOnce({
+      results: [
+        ok("op-create", 1),
+        { operationId: "op-add-1", status: "conflict", code: "VERSION_CONFLICT" },
+      ],
+    });
+    const outra = remote({ sessionId: "sess-outra", version: 1 });
+    const done = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => found(outra),
+      newId: () => "b",
+    });
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+    expect(done.ops.map((op) => [op.opId, op.state, op.code])).toEqual([
+      ["op-add-1", "stuck", "SESSION_CLOSED"],
+    ]);
+    expect(done.serverSessionId).toBe("sess-1");
+  });
+
+  it("4: retryStuck tocado durante um envio não se perde na junção das filas", async () => {
+    let base = withAdds(baseQueue(), 2);
+    base = {
+      ...base,
+      ops: base.ops.map((op, index) =>
+        index === 2 ? { ...op, state: "stuck" as const, code: "PAYLOAD_INVALID" } : op,
+      ),
+    };
+    let stored: SessionQueue = base;
+    let release!: (value: SyncBatchResponse) => void;
+    let calls = 0;
+    const sendBatch = vi.fn(async (_b: string, ops: SessionQueueOp[]) => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise<SyncBatchResponse>((resolve) => {
+          release = resolve;
+        });
+      }
+      return { results: ops.map((op, index) => ok(op.opId, 3 + index)) };
+    });
+    const io: SyncIo = {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+      readQueue: () => stored,
+      saveQueue: (q) => {
+        stored = structuredClone(q);
+      },
+    };
+    const running = syncQueue(stored, io);
+    await Promise.resolve();
+    // durante o envio, o aluno toca em "tentar de novo": a série stuck volta a pending
+    stored = retryStuck(stored);
+    release({ results: [ok("op-create", 1), ok("op-add-1", 2)] });
+    const outcome = await running;
+    if (outcome.status !== "synced") throw new Error("ocupado");
+    // a série 2 (stuck → pending pelo retry durante o envio) foi enviada na volta seguinte
+    expect(sentOps(sendBatch)[1].map((op) => op.opId)).toEqual(["op-add-2"]);
+    expect(outcome.queue.ops).toHaveLength(0);
   });
 
   it("5: retryStuck zera conflictAttempts", () => {

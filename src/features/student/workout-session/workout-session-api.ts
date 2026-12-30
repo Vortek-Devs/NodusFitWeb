@@ -2,17 +2,17 @@ import type {
   ActiveSessionLookup,
   RemoteSession,
   SessionQueueOp,
-  SyncBatchResponse,
   SyncResultItem,
 } from "./workout-session-queue";
 
 /**
  * Rede do treino em andamento (Web/PWA). Tudo passa pelo proxy do BFF
- * (`/api/backend/...`). `sendSyncBatch` e `fetchActiveSession` NUNCA lançam erro:
- * devolvem `null` ou `failed`.
+ * (`/api/backend/...`). Nada aqui lança erro: `sendSyncBatch` devolve um desfecho
+ * classificado e `fetchActiveSession` devolve `found` | `none` | `failed`.
  */
 
 const API_BASE = "/api/backend/";
+export const NETWORK_TIMEOUT_MS = 10_000;
 
 export type WireOperation = {
   operationId: string;
@@ -66,26 +66,58 @@ export function toSyncResults(payload: unknown): SyncResultItem[] | null {
   return items;
 }
 
-/** POST v1/sync/operations. `null` = sem resposta (queda, tempo esgotado, 5xx, corpo inválido). */
+/** `fetch` com limite de tempo (10 s). */
+export async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs: number = NETWORK_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Desfecho do envio:
+ * - `ok`: a API respondeu e trouxe `results`;
+ * - `retry`: sem resposta, tempo esgotado, 429 ou 5xx → tentar depois (é o único que
+ *   pode mostrar "Enviaremos quando a internet voltar");
+ * - `relogin`: 401/403 → entrar de novo;
+ * - `refused`: outros 4xx → recusado.
+ * Em todos os casos a série continua guardada.
+ */
+export type SyncSendOutcome =
+  | { status: "ok"; results: SyncResultItem[] }
+  | { status: "retry" }
+  | { status: "relogin" }
+  | { status: "refused" };
+
+/** POST v1/sync/operations. Nunca lança. */
 export async function sendSyncBatch(
   batchId: string,
   operations: SessionQueueOp[],
-): Promise<SyncBatchResponse | null> {
+): Promise<SyncSendOutcome> {
   try {
-    const response = await fetch(`${API_BASE}v1/sync/operations`, {
+    const response = await fetchWithTimeout(`${API_BASE}v1/sync/operations`, {
       method: "POST",
       credentials: "include",
       cache: "no-store",
       headers: { accept: "application/json", "content-type": "application/json" },
       body: JSON.stringify({ batchId, operations: operations.map(toWireOperation) }),
     });
-    if (!response.ok) return null;
+    if (response.status === 401 || response.status === 403) return { status: "relogin" };
+    if (response.status === 429 || response.status >= 500) return { status: "retry" };
+    if (!response.ok) return { status: "refused" };
     const payload: unknown = await response.json();
     const results = toSyncResults(payload);
-    if (!results) return null;
-    return { results };
+    if (!results) return { status: "retry" };
+    return { status: "ok", results };
   } catch {
-    return null;
+    return { status: "retry" };
   }
 }
 
@@ -148,7 +180,7 @@ export function toRemoteSession(payload: unknown): RemoteSession | null {
 /** GET v1/app/sessions/active: `found` | `none` | `failed` (nunca lança). */
 export async function fetchActiveSession(): Promise<ActiveSessionLookup> {
   try {
-    const response = await fetch(`${API_BASE}v1/app/sessions/active`, {
+    const response = await fetchWithTimeout(`${API_BASE}v1/app/sessions/active`, {
       credentials: "include",
       cache: "no-store",
       headers: { accept: "application/json" },
