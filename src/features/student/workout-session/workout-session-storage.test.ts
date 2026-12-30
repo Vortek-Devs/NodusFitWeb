@@ -198,11 +198,11 @@ describe("Adendo 6 (B0)", () => {
     await writeStoredQueue(store, closed);
     expect(
       await forgetClosedSession(store, "aluno-1", "sess-1", { status: "failed" }),
-    ).toBe(false);
+    ).toBe("notSaved");
     expect((await listStoredSessions(store, "aluno-1")).status).toBe("ok");
     expect(
       await forgetClosedSession(store, "aluno-1", "sess-1", { status: "none" }),
-    ).toBe(true);
+    ).toBe("saved");
     expect(await listStoredSessions(store, "aluno-1")).toEqual({
       status: "ok",
       sessionIds: [],
@@ -213,7 +213,7 @@ describe("Adendo 6 (B0)", () => {
     await writeStoredQueue(store, withOps);
     expect(
       await forgetClosedSession(store, "aluno-1", "sess-2", { status: "none" }),
-    ).toBe(false);
+    ).toBe("notSaved");
     const stillThere = await listStoredSessions(store, "aluno-1");
     expect(stillThere.status === "ok" ? stillThere.sessionIds : []).toEqual(["sess-2"]);
   });
@@ -223,7 +223,7 @@ describe("Adendo 6 (B0)", () => {
     await writeStoredQueue(store, queue("sess-1"));
     store.data.set(studentSessionsKey("aluno-1"), "{lista-quebrada");
     const saved = await writeStoredQueue(store, queue("sess-2"));
-    expect(saved).toBe(false);
+    expect(saved).toBe("savedListUnreadable");
     expect(store.data.get(studentSessionsKey("aluno-1"))).toBe("{lista-quebrada");
     expect(store.data.has(queueStorageKey("aluno-1", "sess-2"))).toBe(true);
   });
@@ -267,7 +267,79 @@ describe("Adendo 6 (B0)", () => {
     const key = queueStorageKey("aluno-1", "sess-1");
     store.data.set(key, "{quebrado");
     const saved = await writeStoredQueue(store, queue("sess-1"));
-    expect(saved).toBe(false);
+    expect(saved).toBe("notSaved");
     expect(store.data.get(key)).toBe("{quebrado");
+  });
+});
+
+describe("Adendo 7 (B1.0) — Web", () => {
+  it("2: gravação que lança erro vira notSaved, sem exceção solta e sem travar as seguintes", async () => {
+    const base = memoryStore();
+    let failNext = true;
+    const store: KeyValueStore = {
+      getItem: (key) => base.getItem(key),
+      setItem: (key, value) => {
+        if (failNext) {
+          failNext = false;
+          throw new Error("aparelho cheio");
+        }
+        return base.setItem(key, value);
+      },
+      removeItem: (key) => base.removeItem?.(key),
+    };
+    const first = await writeStoredQueue(store, queue("sess-1"));
+    expect(first).toBe("notSaved");
+    expect(base.data.has(queueStorageKey("aluno-1", "sess-1"))).toBe(false);
+    // a gravação seguinte não fica travada
+    const second = await writeStoredQueue(store, queue("sess-1"));
+    expect(second).toBe("saved");
+    expect((await readStoredQueue(base, "aluno-1", "sess-1")).status).toBe("ok");
+  });
+
+  it("3: forgetClosedSession decide dentro da sequência (série gravada no meio não é apagada)", async () => {
+    const base = memoryStore();
+    const closed = { ...queue("sess-1"), ops: [] };
+    await writeStoredQueue(base, closed);
+    let releaseSet!: () => void;
+    const store: KeyValueStore = {
+      getItem: (key) => base.getItem(key),
+      setItem: async (key, value) => {
+        if (key === queueStorageKey("aluno-1", "sess-1")) {
+          await new Promise<void>((resolve) => {
+            releaseSet = resolve;
+          });
+        }
+        return base.setItem(key, value);
+      },
+      removeItem: (key) => base.removeItem?.(key),
+    };
+    // gravação com série em curso...
+    const writing = writeStoredQueue(store, queue("sess-1"));
+    // ...e, enquanto ela espera, o servidor confirma que a sessão fechou
+    const forgetting = forgetClosedSession(base, "aluno-1", "sess-1", { status: "none" });
+    for (let i = 0; i < 20 && !releaseSet; i += 1) await Promise.resolve();
+    releaseSet();
+    await writing;
+    const result = await forgetting;
+    expect(result).toBe("notSaved");
+    const read = await readStoredQueue(base, "aluno-1", "sess-1");
+    expect(read.status).toBe("ok");
+    if (read.status === "ok") {
+      expect(read.queue.ops).toHaveLength(queue("sess-1").ops.length);
+    }
+  });
+
+  it("5: parseStoredQueue com opId repetido — idêntico fica um; diferente vira inválida", async () => {
+    const { parseStoredQueue, serializeQueue } = await import("./workout-session-queue");
+    const q = queue("sess-1");
+    const duplicated = { ...q, ops: [...q.ops, structuredClone(q.ops[0])] };
+    const parsed = parseStoredQueue(serializeQueue(duplicated));
+    expect(parsed.status).toBe("ok");
+    if (parsed.status === "ok") expect(parsed.queue.ops).toHaveLength(q.ops.length);
+    const conflicting = {
+      ...q,
+      ops: [...q.ops, { ...structuredClone(q.ops[0]), resourceId: "outro-id" }],
+    };
+    expect(parseStoredQueue(serializeQueue(conflicting))).toEqual({ status: "invalid" });
   });
 });

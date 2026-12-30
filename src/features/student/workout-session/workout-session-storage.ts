@@ -6,12 +6,12 @@ import {
 } from "./workout-session-queue";
 
 /**
- * Armazenamento da fila do treino em andamento no aparelho (Etapa 4 + Adendo 6).
+ * Armazenamento da fila do treino em andamento no aparelho (Etapa 4 + Adendos 5, 6 e 7).
  * - Uma chave por aluno + sessão e uma lista de sessões por aluno (reabrir offline).
  * - Ordem: fila nova → lista com a sessão nova → só então apaga a chave antiga.
  *   Na saída (ops vazio E closing): tira da lista e depois apaga a fila.
  * - Fila guardada inválida/falha NÃO é sobrescrita; lista ilegível NÃO é sobrescrita.
- * - Gravações em sequência, uma de cada vez.
+ * - Tudo (gravar, sair, esquecer sessão fechada) passa pela MESMA sequência.
  */
 
 export type KeyValueStore = {
@@ -25,6 +25,9 @@ export type StoredQueueRead =
   | { status: "invalid" }
   | { status: "failed" }
   | { status: "ok"; queue: SessionQueue };
+
+/** Resultado de gravar: gravou tudo; gravou a fila mas a lista estava ilegível; não gravou. */
+export type StoreWriteResult = "saved" | "savedListUnreadable" | "notSaved";
 
 export function queueStorageKey(studentId: string, sessionId: string): string {
   return `nodusfit.treino.fila.v1.${studentId}.${sessionId}`;
@@ -113,22 +116,26 @@ export function serverConfirmedClosed(
   return false;
 }
 
-let writeChain: Promise<boolean> = Promise.resolve(true);
+let writeChain: Promise<unknown> = Promise.resolve();
 
-/**
- * Grava a fila (uma de cada vez, em sequência).
- * Devolve `true` se gravou a fila e a lista; `false` se não gravou (fila guardada
- * inválida ou falha de leitura) ou se gravou a fila mas a lista estava ilegível
- * (não foi tocada).
- */
-export function writeStoredQueue(
+/** Toda gravação/saída/remoção passa por aqui, uma de cada vez, sem derrubar as seguintes. */
+function enqueue<T>(task: () => Promise<T>, fallback: T): Promise<T> {
+  const next = writeChain.then(task, task);
+  writeChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next.catch(() => fallback);
+}
+
+async function writeQueueTask(
   store: KeyValueStore,
   queue: SessionQueue,
   previousSessionId?: string | null,
-): Promise<boolean> {
-  const run = async (): Promise<boolean> => {
+): Promise<StoreWriteResult> {
+  try {
     const existing = await readStoredQueue(store, queue.studentId, queue.sessionId);
-    if (existing.status === "invalid" || existing.status === "failed") return false;
+    if (existing.status === "invalid" || existing.status === "failed") return "notSaved";
     const list = await listStoredSessions(store, queue.studentId);
     const listReadable = list.status === "ok" || list.status === "empty";
     const ids = new Set(list.status === "ok" ? list.sessionIds : []);
@@ -151,7 +158,7 @@ export function writeStoredQueue(
       }
       await store.removeItem?.(key);
       if (oldKey && store.removeItem) await store.removeItem(oldKey);
-      return listReadable;
+      return listReadable ? "saved" : "savedListUnreadable";
     }
 
     // 1) fila nova
@@ -169,30 +176,44 @@ export function writeStoredQueue(
     }
     // 3) só então apaga a chave antiga
     if (oldKey && store.removeItem) await store.removeItem(oldKey);
-    return listOk;
-  };
-  const next = writeChain.then(run, run);
-  writeChain = next.then(
-    (value) => value,
-    () => false,
-  );
-  return next;
+    return listOk ? "saved" : "savedListUnreadable";
+  } catch {
+    // aparelho cheio / armazenamento indisponível: não gravou, sem exceção solta
+    return "notSaved";
+  }
+}
+
+/**
+ * Grava a fila (uma de cada vez, em sequência) e devolve o que aconteceu:
+ * `saved` (fila e lista), `savedListUnreadable` (fila gravada, lista ilegível e intocada)
+ * ou `notSaved` (nada gravado: fila guardada inválida, falha de leitura ou erro ao gravar).
+ */
+export function writeStoredQueue(
+  store: KeyValueStore,
+  queue: SessionQueue,
+  previousSessionId?: string | null,
+): Promise<StoreWriteResult> {
+  return enqueue(() => writeQueueTask(store, queue, previousSessionId), "notSaved");
 }
 
 /**
  * Treino encerrado ou cancelado em outro aparelho: com a confirmação do servidor e a
  * fila sem nenhuma operação, sai da lista e a fila guardada é apagada. Se tiver
  * operação guardada, fica. Falha de rede não conta como confirmação.
+ * A leitura e a decisão acontecem DENTRO da sequência de gravação (uma série gravada
+ * no meio não é apagada).
  */
-export async function forgetClosedSession(
+export function forgetClosedSession(
   store: KeyValueStore,
   studentId: string,
   sessionId: string,
   lookup: ActiveSessionLookup,
-): Promise<boolean> {
-  if (!serverConfirmedClosed(lookup, sessionId)) return false;
-  const read = await readStoredQueue(store, studentId, sessionId);
-  if (read.status !== "ok") return false;
-  if (read.queue.ops.length > 0) return false;
-  return writeStoredQueue(store, { ...read.queue, closing: true, ops: [] });
+): Promise<StoreWriteResult> {
+  return enqueue(async (): Promise<StoreWriteResult> => {
+    if (!serverConfirmedClosed(lookup, sessionId)) return "notSaved";
+    const read = await readStoredQueue(store, studentId, sessionId);
+    if (read.status !== "ok") return "notSaved";
+    if (read.queue.ops.length > 0) return "notSaved";
+    return writeQueueTask(store, { ...read.queue, closing: true, ops: [] });
+  }, "notSaved");
 }

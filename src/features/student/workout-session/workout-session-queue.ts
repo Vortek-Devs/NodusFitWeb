@@ -827,6 +827,10 @@ export function parseStoredQueue(raw: string | null | undefined): ParseQueueResu
     (item.closeConfirmed === undefined || typeof item.closeConfirmed === "boolean") &&
     Array.isArray(item.ops);
   if (!okBase) return { status: "invalid" };
+  // opId repetido: cópias idênticas ficam numa só; mesmo opId com conteúdo diferente
+  // não é escolhido em silêncio — a fila vira inválida (e não é sobrescrita).
+  const seenOpIds = new Map<string, string>();
+  const uniqueOps: SessionQueueOp[] = [];
   for (const rawOp of item.ops as unknown[]) {
     if (typeof rawOp !== "object" || rawOp === null) return { status: "invalid" };
     const op = rawOp as Record<string, unknown>;
@@ -842,12 +846,21 @@ export function parseStoredQueue(raw: string | null | undefined): ParseQueueResu
       op.payload !== null &&
       (op.state === "pending" || op.state === "stuck");
     if (!okOp) return { status: "invalid" };
+    const fingerprint = JSON.stringify(rawOp);
+    const previous = seenOpIds.get(op.opId as string);
+    if (previous !== undefined) {
+      if (previous !== fingerprint) return { status: "invalid" };
+      continue;
+    }
+    seenOpIds.set(op.opId as string, fingerprint);
+    uniqueOps.push(rawOp as SessionQueueOp);
   }
   const queue = item as unknown as SessionQueue;
   return {
     status: "ok",
     queue: {
       ...queue,
+      ops: uniqueOps,
       appliedSetKeys: Array.isArray(queue.appliedSetKeys)
         ? queue.appliedSetKeys.filter((key): key is string => typeof key === "string")
         : [],
