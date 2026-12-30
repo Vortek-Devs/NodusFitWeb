@@ -129,7 +129,7 @@ describe("public/sw.js", () => {
     expect(harness.addAllCalls).toEqual([
       {
         name: trainingCacheName,
-        urls: ["/student/workout", "/manifest.webmanifest", "/favicon.ico"],
+        urls: ["/manifest.webmanifest", "/favicon.ico"],
       },
     ]);
     // No primeiro install o navegador ativa sozinho; o install nunca chama skipWaiting.
@@ -163,7 +163,7 @@ describe("public/sw.js", () => {
     expect(source).toContain("hasAuthorizationHeader");
     expect(source).toContain("self.clients.claim()");
     expect(source).toContain(
-      'const APP_SHELL_URLS = [TRAINING_PATH, "/manifest.webmanifest", "/favicon.ico"];',
+      'const APP_SHELL_URLS = ["/manifest.webmanifest", "/favicon.ico"];',
     );
   });
 
@@ -234,6 +234,35 @@ describe("public/sw.js", () => {
     );
   });
 
+  it("guarda a página personalizada do treino mesmo com cache-control private/no-store (para abrir offline)", async () => {
+    const harness = createHarness();
+    const onFetch = harness.listeners.get("fetch");
+    const request = { method: "GET", url: "https://app.example/student/workout" };
+    harness.fetchMock.mockResolvedValueOnce(
+      new Response("personalizada", {
+        status: 200,
+        headers: {
+          "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
+        },
+      }),
+    );
+    const respondWith = vi.fn();
+    onFetch?.({ request, respondWith, waitUntil: vi.fn() });
+    await respondWith.mock.calls[0]?.[0];
+    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url)).toBe(true);
+    // fora da tela do treino (/_next/static com no-store) continua sem guardar
+    const asset = { method: "GET", url: "https://app.example/_next/static/chunk.js" };
+    harness.fetchMock.mockResolvedValueOnce(
+      new Response("asset", { status: 200, headers: { "cache-control": "no-store" } }),
+    );
+    const respondAsset = vi.fn();
+    onFetch?.({ request: asset, respondWith: respondAsset, waitUntil: vi.fn() });
+    await respondAsset.mock.calls[0]?.[0];
+    expect(harness.cachesByName.get(staticCacheName)?.has(asset.url) ?? false).toBe(
+      false,
+    );
+  });
+
   it("does not intercept the legacy training path or mutating requests", () => {
     const harness = createHarness();
     const onFetch = harness.listeners.get("fetch");
@@ -298,7 +327,7 @@ describe("public/sw.js", () => {
     expect(harness.fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not cache responses marked no-store, private or no-cache", async () => {
+  it("does not cache static assets marked no-store, private or no-cache (a página do treino é a exceção)", async () => {
     for (const cacheControl of ["no-store", "private, max-age=0", "no-cache"]) {
       const harness = createHarness();
       const onFetch = harness.listeners.get("fetch");
@@ -309,11 +338,13 @@ describe("public/sw.js", () => {
         }),
       );
       const respondWith = vi.fn();
-      const request = { method: "GET", url: "https://app.example/student/workout" };
+      const request = { method: "GET", url: "https://app.example/_next/static/chunk.js" };
       onFetch?.({ request, respondWith, waitUntil: vi.fn() });
       const response = await (respondWith.mock.calls[0]?.[0] as Promise<Response>);
       expect(await response.text()).toBe("private");
-      expect(harness.cachesByName.get(trainingCacheName)?.has(request.url)).toBe(false);
+      expect(harness.cachesByName.get(staticCacheName)?.has(request.url) ?? false).toBe(
+        false,
+      );
     }
   });
 

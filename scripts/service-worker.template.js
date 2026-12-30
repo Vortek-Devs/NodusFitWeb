@@ -7,7 +7,10 @@ const TRAINING_CACHE = `${CACHE_VERSION}-training`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const TRAINING_PATH = "/student/workout";
 // Só rotas públicas do shell offline: nunca incluir /api nem páginas de sessão/autenticação.
-const APP_SHELL_URLS = [TRAINING_PATH, "/manifest.webmanifest", "/favicon.ico"];
+// A página /student/workout é personalizada (leva o aluno da sessão): NÃO entra no precache
+// do install. Ela é guardada pelo handler de fetch na visita online (networkFirst com
+// allowPrivate) e o cache é apagado no logout (clearServiceWorkerCaches).
+const APP_SHELL_URLS = ["/manifest.webmanifest", "/favicon.ico"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -59,7 +62,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.pathname === TRAINING_PATH) {
-    event.respondWith(networkFirst(request, TRAINING_CACHE));
+    // página personalizada: guarda mesmo com cache-control private/no-store (senão não
+    // abriria sem internet); o cache é limpo no logout para não servir a outro aluno
+    event.respondWith(networkFirst(request, TRAINING_CACHE, { allowPrivate: true }));
     return;
   }
 
@@ -87,11 +92,12 @@ function hasAuthorizationHeader(request) {
 
 // Não guarda respostas privadas, sem cache ou que carreguem cookie de sessão (Set-Cookie não é
 // exposto pelo fetch do navegador, mas a checagem protege qualquer ambiente que o exponha).
-function isCacheableResponse(response) {
+function isCacheableResponse(response, allowPrivate = false) {
   if (!response?.ok) return false;
   const headers = response.headers;
   if (!headers) return false;
   if (typeof headers.has === "function" && headers.has("set-cookie")) return false;
+  if (allowPrivate) return true;
   const cacheControl =
     typeof headers.get === "function"
       ? (headers.get("cache-control") || "").toLowerCase()
@@ -99,13 +105,14 @@ function isCacheableResponse(response) {
   return !/\b(no-store|private|no-cache)\b/.test(cacheControl);
 }
 
-async function networkFirst(request, cacheName) {
+async function networkFirst(request, cacheName, options = {}) {
   const cache = await caches.open(cacheName);
+  const allowPrivate = options.allowPrivate === true;
 
   try {
     const response = await fetch(request);
 
-    if (isCacheableResponse(response)) {
+    if (isCacheableResponse(response, allowPrivate)) {
       await cache.put(request, response.clone());
     }
 

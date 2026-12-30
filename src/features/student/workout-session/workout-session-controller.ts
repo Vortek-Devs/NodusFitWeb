@@ -224,8 +224,54 @@ export function parseStoredScreen(raw: string | null | undefined): StoredScreen 
   ) {
     return null;
   }
+  if (plan.exercises.length === 0) return null;
+  if (progress.exercises.length !== plan.exercises.length) return null;
+  for (const rawItem of progress.exercises) {
+    if (!isRecord(rawItem)) return null;
+    const total = rawItem.totalSets;
+    const done = rawItem.doneSets;
+    if (typeof total !== "number" || typeof done !== "number") return null;
+    if (!Number.isInteger(total) || !Number.isInteger(done)) return null;
+    if (total < 1 || done < 0 || done > total) return null;
+  }
+  const currentIndex = progress.currentExerciseIndex;
+  if (
+    !Number.isInteger(currentIndex) ||
+    currentIndex < 0 ||
+    currentIndex >= plan.exercises.length
+  ) {
+    return null;
+  }
+  if (progress.rest !== null && progress.rest !== undefined) {
+    if (!isRecord(progress.rest)) return null;
+    for (const field of [
+      "ownerExerciseIndex",
+      "nextExerciseIndex",
+      "nextSetNumber",
+      "totalMs",
+      "remainingWhenPausedMs",
+      "startedAtMs",
+      "pausedTotalMs",
+    ]) {
+      if (typeof progress.rest[field] !== "number") return null;
+    }
+    const endsAt = progress.rest.endsAtMs;
+    const pausedAt = progress.rest.pausedAtMs;
+    if (endsAt !== null && typeof endsAt !== "number") return null;
+    if (pausedAt !== null && typeof pausedAt !== "number") return null;
+  }
   if (typeof value.startedAtMs !== "number") return null;
   if (!Array.isArray(value.recorded)) return null;
+  if (value.recorded.length !== plan.exercises.length) return null;
+  if (
+    value.draft !== null &&
+    value.draft !== undefined &&
+    (!isRecord(value.draft) ||
+      (value.draft.loadKg !== null && typeof value.draft.loadKg !== "number") ||
+      (value.draft.reps !== null && typeof value.draft.reps !== "number"))
+  ) {
+    return null;
+  }
   const recorded: RecordedSet[][] = [];
   for (const rawList of value.recorded) {
     if (!Array.isArray(rawList)) return null;
@@ -280,6 +326,21 @@ export function missingReps(state: SessionState): boolean {
   if (progress.finished || progress.rest !== null) return false;
   const current = currentSetValues(state.screen);
   return current !== null && current.values.reps === null;
+}
+
+/**
+ * Qual fila guardada a tela retoma: a aberta; senão uma encerrada que ainda tem envio
+ * pendente. Encerrada só com série stuck fica guardada mas não prende o aluno (ele
+ * começa o treino do dia normalmente).
+ */
+export function pickStoredQueue(queues: SessionQueue[]): SessionQueue | null {
+  return (
+    queues.find((queue) => !queue.closing) ??
+    queues.find(
+      (queue) => queue.closing && queue.ops.some((op) => op.state === "pending"),
+    ) ??
+    null
+  );
 }
 
 export function planToScreenExercises(plan: WorkoutPlan): ScreenExercise[] {
@@ -349,6 +410,13 @@ export function completeCurrentSet(
   if (current.values.reps === null) return state;
   const repsCompleted = current.values.reps;
   const loadKg = current.values.loadKg;
+  // A fila e a tela são gravadas em sequência: se o app morreu entre as duas, a chave
+  // da série já está na fila mas o progresso ainda não. Nesse caso NÃO cria outra
+  // operação — só avança a tela (senão "Concluir série" ficaria sem efeito para sempre).
+  const dedupeKey = `add:${exercise.templateExerciseId}:${setNumber}`;
+  const alreadyQueued =
+    queue.appliedSetKeys.includes(dedupeKey) ||
+    queue.ops.some((op) => op.kind === "ADD_SET" && op.dedupeKey === dedupeKey);
   const nextQueue = enqueueAddSet(queue, {
     opId: newId(),
     setLogId: newId(),
@@ -360,8 +428,8 @@ export function completeCurrentSet(
     restSecondsActual: screen.pendingRestActual,
     recordedAt: new Date(now).toISOString(),
   });
-  // toque duplo / série já aplicada / depois do encerramento: nada muda
-  if (nextQueue === queue) return state;
+  if (nextQueue === queue && !alreadyQueued) return state; // encerrando: nada muda
+  if (nextQueue === queue && queue.closing) return state;
 
   const nextProgress = completeSet(progress, { restSeconds: exercise.restSeconds, now });
   const recorded = screen.recorded.map((list, itemIndex) =>

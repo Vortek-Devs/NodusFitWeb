@@ -18,6 +18,7 @@ import {
   missingReps,
   newSessionState,
   parseStoredScreen,
+  pickStoredQueue,
   restTransition,
   retrySession,
   type SessionState,
@@ -285,8 +286,7 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
         return;
       }
       setSavedProblems(listing.problems.length > 0);
-      const restored =
-        listing.queues.find((queue) => !queue.closing) ?? listing.queues[0];
+      const restored = pickStoredQueue(listing.queues);
       if (restored) {
         const screenText = await readScreenText(textStore, studentId, restored.sessionId);
         if (cancelled) return;
@@ -446,8 +446,11 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
       return;
     }
     const retried = retrySession(current);
-    void applyState(retried === current ? current : retried);
-    void runSyncRef.current(retried.queue);
+    if (retried === current) {
+      void runSyncRef.current(current.queue);
+      return;
+    }
+    void applyState(retried);
   }, [applyState, persist, saveFailed]);
 
   const handleFinish = useCallback(() => {

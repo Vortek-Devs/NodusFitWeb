@@ -11,6 +11,7 @@ import {
   newSessionState,
   type PlanExercise,
   parseStoredScreen,
+  pickStoredQueue,
   restTransition,
   retrySession,
   type StoredScreen,
@@ -624,5 +625,74 @@ describe("Adendo 10 (5.1) — repetições sem valor", () => {
       title: "Série não aceita pelo servidor.",
       body: "Ela continua guardada no aparelho e não será reenviada sozinha.",
     });
+  });
+});
+
+describe("5.4 (revisão) — retomada, crash entre gravações e estado guardado inválido", () => {
+  it("pickStoredQueue: prefere a fila aberta; encerrada só com stuck não prende o aluno", () => {
+    const open = started().queue;
+    const closedStuck = {
+      ...open,
+      sessionId: "sess-2",
+      closing: true,
+      ops: open.ops.map((op) => ({
+        ...op,
+        state: "stuck" as const,
+        code: "PAYLOAD_INVALID",
+      })),
+    };
+    const closedPending = {
+      ...open,
+      sessionId: "sess-3",
+      closing: true,
+    };
+    expect(pickStoredQueue([])).toBeNull();
+    expect(pickStoredQueue([closedStuck])).toBeNull();
+    expect(pickStoredQueue([closedStuck, closedPending])?.sessionId).toBe("sess-3");
+    expect(pickStoredQueue([closedStuck, open])?.sessionId).toBe("sess-1");
+  });
+
+  it("crash entre gravar a fila e a tela: Concluir série avança a tela sem criar outra operação", () => {
+    const state = started();
+    const withOp = completeCurrentSet(state, { now: START + 1000, newId: ids() });
+    // simula a queda: a fila já tem a chave da série 1, a tela ainda está como antes
+    const crashed = { queue: withOp.queue, screen: state.screen };
+    const before = crashed.queue.ops.length;
+    const healed = completeCurrentSet(crashed, { now: START + 5000, newId: ids() });
+    expect(healed.queue.ops).toHaveLength(before); // nenhuma operação nova
+    expect(healed.queue).toEqual(withOp.queue);
+    expect(healed.screen.progress.exercises[0].doneSets).toBe(1);
+    expect(healed.screen.recorded[0]).toEqual([
+      { setNumber: 1, repsCompleted: 10, loadKg: 80, loadUnit: "KG" },
+    ]);
+    expect(healed.screen.progress.rest).not.toBeNull();
+    // e o toque duplo em seguida continua sem duplicar
+    expect(completeCurrentSet(healed, { now: START + 5200, newId: ids() })).toBe(healed);
+  });
+
+  it("parseStoredScreen recusa estado incoerente (não derruba a tela)", () => {
+    const screen = createScreenState(plan, START);
+    const good = JSON.parse(serializeScreen(screen));
+    expect(parseStoredScreen(JSON.stringify(good))).not.toBeNull();
+    const wrongCount = {
+      ...good,
+      progress: { ...good.progress, exercises: good.progress.exercises.slice(1) },
+    };
+    expect(parseStoredScreen(JSON.stringify(wrongCount))).toBeNull();
+    const wrongIndex = {
+      ...good,
+      progress: { ...good.progress, currentExerciseIndex: 9 },
+    };
+    expect(parseStoredScreen(JSON.stringify(wrongIndex))).toBeNull();
+    const wrongRecorded = { ...good, recorded: [] };
+    expect(parseStoredScreen(JSON.stringify(wrongRecorded))).toBeNull();
+    const wrongDone = {
+      ...good,
+      progress: {
+        ...good.progress,
+        exercises: [{ totalSets: 2, doneSets: 5 }, good.progress.exercises[1]],
+      },
+    };
+    expect(parseStoredScreen(JSON.stringify(wrongDone))).toBeNull();
   });
 });
