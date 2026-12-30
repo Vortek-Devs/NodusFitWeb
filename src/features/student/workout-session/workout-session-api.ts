@@ -66,21 +66,6 @@ export function toSyncResults(payload: unknown): SyncResultItem[] | null {
   return items;
 }
 
-/** `fetch` com limite de tempo (10 s). */
-export async function fetchWithTimeout(
-  input: string,
-  init: RequestInit = {},
-  timeoutMs: number = NETWORK_TIMEOUT_MS,
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(input, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * Desfecho do envio:
  * - `ok`: a API respondeu e trouxe `results`;
@@ -101,13 +86,16 @@ export async function sendSyncBatch(
   batchId: string,
   operations: SessionQueueOp[],
 ): Promise<SyncSendOutcome> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
   try {
-    const response = await fetchWithTimeout(`${API_BASE}v1/sync/operations`, {
+    const response = await fetch(`${API_BASE}v1/sync/operations`, {
       method: "POST",
       credentials: "include",
       cache: "no-store",
       headers: { accept: "application/json", "content-type": "application/json" },
       body: JSON.stringify({ batchId, operations: operations.map(toWireOperation) }),
+      signal: controller.signal,
     });
     if (response.status === 401 || response.status === 403) return { status: "relogin" };
     if (response.status === 429 || response.status >= 500) return { status: "retry" };
@@ -118,6 +106,8 @@ export async function sendSyncBatch(
     return { status: "ok", results };
   } catch {
     return { status: "retry" };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -179,11 +169,14 @@ export function toRemoteSession(payload: unknown): RemoteSession | null {
 
 /** GET v1/app/sessions/active: `found` | `none` | `failed` (nunca lança). */
 export async function fetchActiveSession(): Promise<ActiveSessionLookup> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
   try {
-    const response = await fetchWithTimeout(`${API_BASE}v1/app/sessions/active`, {
+    const response = await fetch(`${API_BASE}v1/app/sessions/active`, {
       credentials: "include",
       cache: "no-store",
       headers: { accept: "application/json" },
+      signal: controller.signal,
     });
     if (!response.ok) return { status: "failed" };
     const payload: unknown = await response.json();
@@ -195,5 +188,7 @@ export async function fetchActiveSession(): Promise<ActiveSessionLookup> {
     return session ? { status: "found", session } : { status: "failed" };
   } catch {
     return { status: "failed" };
+  } finally {
+    clearTimeout(timer);
   }
 }

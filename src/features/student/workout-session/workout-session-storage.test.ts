@@ -5,6 +5,7 @@ import {
   serializeQueue,
 } from "./workout-session-queue";
 import {
+  forgetClosedSession,
   type KeyValueStore,
   listStoredQueues,
   listStoredSessions,
@@ -69,6 +70,8 @@ describe("armazenamento da fila (Web)", () => {
       store.log.filter((entry) => entry.startsWith("set:") || entry.startsWith("del:")),
     ).toEqual([]);
 
+    // chave inválida não é sobrescrita (item 6): para gravar, a chave precisa estar livre
+    store.data.delete(key);
     const good = queue();
     await writeStoredQueue(store, good);
     const ok = await readStoredQueue(store, "aluno-1", "sess-1");
@@ -141,7 +144,7 @@ describe("Adendo 5, ponto 1 — lista de sessões por aluno (reabrir offline)", 
     // reabriu offline: não sabe o sessionId, descobre pela lista do aluno
     const list = await listStoredSessions(store, "aluno-1");
     expect(list.status).toBe("ok");
-    const queues = await listStoredQueues(store, "aluno-1");
+    const queues = (await listStoredQueues(store, "aluno-1")).queues;
     expect(queues).toHaveLength(1);
     expect(queues[0]).toEqual(q);
   });
@@ -150,7 +153,7 @@ describe("Adendo 5, ponto 1 — lista de sessões por aluno (reabrir offline)", 
     const store = memoryStore();
     await writeStoredQueue(store, queue("sess-1"));
     await writeStoredQueue(store, queue("sess-2"));
-    const queues = await listStoredQueues(store, "aluno-1");
+    const queues = (await listStoredQueues(store, "aluno-1")).queues;
     expect(queues.map((item) => item.sessionId).sort()).toEqual(["sess-1", "sess-2"]);
   });
 
@@ -158,7 +161,11 @@ describe("Adendo 5, ponto 1 — lista de sessões por aluno (reabrir offline)", 
     const store = memoryStore();
     await writeStoredQueue(store, queue("sess-1", "aluno-1"));
     expect((await listStoredSessions(store, "aluno-2")).status).toBe("empty");
-    expect(await listStoredQueues(store, "aluno-2")).toEqual([]);
+    expect(await listStoredQueues(store, "aluno-2")).toEqual({
+      listStatus: "empty",
+      queues: [],
+      problems: [],
+    });
   });
 
   it("adoção tira a sessão antiga e põe a nova; fila esvaziada sai da lista", async () => {
@@ -168,12 +175,99 @@ describe("Adendo 5, ponto 1 — lista de sessões por aluno (reabrir offline)", 
     await writeStoredQueue(store, adopted, "sess-local");
     const afterAdopt = await listStoredSessions(store, "aluno-1");
     expect(afterAdopt).toEqual({ status: "ok", sessionIds: ["sess-aberta"] });
-    // fila esvaziada (sem encerramento) sai da lista
+    // treino ABERTO que já enviou tudo (ops vazio, closing false) CONTINUA na lista
     await writeStoredQueue(store, { ...queue("sess-aberta"), ops: [] });
+    expect(await listStoredSessions(store, "aluno-1")).toEqual({
+      status: "ok",
+      sessionIds: ["sess-aberta"],
+    });
+    // só o ENCERRADO que já enviou tudo (ops vazio E closing) sai da lista e apaga a fila
+    await writeStoredQueue(store, { ...queue("sess-aberta"), ops: [], closing: true });
     expect(await listStoredSessions(store, "aluno-1")).toEqual({
       status: "ok",
       sessionIds: [],
     });
-    expect(store.data.has(studentSessionsKey("aluno-1"))).toBe(true);
+    expect(store.data.has(queueStorageKey("aluno-1", "sess-aberta"))).toBe(false);
+  });
+});
+
+describe("Adendo 6 (B0)", () => {
+  it("2: forgetClosedSession — servidor confirma fechada e fila sem operações sai da lista; com operação fica; failed não confirma", async () => {
+    const store = memoryStore();
+    const closed = { ...queue("sess-1"), ops: [] };
+    await writeStoredQueue(store, closed);
+    expect(
+      await forgetClosedSession(store, "aluno-1", "sess-1", { status: "failed" }),
+    ).toBe(false);
+    expect((await listStoredSessions(store, "aluno-1")).status).toBe("ok");
+    expect(
+      await forgetClosedSession(store, "aluno-1", "sess-1", { status: "none" }),
+    ).toBe(true);
+    expect(await listStoredSessions(store, "aluno-1")).toEqual({
+      status: "ok",
+      sessionIds: [],
+    });
+    expect(store.data.has(queueStorageKey("aluno-1", "sess-1"))).toBe(false);
+
+    const withOps = queue("sess-2");
+    await writeStoredQueue(store, withOps);
+    expect(
+      await forgetClosedSession(store, "aluno-1", "sess-2", { status: "none" }),
+    ).toBe(false);
+    const stillThere = await listStoredSessions(store, "aluno-1");
+    expect(stillThere.status === "ok" ? stillThere.sessionIds : []).toEqual(["sess-2"]);
+  });
+
+  it("3: lista ilegível não é sobrescrita: grava a fila, não toca na lista e devolve false", async () => {
+    const store = memoryStore();
+    await writeStoredQueue(store, queue("sess-1"));
+    store.data.set(studentSessionsKey("aluno-1"), "{lista-quebrada");
+    const saved = await writeStoredQueue(store, queue("sess-2"));
+    expect(saved).toBe(false);
+    expect(store.data.get(studentSessionsKey("aluno-1"))).toBe("{lista-quebrada");
+    expect(store.data.has(queueStorageKey("aluno-1", "sess-2"))).toBe(true);
+  });
+
+  it("4: interromper depois de cada gravação não perde série nem deixa invalid", async () => {
+    const base = memoryStore();
+    for (let crashAfter = 1; crashAfter <= 4; crashAfter += 1) {
+      base.data.clear();
+      base.log.length = 0;
+      let writes = 0;
+      const store: KeyValueStore = {
+        getItem: (key) => base.getItem(key),
+        setItem: (key, value) => {
+          writes += 1;
+          if (writes > crashAfter) throw new Error("caiu");
+          return base.setItem(key, value);
+        },
+        removeItem: (key) => base.removeItem?.(key),
+      };
+      const q = queue("sess-1");
+      await writeStoredQueue(store, q).catch(() => false);
+      const read = await readStoredQueue(base, "aluno-1", "sess-1");
+      expect(read.status).toBe("ok");
+      if (read.status === "ok") expect(read.queue.ops).toHaveLength(q.ops.length);
+    }
+  });
+
+  it("5: listStoredQueues não esconde problema (fila invalid vira problems; lista invalid vira listStatus)", async () => {
+    const store = memoryStore();
+    await writeStoredQueue(store, queue("sess-1"));
+    store.data.set(queueStorageKey("aluno-1", "sess-1"), "{quebrado");
+    const listing = await listStoredQueues(store, "aluno-1");
+    expect(listing.queues).toEqual([]);
+    expect(listing.problems).toEqual([{ sessionId: "sess-1", status: "invalid" }]);
+    store.data.set(studentSessionsKey("aluno-1"), "não é json");
+    expect((await listStoredQueues(store, "aluno-1")).listStatus).toBe("invalid");
+  });
+
+  it("6: fila guardada inválida não é sobrescrita pelo armazenamento", async () => {
+    const store = memoryStore();
+    const key = queueStorageKey("aluno-1", "sess-1");
+    store.data.set(key, "{quebrado");
+    const saved = await writeStoredQueue(store, queue("sess-1"));
+    expect(saved).toBe(false);
+    expect(store.data.get(key)).toBe("{quebrado");
   });
 });

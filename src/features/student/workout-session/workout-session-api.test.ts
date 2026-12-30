@@ -248,3 +248,31 @@ describe("Adendo 5, pontos 7 e 8 — limite de tempo e erro que não é falta de
     }
   });
 });
+
+describe("Adendo 6, ponto 8 — Web: o limite de 10 s cobre também a leitura do corpo", () => {
+  it("resposta com cabeçalho ok mas corpo que nunca chega vira retry em 10 s", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_url: string, init?: RequestInit) => {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () => {
+                  reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+                });
+              }),
+          } as unknown as Response);
+        }),
+      );
+      const promise = sendSyncBatch("b", [sampleOp()]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await promise).toEqual({ status: "retry" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
