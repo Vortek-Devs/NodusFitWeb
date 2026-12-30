@@ -19,8 +19,27 @@ import {
   isoWeekdayFromCalendarDate,
 } from "@/features/student/student-home-presentation";
 import {
+  fetchActiveSession,
+  sendSyncBatch,
+} from "@/features/student/workout-session/workout-session-api";
+import {
+  parseStoredScreen,
+  stuckSetNotices,
+} from "@/features/student/workout-session/workout-session-controller";
+import {
+  retryStuck,
+  syncQueue,
+} from "@/features/student/workout-session/workout-session-queue";
+import {
+  readScreenText,
+  type TextStore,
+} from "@/features/student/workout-session/workout-session-screen-store";
+import {
+  forgetClosedSession,
   type KeyValueStore,
   listStoredQueues,
+  readStoredQueue,
+  writeStoredQueue,
 } from "@/features/student/workout-session/workout-session-storage";
 import type { StudentAccountIdentity } from "./student-account-menu";
 import { StudentAccountMenu } from "./student-account-menu";
@@ -57,6 +76,43 @@ function todayStorage(): KeyValueStore | null {
   }
 }
 
+const hojeTextStore: TextStore = {
+  get: async (key) => window.localStorage.getItem(key),
+  set: async (key, value) => window.localStorage.setItem(key, value),
+  remove: async (key) => window.localStorage.removeItem(key),
+};
+
+function dismissedNoticesKey(studentId: string): string {
+  return `nodusfit.treino.aviso-entendido.v1.${studentId}`;
+}
+
+function readDismissed(studentId: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(dismissedNoticesKey(studentId)) ?? "[]",
+    );
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function newOperationId(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+  } catch {
+    // segue
+  }
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** Série recusada que sobrou de um treino encerrado (aviso da aba Hoje, Adendo 11.1.1). */
+export type RejectedNotice = { sessionId: string; opId: string; text: string };
+
 /** Botão principal da aba Hoje: "Continuar treino" com fila guardada; "Começar treino" com treino do dia. */
 export function StudentWorkoutAction({ continueSession }: { continueSession: boolean }) {
   const router = useRouter();
@@ -82,23 +138,107 @@ export function StudentTodayClient({
   const [today, setToday] = useState<LocalToday | null>(null);
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [openSession, setOpenSession] = useState(false);
+  const [rejected, setRejected] = useState<RejectedNotice[]>([]);
   const requestRef = useRef<AbortController | null>(null);
   const loadedDateRef = useRef<string | null>(null);
 
   // "Continuar treino": fila guardada deste aluno, mesmo sem internet (só o aparelho).
+  // Também recolhe as séries recusadas que sobraram de treino encerrado (aviso).
   const refreshOpenSession = useCallback(() => {
     const store = todayStorage();
     if (!studentId || !store) {
       setOpenSession(false);
+      setRejected([]);
       return;
     }
     void listStoredQueues(store, studentId).then(
-      (listing) => {
+      async (listing) => {
         setOpenSession(listing.queues.some((queue) => !queue.closing));
+        const dismissed = readDismissed(studentId);
+        const notices: RejectedNotice[] = [];
+        for (const queue of listing.queues) {
+          const hasStuck = queue.ops.some(
+            (op) => op.kind === "ADD_SET" && op.state === "stuck",
+          );
+          if (!queue.closing || !hasStuck) continue;
+          const screenRead = await readScreenText(
+            hojeTextStore,
+            studentId,
+            queue.sessionId,
+          );
+          const screen =
+            screenRead.status === "ok" ? parseStoredScreen(screenRead.text) : null;
+          for (const notice of stuckSetNotices(
+            queue,
+            (id) =>
+              screen?.plan.exercises.find((ex) => ex.templateExerciseId === id)?.name ??
+              null,
+          )) {
+            if (dismissed.includes(notice.opId)) continue;
+            notices.push({
+              sessionId: queue.sessionId,
+              opId: notice.opId,
+              text: notice.text,
+            });
+          }
+        }
+        setRejected(notices);
       },
-      () => setOpenSession(false),
+      () => {
+        setOpenSession(false);
+        setRejected([]);
+      },
     );
   }, [studentId]);
+
+  const dismissNotice = useCallback(
+    (opId: string) => {
+      if (!studentId) return;
+      try {
+        const ids = [...new Set([...readDismissed(studentId), opId])];
+        window.localStorage.setItem(dismissedNoticesKey(studentId), JSON.stringify(ids));
+      } catch {
+        // só esconde nesta sessão
+      }
+      setRejected((list) => list.filter((notice) => notice.opId !== opId));
+    },
+    [studentId],
+  );
+
+  const retryRejected = useCallback(
+    async (sessionId: string) => {
+      const store = todayStorage();
+      if (!studentId || !store) return;
+      const read = await readStoredQueue(store, studentId, sessionId);
+      if (read.status !== "ok") return;
+      // repete a MESMA fila (mesmo opId/SetLogId): stuck -> pending e envia
+      const retried = retryStuck(read.queue);
+      await writeStoredQueue(store, retried);
+      const outcome = await syncQueue(retried, {
+        sendBatch: async (batchId, operations) => {
+          const result = await sendSyncBatch(batchId, operations);
+          return result.status === "ok" ? { results: result.results } : null;
+        },
+        readActiveSession: () => fetchActiveSession(),
+        newId: newOperationId,
+        saveQueue: async (current) => {
+          await writeStoredQueue(store, current);
+        },
+        readQueue: async () => {
+          const fresh = await readStoredQueue(store, studentId, sessionId);
+          return fresh.status === "ok" ? fresh.queue : null;
+        },
+      });
+      if (outcome.status === "synced") {
+        await writeStoredQueue(store, outcome.queue);
+        if (outcome.queue.closing && outcome.queue.ops.length === 0) {
+          await forgetClosedSession(store, studentId, sessionId, { status: "none" });
+        }
+      }
+      refreshOpenSession();
+    },
+    [refreshOpenSession, studentId],
+  );
 
   const loadToday = useCallback(() => {
     requestRef.current?.abort();
@@ -260,6 +400,29 @@ export function StudentTodayClient({
           todayLabel={todayLabel}
         />
       ) : null}
+
+      {rejected.map((notice) => (
+        <div className="ws-notice ws-notice-danger" key={notice.opId} role="alert">
+          <p className="ws-notice-title">Série não aceita pelo servidor</p>
+          <p className="ws-notice-body">{notice.text}</p>
+          <div className="ws-notice-actions">
+            <button
+              className="ws-notice-action"
+              onClick={() => void retryRejected(notice.sessionId)}
+              type="button"
+            >
+              Tentar de novo
+            </button>
+            <button
+              className="ws-notice-action"
+              onClick={() => dismissNotice(notice.opId)}
+              type="button"
+            >
+              Entendi
+            </button>
+          </div>
+        </div>
+      ))}
     </>
   );
 }

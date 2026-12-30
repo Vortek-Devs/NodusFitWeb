@@ -18,6 +18,7 @@ import {
   screenModelFrom,
   serializeScreen,
   sessionFinished,
+  stuckSetNotices,
   type WorkoutPlan,
 } from "./workout-session-controller";
 import { enqueueAddSet } from "./workout-session-queue";
@@ -97,7 +98,12 @@ describe("controlador do treino em andamento (B1.c)", () => {
     ]);
     expect(state.screen.progress.rest?.ownerExerciseIndex).toBe(0);
     const model = screenModelFrom(state.screen, { now: START + 1000, contentWidth: 350 });
-    expect(model.rows[0]).toEqual({ number: 1, state: "done", detail: "80 kg × 10" });
+    expect(model.rows[0]).toEqual({
+      number: 1,
+      state: "done",
+      status: "done",
+      detail: "80 kg × 10",
+    });
     expect(model.rest?.timeText).toBe("01:30");
   });
 
@@ -126,7 +132,12 @@ describe("controlador do treino em andamento (B1.c)", () => {
       contentWidth: 350,
     });
     expect(model.exercise.prescription).toBe("2 séries × 10 repetições · 80 kg");
-    expect(model.rows[0]).toEqual({ number: 1, state: "done", detail: "75 kg × 8" });
+    expect(model.rows[0]).toEqual({
+      number: 1,
+      state: "done",
+      status: "done",
+      detail: "75 kg × 8",
+    });
   });
 
   it("reabrir no meio do descanso: o tempo continua correndo pelo horário de término", () => {
@@ -694,5 +705,75 @@ describe("5.4 (revisão) — retomada, crash entre gravações e estado guardado
       },
     };
     expect(parseStoredScreen(JSON.stringify(wrongDone))).toBeNull();
+  });
+});
+
+describe("Adendo 11 — séries recusadas / não gravadas na linha e aviso da aba Hoje", () => {
+  it("stuckSetNotices: exercício, número da série, carga e repetições", () => {
+    const state = started();
+    const withAdds = completeCurrentSet(state, { now: START + 1000, newId: ids() });
+    const rejected: typeof withAdds.queue = {
+      ...withAdds.queue,
+      ops: withAdds.queue.ops.map((op) =>
+        op.kind === "ADD_SET"
+          ? { ...op, state: "stuck" as const, code: "PAYLOAD_INVALID" }
+          : op,
+      ),
+    };
+    const notices = stuckSetNotices(rejected, (id) =>
+      id === "ex-1" ? "Supino reto" : null,
+    );
+    expect(notices).toHaveLength(1);
+    expect(notices[0].text).toBe("Supino reto · Série 1 · 80 kg × 10");
+    expect(notices[0].setNumber).toBe(1);
+    // carga nula e sem nome conhecido
+    const noLoad = {
+      ...rejected,
+      ops: rejected.ops.map((op) =>
+        op.kind === "ADD_SET"
+          ? {
+              ...op,
+              payload: { ...op.payload, loadKg: undefined },
+              dedupeKey: op.dedupeKey,
+            }
+          : op,
+      ),
+    };
+    expect(stuckSetNotices(noLoad, () => null)[0].text).toBe(
+      "Exercício · Série 1 · 10 repetições",
+    );
+    // operação pendente não entra
+    expect(stuckSetNotices(withAdds.queue, () => "Supino reto")).toEqual([]);
+  });
+
+  it("screenModelFrom: linha vira Recusada (fila stuck) ou Não gravada (falhou no aparelho)", () => {
+    const state = completeCurrentSet(started(), { now: START + 1000, newId: ids() });
+    const resting = restTransition(state, "skip", START + 2000);
+    const rejected = {
+      ...resting.queue,
+      ops: resting.queue.ops.map((op) =>
+        op.kind === "ADD_SET"
+          ? { ...op, state: "stuck" as const, code: "PAYLOAD_INVALID" }
+          : op,
+      ),
+    };
+    const model = screenModelFrom(resting.screen, {
+      now: START + 3000,
+      contentWidth: 350,
+      queue: rejected,
+    });
+    expect(model.rows[0]).toMatchObject({ number: 1, state: "done", status: "rejected" });
+    const unsaved = screenModelFrom(resting.screen, {
+      now: START + 3000,
+      contentWidth: 350,
+      queue: resting.queue,
+      unsavedSetNumber: 2,
+    });
+    expect(unsaved.rows[0].status).toBe("done");
+    expect(unsaved.rows[1]).toMatchObject({
+      number: 2,
+      state: "current",
+      status: "unsaved",
+    });
   });
 });

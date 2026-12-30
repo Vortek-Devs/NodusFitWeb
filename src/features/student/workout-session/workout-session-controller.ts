@@ -1,6 +1,7 @@
 import {
   applyRestAction,
   completeSet,
+  formatKg,
   initialProgress,
   prescriptionText,
   type RestAction,
@@ -343,6 +344,45 @@ export function pickStoredQueue(queues: SessionQueue[]): SessionQueue | null {
   );
 }
 
+/** Série recusada (stuck) guardada na fila: texto com exercício, série, carga e repetições. */
+export type StuckSetNotice = {
+  opId: string;
+  exerciseId: string;
+  setNumber: number;
+  text: string;
+};
+
+export function stuckSetNotices(
+  queue: SessionQueue,
+  exerciseName: (templateExerciseId: string) => string | null,
+): StuckSetNotice[] {
+  const notices: StuckSetNotice[] = [];
+  for (const op of queue.ops) {
+    if (op.kind !== "ADD_SET" || op.state !== "stuck") continue;
+    const exerciseId =
+      typeof op.payload.workoutTemplateVersionExerciseId === "string"
+        ? op.payload.workoutTemplateVersionExerciseId
+        : "";
+    const name = exerciseName(exerciseId) ?? "Exercício";
+    const setNumber = Number(op.payload.setNumber);
+    const reps =
+      typeof op.payload.repsCompleted === "number" ? op.payload.repsCompleted : null;
+    const load =
+      typeof op.payload.loadKg === "number" ? `${formatKg(op.payload.loadKg)} kg` : null;
+    const detail =
+      load !== null && reps !== null
+        ? `${load} × ${reps}`
+        : (load ?? (reps !== null ? `${reps} repetições` : "–"));
+    notices.push({
+      opId: op.opId,
+      exerciseId,
+      setNumber,
+      text: `${name} · Série ${setNumber} · ${detail}`,
+    });
+  }
+  return notices;
+}
+
 export function planToScreenExercises(plan: WorkoutPlan): ScreenExercise[] {
   return plan.exercises.map((exercise) => ({
     name: exercise.name,
@@ -365,11 +405,35 @@ export function planToScreenExercises(plan: WorkoutPlan): ScreenExercise[] {
 /** Modelo da tela a partir do estado guardado (o mesmo desenho na Web e no App). */
 export function screenModelFrom(
   screen: StoredScreen,
-  { now, contentWidth }: { now: number; contentWidth: number },
+  {
+    now,
+    contentWidth,
+    queue = null,
+    unsavedSetNumber = null,
+  }: {
+    now: number;
+    contentWidth: number;
+    /** Fila: séries stuck do exercício atual aparecem como "Recusada" na linha. */
+    queue?: SessionQueue | null;
+    /** Série que falhou ao gravar no aparelho ("Não gravada"). */
+    unsavedSetNumber?: number | null;
+  },
 ): WorkoutScreenModel {
   const end = screen.finishedAtMs ?? now;
   const elapsedSeconds = Math.max(0, Math.floor((end - screen.startedAtMs) / 1000));
   const current = currentSetValues(screen);
+  const index = screen.progress.currentExerciseIndex;
+  const exercise = screen.plan.exercises[index];
+  const rowStatuses: Record<number, "unsaved" | "rejected"> = {};
+  if (queue && exercise) {
+    for (const op of queue.ops) {
+      if (op.kind !== "ADD_SET" || op.state !== "stuck") continue;
+      if (op.dedupeKey === `add:${exercise.templateExerciseId}:${op.payload.setNumber}`) {
+        rowStatuses[Number(op.payload.setNumber)] = "rejected";
+      }
+    }
+  }
+  if (unsavedSetNumber !== null) rowStatuses[unsavedSetNumber] = "unsaved";
   const model = buildWorkoutScreenModel({
     workoutName: screen.plan.name,
     exercises: planToScreenExercises(screen.plan),
@@ -377,8 +441,9 @@ export function screenModelFrom(
     elapsedSeconds,
     contentWidth,
     now,
-    recorded: screen.recorded[screen.progress.currentExerciseIndex] ?? [],
+    recorded: screen.recorded[index] ?? [],
     draft: current ? current.values : null,
+    rowStatuses,
   });
   return model;
 }

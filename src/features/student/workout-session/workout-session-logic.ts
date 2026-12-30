@@ -411,6 +411,8 @@ export function setsText(sets: number): string {
 }
 
 export function repsText(repsMin: number, repsMax: number): string {
+  // sem prescrição de repetições: "–" (Adendo 11.1.5)
+  if (repsMin <= 0 && repsMax <= 0) return "–";
   if (repsMin === repsMax) {
     return repsMin === 1 ? "1 repetição" : `${repsMin} repetições`;
   }

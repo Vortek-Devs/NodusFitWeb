@@ -136,6 +136,8 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   const [viewportWidth, setViewportWidth] = useState(390);
   const [retryKey, setRetryKey] = useState(0);
   const [repsWarning, setRepsWarning] = useState(false);
+  const pendingSaveRef = useRef<SessionState | null>(null);
+  const [, setPendingSaveTick] = useState(0);
 
   useEffect(() => {
     const update = () => setViewportWidth(window.innerWidth);
@@ -219,6 +221,9 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
       }
       const saved = await persist(next);
       setSaveFailed(!saved);
+    } catch {
+      // erro inesperado: a série continua na fila e a tela mostra o aviso que já existe
+      setSendStatus("retry");
     } finally {
       syncingRef.current = false;
       setSyncing(false);
@@ -228,11 +233,19 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   const applyState = useCallback(
     async (next: SessionState) => {
       if (sessionRef.current === next) return;
+      const saved = await persist(next);
+      if (!saved) {
+        // não avança e não abre descanso até gravar; "Tentar de novo" repete a MESMA fila
+        pendingSaveRef.current = next;
+        setSaveFailed(true);
+        setPendingSaveTick((value) => value + 1);
+        return;
+      }
+      pendingSaveRef.current = null;
       sessionRef.current = next;
       setSession(next);
-      const saved = await persist(next);
-      setSaveFailed(!saved);
-      if (saved) void runSyncRef.current(next.queue);
+      setSaveFailed(false);
+      void runSyncRef.current(next.queue);
     },
     [persist],
   );
@@ -396,15 +409,29 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   }, [applyState]);
 
   const metrics = screenMetrics(viewportWidth);
+  // Série que falhou ao gravar no aparelho ("Não gravada"): a tela não avançou, mas o
+  // pendente tem um doneSets a mais; o estado muda a cada falha (setPendingSaveTick).
+  let unsavedSetNumber: number | null = null;
+  {
+    const pending = pendingSaveRef.current;
+    if (saveFailed && pending && session) {
+      const index = session.screen.progress.currentExerciseIndex;
+      const done = session.screen.progress.exercises[index]?.doneSets ?? 0;
+      const pendingDone = pending.screen.progress.exercises[index]?.doneSets ?? 0;
+      if (pendingDone === done + 1) unsavedSetNumber = pendingDone;
+    }
+  }
   const model = useMemo(() => {
     if (!session) return null;
     const base = screenModelFrom(session.screen, {
       now,
       contentWidth: metrics.contentWidth,
+      queue: session.queue,
+      unsavedSetNumber,
     });
     if (session.queue.closing) return { ...base, primary: null, canEnd: false };
     return base;
-  }, [session, now, metrics.contentWidth]);
+  }, [session, now, metrics.contentWidth, unsavedSetNumber]);
   const notice = useMemo(() => {
     if (!session) return null;
     return buildScreenNotice({ queue: session.queue, sendStatus, saveFailed });
@@ -419,7 +446,10 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
       return;
     }
     setRepsWarning(false);
-    const next = completeCurrentSet(current, { now: Date.now(), newId });
+    // o mesmo instante para o fim do descanso e para o "now" da tela (primeiro quadro 01:30)
+    const timestamp = Date.now();
+    setNow(timestamp);
+    const next = completeCurrentSet(current, { now: timestamp, newId });
     if (next !== current) void applyState(next);
   }, [applyState]);
 
@@ -427,7 +457,9 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
     (action: RestAction) => {
       const current = sessionRef.current;
       if (!current) return;
-      const next = restTransition(current, action, Date.now());
+      const timestamp = Date.now();
+      setNow(timestamp);
+      const next = restTransition(current, action, timestamp);
       if (next !== current) void applyState(next);
     },
     [applyState],
@@ -437,11 +469,17 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
     const current = sessionRef.current;
     if (!current) return;
     if (saveFailed) {
-      // "notSaved": repete a gravação da MESMA fila (mesmo opId e SetLogId)
+      // "notSaved": repete a gravação da MESMA fila (mesmo opId e SetLogId) e só então avança
       void (async () => {
-        const saved = await persist(current);
-        setSaveFailed(!saved);
-        if (saved) void runSyncRef.current(current.queue);
+        const pending = pendingSaveRef.current;
+        if (!pending) return;
+        const saved = await persist(pending);
+        if (!saved) return;
+        pendingSaveRef.current = null;
+        sessionRef.current = pending;
+        setSession(pending);
+        setSaveFailed(false);
+        void runSyncRef.current(pending.queue);
       })();
       return;
     }
@@ -559,23 +597,17 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
         onRestPlus={() => handleRest("plus")}
         onSkipRest={() => handleRest("skip")}
         onToggleRestPause={() => handleRest("toggle-pause")}
+        noticeAction={
+          saveFailed || hasStuck(session.queue)
+            ? { label: "Tentar de novo", onClick: handleRetry }
+            : null
+        }
         primaryDisabled={syncing && session.queue.closing}
         repsWarning={repsWarning && missingReps(session)}
       />
       {savedProblems ? (
         <div className="ws-saved-warning" role="status">
           Alguns treinos guardados neste aparelho não puderam ser lidos.
-        </div>
-      ) : null}
-      {saveFailed || hasStuck(session.queue) ? (
-        <div className="ws-retry-bar">
-          <Button
-            className="ws-confirm-button"
-            onClick={handleRetry}
-            variant={saveFailed ? "default" : "outline"}
-          >
-            Tentar de novo
-          </Button>
         </div>
       ) : null}
     </>

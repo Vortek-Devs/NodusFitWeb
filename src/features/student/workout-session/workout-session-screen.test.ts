@@ -99,7 +99,12 @@ describe("modelo da tela do treino em andamento (B1.a)", () => {
       "current",
       "future",
     ]);
-    expect(model.rows[0]).toEqual({ number: 1, state: "done", detail: "80 kg × 10" });
+    expect(model.rows[0]).toEqual({
+      number: 1,
+      state: "done",
+      status: "done",
+      detail: "80 kg × 10",
+    });
     expect(model.rows[2].detail).toBeNull();
     expect(model.rows[3].detail).toBe("80 kg × 10");
     expect(model.activeSet).toEqual({ loadKg: 80, loadUnit: "KG", reps: 10 });
@@ -152,7 +157,12 @@ describe("modelo da tela do treino em andamento (B1.a)", () => {
     ).toBe("21,25 lb × 10");
     // série feita sem registro conhecido: linha sem detalhe
     const model = boardModel({ recorded: [] });
-    expect(model.rows[0]).toEqual({ number: 1, state: "done", detail: null });
+    expect(model.rows[0]).toEqual({
+      number: 1,
+      state: "done",
+      status: "done",
+      detail: null,
+    });
   });
 
   it("valores da série atual: prescrição por padrão; rascunho escolhido prevalece", () => {
@@ -338,5 +348,65 @@ describe("modelo da tela do treino em andamento (B1.a)", () => {
     expect(prescriptionText({ sets: 1, repsMin: 1, repsMax: 1, loadKg: null })).toBe(
       "1 série × 1 repetição · carga livre",
     );
+  });
+});
+
+describe("Adendo 11 — status da linha e prescrição sem repetições", () => {
+  it("sem prescrição de repetições mostra – (nunca 0 repetições)", () => {
+    const model = buildWorkoutScreenModel({
+      workoutName: "X",
+      exercises: [
+        exercise({ repsMin: 0, repsMax: 0, loadKg: null, sets: 2, lastTime: null }),
+      ],
+      progress: initialProgress([2]),
+      elapsedSeconds: 0,
+      contentWidth: 350,
+    });
+    expect(model.rows[1].detail).toBe("–");
+    expect(prescriptionText({ sets: 2, repsMin: 0, repsMax: 0, loadKg: null })).toBe(
+      "2 séries × – · carga livre",
+    );
+    const withLoad = buildWorkoutScreenModel({
+      workoutName: "X",
+      exercises: [
+        exercise({ repsMin: 0, repsMax: 0, loadKg: 40, sets: 2, lastTime: null }),
+      ],
+      progress: initialProgress([2]),
+      elapsedSeconds: 0,
+      contentWidth: 350,
+    });
+    expect(withLoad.rows[1].detail).toBe("40 kg · –");
+  });
+
+  it("rowStatuses marca a linha feita e a atual não gravada", () => {
+    const model = buildWorkoutScreenModel({
+      workoutName: "X",
+      exercises: [exercise()],
+      progress: initialProgress([4]),
+      elapsedSeconds: 0,
+      contentWidth: 350,
+      rowStatuses: { 1: "rejected" },
+    });
+    expect(model.rows[0]).toMatchObject({ state: "current", status: null });
+    const after = buildWorkoutScreenModel({
+      workoutName: "X",
+      exercises: [exercise()],
+      progress: {
+        currentExerciseIndex: 0,
+        exercises: [{ totalSets: 4, doneSets: 2 }],
+        rest: null,
+        finished: false,
+      },
+      elapsedSeconds: 0,
+      contentWidth: 350,
+      recorded: [
+        { setNumber: 1, repsCompleted: 10, loadKg: 80 },
+        { setNumber: 2, repsCompleted: 10, loadKg: 80 },
+      ],
+      rowStatuses: { 1: "rejected", 2: "unsaved" },
+    });
+    expect(after.rows[0]).toMatchObject({ state: "done", status: "rejected" });
+    expect(after.rows[1]).toMatchObject({ state: "done", status: "unsaved" });
+    expect(after.rows[2]).toMatchObject({ state: "current", status: null });
   });
 });

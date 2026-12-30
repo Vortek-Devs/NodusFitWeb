@@ -299,3 +299,62 @@ describe("Adendo 10 — repetições em –", () => {
     );
   });
 });
+
+describe("Adendo 11 — um só Encerrar treino, status na linha e ação no aviso", () => {
+  it("última série do último exercício: só o botão principal Encerrar treino", () => {
+    const one = [exercise({ sets: 1 })];
+    let progress = initialProgress([1]);
+    progress = completeSet(progress, { restSeconds: 0, now: 0 });
+    const model = buildWorkoutScreenModel({
+      workoutName: "X",
+      exercises: one,
+      progress,
+      elapsedSeconds: 0,
+      contentWidth: 350,
+    });
+    expect(model.primary).toEqual({ kind: "finish-workout", label: "Encerrar treino" });
+    render(<WorkoutScreenView model={model} />);
+    expect(screen.getAllByRole("button", { name: /Encerrar treino/ })).toHaveLength(1);
+    expect(document.querySelector(".ws-end")).toBeNull();
+  });
+
+  it("linha feita com status: Recusada e Não gravada (texto, não só cor)", () => {
+    const model = buildWorkoutScreenModel({
+      workoutName: "X",
+      exercises: [exercise()],
+      progress: {
+        currentExerciseIndex: 0,
+        exercises: [{ totalSets: 4, doneSets: 2 }],
+        rest: null,
+        finished: false,
+      },
+      elapsedSeconds: 0,
+      contentWidth: 350,
+      recorded: [
+        { setNumber: 1, repsCompleted: 10, loadKg: 80 },
+        { setNumber: 2, repsCompleted: 10, loadKg: 80 },
+      ],
+      rowStatuses: { 1: "rejected", 2: "unsaved" },
+    });
+    render(<WorkoutScreenView model={model} />);
+    expect(screen.getByText("Recusada")).toBeInTheDocument();
+    expect(screen.getByText("Não gravada")).toBeInTheDocument();
+    expect(screen.queryByText("Feito")).toBeNull();
+  });
+
+  it("aviso com ação no fluxo (Tentar de novo) e alert para erro", () => {
+    const onClick = vi.fn();
+    render(
+      <WorkoutScreenView
+        model={model01()}
+        notice={{ tone: "danger", title: "Série não aceita pelo servidor.", body: "x" }}
+        noticeAction={{ label: "Tentar de novo", onClick }}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Série não aceita pelo servidor.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+});

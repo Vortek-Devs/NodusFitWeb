@@ -68,9 +68,14 @@ export type RecordedSet = {
   loadUnit?: "KG" | "LB";
 };
 
+/** Estado visual da linha: feita ("Feito"), não gravada no aparelho, ou recusada pelo servidor. */
+export type ScreenRowStatus = "done" | "unsaved" | "rejected";
+
 export type ScreenSetRow = {
   number: number;
   state: "done" | "current" | "future";
+  /** Feita: "done" (Feito) | "unsaved" (Não gravada) | "rejected" (Recusada). Outras: null. */
+  status: ScreenRowStatus | null;
   /**
    * Feita: o que foi REGISTRADO ("75 kg × 8", "80 kg", "10 repetições"); sem carga
    * e sem repetições, ou série registrada desconhecida, fica null (mostra só "Feito").
@@ -143,12 +148,18 @@ export function recordedSetDetail(set: RecordedSet): string | null {
 
 /** Prescrição de uma série ("80 kg × 10", faixa "80 kg × 8–12", sem carga "8–12 repetições"). */
 function prescriptionSetDetail(exercise: ScreenExercise): string {
+  const hasReps = exercise.repsMin > 0 || exercise.repsMax > 0;
+  const load =
+    exercise.loadKg === null
+      ? null
+      : `${formatKg(exercise.loadKg)} ${unitText(exercise.loadUnit)}`;
+  if (!hasReps) return load === null ? "–" : `${load} · –`;
   const reps =
     exercise.repsMin === exercise.repsMax
       ? `${exercise.repsMin}`
       : `${exercise.repsMin}–${exercise.repsMax}`;
-  if (exercise.loadKg === null) return `${reps} repetições`;
-  return `${formatKg(exercise.loadKg)} ${unitText(exercise.loadUnit)} × ${reps}`;
+  if (load === null) return `${reps} repetições`;
+  return `${load} × ${reps}`;
 }
 
 function buildRest(
@@ -187,6 +198,7 @@ export function buildWorkoutScreenModel({
   now = 0,
   recorded = [],
   draft = null,
+  rowStatuses = {},
 }: {
   workoutName: string;
   exercises: ScreenExercise[];
@@ -199,6 +211,8 @@ export function buildWorkoutScreenModel({
   recorded?: RecordedSet[];
   /** Valores escolhidos para a série atual (ausente = prescrição). */
   draft?: WorkoutScreenDraft | null;
+  /** Por número de série: "unsaved" (não gravada) ou "rejected" (recusada pelo servidor). */
+  rowStatuses?: Record<number, "unsaved" | "rejected">;
 }): WorkoutScreenModel {
   const index = progress.currentExerciseIndex;
   const current = exercises[index] ?? exercises[0];
@@ -216,10 +230,22 @@ export function buildWorkoutScreenModel({
         const number = item + 1;
         if (state === "done") {
           const set = recordedByNumber.get(number);
-          return { number, state, detail: set ? recordedSetDetail(set) : null };
+          return {
+            number,
+            state,
+            status: rowStatuses[number] ?? "done",
+            detail: set ? recordedSetDetail(set) : null,
+          };
         }
-        if (state === "current") return { number, state, detail: null };
-        return { number, state, detail: prescriptionSetDetail(current) };
+        if (state === "current") {
+          return {
+            number,
+            state,
+            status: rowStatuses[number] === "unsaved" ? "unsaved" : null,
+            detail: null,
+          };
+        }
+        return { number, state, status: null, detail: prescriptionSetDetail(current) };
       })
     : [];
   const hasCurrent = rows.some((row) => row.state === "current");

@@ -1,13 +1,15 @@
 "use client";
 
 import {
+  IconAlertTriangle,
   IconCheck,
   IconChevronLeft,
   IconMinus,
-  IconPlayerPause,
-  IconPlayerPlay,
+  IconPlayerPauseFilled,
+  IconPlayerPlayFilled,
   IconPlus,
 } from "@tabler/icons-react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatKg } from "./workout-session-logic";
 import type {
@@ -35,6 +37,8 @@ export type WorkoutScreenViewProps = {
   primaryDisabled?: boolean;
   /** Repetições em "–": pede para informar antes de concluir (Adendo 10). */
   repsWarning?: boolean;
+  /** Ação dentro do aviso (ex.: "Tentar de novo"), no fluxo da tela (Adendo 11.2.1). */
+  noticeAction?: { label: string; onClick: () => void } | null;
 };
 
 function SetRow({
@@ -51,6 +55,7 @@ function SetRow({
   onAdjustReps?: (deltaSteps: number) => void;
 }) {
   const active = row.state === "current" ? model.activeSet : null;
+  const badStatus = row.status === "unsaved" || row.status === "rejected";
   return (
     <li className={`ws-set ws-set-${row.state}`}>
       <div className="ws-set-head">
@@ -59,7 +64,16 @@ function SetRow({
           <span className="ws-set-name">Série {row.number}</span>
           {row.detail ? <span className="ws-set-detail">{row.detail}</span> : null}
         </span>
-        {row.state === "done" ? (
+        {badStatus ? (
+          <span className="ws-set-status">
+            <span className="ws-set-feito ws-set-feito-bad">
+              {row.status === "rejected" ? "Recusada" : "Não gravada"}
+            </span>
+            <span aria-hidden="true" className="ws-set-check ws-set-check-bad">
+              <IconAlertTriangle aria-hidden="true" size={16} stroke={2.6} />
+            </span>
+          </span>
+        ) : row.state === "done" ? (
           <span className="ws-set-status">
             <span className="ws-set-feito">Feito</span>
             <span aria-hidden="true" className="ws-set-check">
@@ -150,7 +164,7 @@ function RestBar({
   onSkipRest?: () => void;
 }) {
   return (
-    <aside aria-live="polite" aria-label={rest.eyebrow} className="ws-rest">
+    <aside aria-label={rest.eyebrow} className="ws-rest">
       <div className="ws-rest-top">
         <div className="ws-rest-left">
           <p className="ws-rest-eyebrow">{rest.eyebrow}</p>
@@ -197,9 +211,9 @@ function RestBar({
           type="button"
         >
           {rest.paused ? (
-            <IconPlayerPlay aria-hidden="true" size={16} stroke={2.4} />
+            <IconPlayerPlayFilled aria-hidden="true" size={16} />
           ) : (
-            <IconPlayerPause aria-hidden="true" size={16} stroke={2.4} />
+            <IconPlayerPauseFilled aria-hidden="true" size={16} />
           )}
           {rest.paused ? "Retomar" : "Pausar"}
         </button>
@@ -229,8 +243,18 @@ export function WorkoutScreenView({
   onSkipRest,
   primaryDisabled = false,
   repsWarning = false,
+  noticeAction = null,
 }: WorkoutScreenViewProps) {
   const resting = model.rest !== null;
+  // Leitor de tela ouve só o começo e o fim do descanso (o relógio não é aria-live).
+  const previousResting = useRef(false);
+  const [restAnnouncement, setRestAnnouncement] = useState("");
+  useEffect(() => {
+    if (resting && !previousResting.current) setRestAnnouncement("Descanso iniciado.");
+    else if (!resting && previousResting.current)
+      setRestAnnouncement("Descanso encerrado.");
+    previousResting.current = resting;
+  }, [resting]);
   return (
     <div className="student-theme ws-section" data-student-theme="light">
       <main
@@ -238,6 +262,9 @@ export function WorkoutScreenView({
           resting ? " ws-screen-resting" : ""
         }`}
       >
+        <p aria-live="polite" className="ws-sr-only">
+          {restAnnouncement}
+        </p>
         <header className="ws-head">
           <button
             aria-label="Voltar"
@@ -310,9 +337,23 @@ export function WorkoutScreenView({
         </section>
 
         {notice ? (
-          <div className={`ws-notice ws-notice-${notice.tone}`} role="status">
+          <div
+            className={`ws-notice ws-notice-${notice.tone}`}
+            role={
+              notice.tone === "danger" || notice.tone === "warning" ? "alert" : "status"
+            }
+          >
             <p className="ws-notice-title">{notice.title}</p>
             {notice.body ? <p className="ws-notice-body">{notice.body}</p> : null}
+            {noticeAction ? (
+              <Button
+                className="ws-notice-action"
+                onClick={noticeAction.onClick}
+                variant="outline"
+              >
+                {noticeAction.label}
+              </Button>
+            ) : null}
           </div>
         ) : model.next ? (
           <div className="ws-next">
@@ -334,7 +375,7 @@ export function WorkoutScreenView({
             {model.primary.label}
           </Button>
         ) : null}
-        {model.canEnd && !resting ? (
+        {model.canEnd && !resting && model.primary?.kind !== "finish-workout" ? (
           <button className="ws-end" onClick={() => onFinishWorkout?.()} type="button">
             Encerrar treino
           </button>

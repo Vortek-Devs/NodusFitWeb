@@ -21,6 +21,7 @@ import { PersonalAccountMenu } from "@/components/app/personal-account-menu";
 import { PersonalDrawer } from "@/components/app/personal-drawer";
 import { PersonalMobileTopbar } from "@/components/app/personal-mobile-topbar";
 import { Button } from "@/components/ui/button";
+import { clearServiceWorkerCaches } from "@/features/student/student-navigation";
 import type { AuthenticatedPersonal } from "@/lib/auth/personal-access";
 import { authClient } from "@/lib/auth-client";
 import { getInitials } from "@/lib/format/initials";
@@ -107,6 +108,8 @@ export function PersonalAppShell({
         setSignOutError("Não foi possível sair. Tente novamente.");
         return false;
       }
+      // sai da página do treino guardada (HTML personalizado); falha não impede a saída
+      await clearServiceWorkerCaches();
       router.replace("/acesso");
       return true;
     } catch {
