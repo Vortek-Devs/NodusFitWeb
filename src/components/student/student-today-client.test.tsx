@@ -11,6 +11,8 @@ import {
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localCalendarDate } from "@/features/student/student-home-api";
+import { createSessionQueue } from "@/features/student/workout-session/workout-session-queue";
+import { writeStoredQueue } from "@/features/student/workout-session/workout-session-storage";
 import type { MyWorkoutAssignment } from "@/lib/contracts/training";
 import {
   jsonResponse,
@@ -27,6 +29,11 @@ import {
   uuidFor,
 } from "@/test/student-fixtures";
 import { StudentTodayClient } from "./student-today-client";
+
+const routerPush = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: routerPush, replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 const identity = { name: STUDENT_IDENTITY.name, email: STUDENT_IDENTITY.email };
 
@@ -665,5 +672,78 @@ describe("StudentTodayClient — Hoje (API decide o plano)", () => {
     });
     // Garante que a segunda resposta também foi aplicada e o card continua visível.
     expect(await screen.findByText("Ativo")).toBeVisible();
+  });
+});
+
+describe("B2 — botão principal da aba Hoje (Web)", () => {
+  function storedQueue(closing = false) {
+    const queue = createSessionQueue({
+      studentId: STUDENT_IDENTITY.userId,
+      sessionId: "sess-1",
+      opId: "op-create",
+      assignmentId: "assign-1",
+      planItemId: "item-1",
+      scheduledDate: "2026-12-30",
+    });
+    return closing ? { ...queue, closing: true } : queue;
+  }
+
+  function localStore() {
+    return {
+      getItem: (key: string) => window.localStorage.getItem(key),
+      setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
+      removeItem: (key: string) => window.localStorage.removeItem(key),
+    };
+  }
+
+  it("WORKOUT_AVAILABLE com treino do dia: Começar treino leva para /student/workout", async () => {
+    routerPush.mockClear();
+    window.localStorage.clear();
+    stubStudentFetch();
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    const button = await screen.findByRole("button", { name: "Começar treino" });
+    fireEvent.click(button);
+    expect(routerPush).toHaveBeenCalledWith("/student/workout");
+    expect(screen.queryByRole("button", { name: "Continuar treino" })).toBeNull();
+  });
+
+  it("com fila aberta guardada no aparelho: mostra Continuar treino, mesmo sem internet", async () => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), storedQueue());
+    stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    expect(await screen.findByRole("button", { name: "Continuar treino" })).toBeVisible();
+    // fila encerrada (closing) não é "Continuar treino"
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), storedQueue(true));
+    cleanup();
+    stubStudentFetch();
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    expect(await screen.findByRole("button", { name: "Começar treino" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Continuar treino" })).toBeNull();
+  });
+
+  it("REST_DAY não mostra botão de treino", async () => {
+    window.localStorage.clear();
+    stubStudentFetch({
+      home: makeHomeResponse({
+        state: "REST_DAY",
+        todayWorkout: null,
+      }),
+    });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    expect(
+      (await screen.findAllByRole("heading", { name: "Hipertrofia ABC" })).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Começar treino" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continuar treino" })).toBeNull();
   });
 });

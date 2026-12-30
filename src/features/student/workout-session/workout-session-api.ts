@@ -1,3 +1,4 @@
+import type { LastTimeSession } from "./workout-session-last-time";
 import type {
   ActiveSessionLookup,
   RemoteSession,
@@ -192,3 +193,108 @@ export async function fetchActiveSession(): Promise<ActiveSessionLookup> {
     clearTimeout(timer);
   }
 }
+
+// --- B2: "Última vez" (v1/app/sessions/history + v1/app/sessions/{id}) ---
+
+export type CompletedHistoryPage = {
+  items: Array<{ sessionId: string; status: string; startedAt: string }>;
+  total: number;
+};
+
+async function getJson(path: string): Promise<unknown | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      credentials: "include",
+      cache: "no-store",
+      headers: { accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as unknown;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Página 1 das sessões concluídas (limitada a `limit`). Nunca lança. */
+export async function fetchCompletedSessions(
+  limit: number,
+): Promise<CompletedHistoryPage | null> {
+  const query = new URLSearchParams({
+    page: "1",
+    pageSize: String(limit),
+    status: "completed",
+  });
+  const payload = await getJson(`v1/app/sessions/history?${query.toString()}`);
+  if (!isRecord(payload) || !Array.isArray(payload.items)) return null;
+  if (typeof payload.total !== "number") return null;
+  const items: CompletedHistoryPage["items"] = [];
+  for (const raw of payload.items) {
+    if (!isRecord(raw)) continue;
+    if (
+      typeof raw.sessionId !== "string" ||
+      typeof raw.status !== "string" ||
+      typeof raw.startedAt !== "string"
+    ) {
+      continue;
+    }
+    items.push({
+      sessionId: raw.sessionId,
+      status: raw.status,
+      startedAt: raw.startedAt,
+    });
+  }
+  return { items, total: payload.total };
+}
+
+/** Detalhe da sessão só com o que o "Última vez" precisa. Nunca lança. */
+export async function fetchSessionForLastTime(
+  sessionId: string,
+): Promise<LastTimeSession | null> {
+  const payload = await getJson(`v1/app/sessions/${encodeURIComponent(sessionId)}`);
+  if (!isRecord(payload)) return null;
+  if (
+    typeof payload.sessionId !== "string" ||
+    typeof payload.status !== "string" ||
+    typeof payload.startedAt !== "string" ||
+    !Array.isArray(payload.exercises)
+  ) {
+    return null;
+  }
+  const exercises: LastTimeSession["exercises"] = [];
+  for (const rawExercise of payload.exercises) {
+    if (!isRecord(rawExercise) || typeof rawExercise.sourceExerciseId !== "string")
+      continue;
+    const sets: LastTimeSession["exercises"][number]["sets"] = [];
+    if (Array.isArray(rawExercise.sets)) {
+      for (const rawSet of rawExercise.sets) {
+        if (!isRecord(rawSet)) continue;
+        if (typeof rawSet.setNumber !== "number") continue;
+        sets.push({
+          isCompleted: rawSet.isCompleted === true,
+          loadKg: typeof rawSet.loadKg === "number" ? rawSet.loadKg : null,
+          loadUnit: typeof rawSet.loadUnit === "string" ? rawSet.loadUnit : "KG",
+          repsCompleted:
+            typeof rawSet.repsCompleted === "number" ? rawSet.repsCompleted : null,
+          setNumber: rawSet.setNumber,
+        });
+      }
+    }
+    exercises.push({ sourceExerciseId: rawExercise.sourceExerciseId, sets });
+  }
+  return {
+    sessionId: payload.sessionId,
+    status: payload.status,
+    startedAt: payload.startedAt,
+    exercises,
+  };
+}
+
+export const lastTimeIo = {
+  listCompleted: fetchCompletedSessions,
+  getSession: fetchSessionForLastTime,
+};

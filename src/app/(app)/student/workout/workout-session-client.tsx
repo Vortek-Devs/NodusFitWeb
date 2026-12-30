@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { fetchStudentHome, localCalendarDate } from "@/features/student/student-home-api";
 import {
   fetchActiveSession,
+  lastTimeIo,
   sendSyncBatch,
 } from "@/features/student/workout-session/workout-session-api";
 import {
@@ -24,6 +25,12 @@ import {
   sessionFinished,
   type WorkoutPlan,
 } from "@/features/student/workout-session/workout-session-controller";
+import {
+  cachedLastTime,
+  loadLastTimeEntries,
+  parseLastTimeCache,
+  serializeLastTimeCache,
+} from "@/features/student/workout-session/workout-session-last-time-loader";
 import {
   allSetsDone,
   type RestAction,
@@ -227,6 +234,37 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
     [persist],
   );
 
+  const enrichLastTime = useCallback(
+    async (sessionId: string, plan: WorkoutPlan) => {
+      const cache = await loadLastTimeEntries({
+        sourceExerciseIds: plan.exercises.map((exercise) => exercise.sourceExerciseId),
+        io: lastTimeIo,
+        now: Date.now(),
+      });
+      if (!cache) return;
+      try {
+        await textStore.set(
+          `nodusfit.treino.ultima-vez.v1.${studentId}`,
+          serializeLastTimeCache(cache),
+        );
+      } catch {
+        // guardar o cache é melhor-esforço
+      }
+      const current = sessionRef.current;
+      if (!current || current.queue.sessionId !== sessionId) return;
+      const exercises = current.screen.plan.exercises.map((exercise) => {
+        const entry = cache.entries[exercise.sourceExerciseId];
+        if (!entry) return exercise;
+        return { ...exercise, lastTime: entry.line, lastPerform: entry.perform };
+      });
+      await applyState({
+        ...current,
+        screen: { ...current.screen, plan: { ...current.screen.plan, exercises } },
+      });
+    },
+    [applyState, studentId],
+  );
+
   // Carregamento: fila guardada → retoma; senão, treino de hoje → sessão nova.
   // biome-ignore lint/correctness/useExhaustiveDependencies: retryKey reexecuta a carga
   useEffect(() => {
@@ -293,6 +331,24 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
         return;
       }
       const startedAt = Date.now();
+      let cached = null;
+      try {
+        cached = parseLastTimeCache(
+          await textStore.get(`nodusfit.treino.ultima-vez.v1.${studentId}`),
+        );
+      } catch {
+        cached = null;
+      }
+      let needLastTime = false;
+      for (const exercise of plan.exercises) {
+        const entry = cachedLastTime(cached, exercise.sourceExerciseId, startedAt);
+        if (entry) {
+          exercise.lastTime = entry.line;
+          exercise.lastPerform = entry.perform;
+        } else {
+          needLastTime = true;
+        }
+      }
       const fresh = newSessionState({
         studentId,
         sessionId: newId(),
@@ -306,11 +362,12 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
       setNow(startedAt);
       setLoadState("screen");
       await applyState(fresh);
+      if (needLastTime) void enrichLastTime(fresh.queue.sessionId, plan);
     })();
     return () => {
       cancelled = true;
     };
-  }, [applyState, retryKey, studentId]);
+  }, [applyState, enrichLastTime, retryKey, studentId]);
 
   // Voltou a internet: tenta enviar o que está guardado.
   useEffect(() => {

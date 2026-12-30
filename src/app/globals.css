@@ -7935,3 +7935,11 @@ body:has(
   text-align: center;
   transform: translateX(-50%);
 }
+
+.student-workout-action {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 800;
+}

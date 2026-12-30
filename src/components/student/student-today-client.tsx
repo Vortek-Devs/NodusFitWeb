@@ -1,7 +1,9 @@
 "use client";
 
 import { IconBarbell } from "@tabler/icons-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
   classifyStudentTodayError,
   isAbortError,
@@ -16,6 +18,10 @@ import {
   getStudentPlanPresentation,
   isoWeekdayFromCalendarDate,
 } from "@/features/student/student-home-presentation";
+import {
+  type KeyValueStore,
+  listStoredQueues,
+} from "@/features/student/workout-session/workout-session-storage";
 import type { StudentAccountIdentity } from "./student-account-menu";
 import { StudentAccountMenu } from "./student-account-menu";
 import {
@@ -38,12 +44,61 @@ interface LocalToday {
   weekday: number;
 }
 
+function todayStorage(): KeyValueStore | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    return {
+      getItem: (key) => window.localStorage.getItem(key),
+      setItem: (key, value) => window.localStorage.setItem(key, value),
+      removeItem: (key) => window.localStorage.removeItem(key),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Botão principal da aba Hoje: "Continuar treino" com fila guardada; "Começar treino" com treino do dia. */
+export function StudentWorkoutAction({ continueSession }: { continueSession: boolean }) {
+  const router = useRouter();
+  return (
+    <Button
+      className="student-workout-action"
+      onClick={() => router.push("/student/workout")}
+      type="button"
+    >
+      {continueSession ? "Continuar treino" : "Começar treino"}
+    </Button>
+  );
+}
+
 /** Tela Hoje do Aluno: API decide o plano atual; detalhe/prescrição pelo assignmentId. */
-export function StudentTodayClient({ identity }: { identity: StudentAccountIdentity }) {
+export function StudentTodayClient({
+  identity,
+  studentId,
+}: {
+  identity: StudentAccountIdentity;
+  studentId?: string;
+}) {
   const [today, setToday] = useState<LocalToday | null>(null);
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
+  const [openSession, setOpenSession] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
   const loadedDateRef = useRef<string | null>(null);
+
+  // "Continuar treino": fila guardada deste aluno, mesmo sem internet (só o aparelho).
+  const refreshOpenSession = useCallback(() => {
+    const store = todayStorage();
+    if (!studentId || !store) {
+      setOpenSession(false);
+      return;
+    }
+    void listStoredQueues(store, studentId).then(
+      (listing) => {
+        setOpenSession(listing.queues.some((queue) => !queue.closing));
+      },
+      () => setOpenSession(false),
+    );
+  }, [studentId]);
 
   const loadToday = useCallback(() => {
     requestRef.current?.abort();
@@ -63,6 +118,10 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
       },
     );
   }, []);
+
+  useEffect(() => {
+    refreshOpenSession();
+  }, [refreshOpenSession]);
 
   useEffect(() => {
     const media =
@@ -187,11 +246,19 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
       ) : null}
 
       {loadState.status === "error" ? (
-        <StudentErrorCard kind={loadState.kind} onRetry={retry} />
+        <>
+          <StudentErrorCard kind={loadState.kind} onRetry={retry} />
+          {openSession ? <StudentWorkoutAction continueSession /> : null}
+        </>
       ) : null}
 
       {loadState.status === "ready" ? (
-        <ReadyToday data={loadState.data} onRetry={retry} todayLabel={todayLabel} />
+        <ReadyToday
+          data={loadState.data}
+          onRetry={retry}
+          openSession={openSession}
+          todayLabel={todayLabel}
+        />
       ) : null}
     </>
   );
@@ -200,10 +267,12 @@ export function StudentTodayClient({ identity }: { identity: StudentAccountIdent
 function ReadyToday({
   data,
   onRetry,
+  openSession,
   todayLabel,
 }: {
   data: StudentTodayLoaded;
   onRetry: () => void;
+  openSession: boolean;
   todayLabel?: string;
 }) {
   if (data.kind === "empty") {
@@ -294,6 +363,10 @@ function ReadyToday({
           <p className="student-rest-text">
             Hoje não há sessão neste plano. Confira os outros dias abaixo.
           </p>
+        ) : null}
+
+        {home.state === "WORKOUT_AVAILABLE" && todaySummary ? (
+          <StudentWorkoutAction continueSession={openSession} />
         ) : null}
       </div>
 
