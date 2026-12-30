@@ -1,4 +1,8 @@
-const CACHE_VERSION = "nodusfit-offline-spike-72ea83bc3b41";
+const CACHE_VERSION = "nodusfit-treino-87ef789f1913";
+// Prefixo dos caches desta tela (o cache muda de versão a cada build).
+const CACHE_PREFIX = "nodusfit-treino-";
+// Caches do experimento antigo (Spike VOR-45): apagados na ativação.
+const LEGACY_CACHE_PREFIX = "nodusfit-offline-spike-";
 const TRAINING_CACHE = `${CACHE_VERSION}-training`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const TRAINING_PATH = "/student/workout";
@@ -28,7 +32,10 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("nodusfit-offline-spike-"))
+            .filter(
+              (key) =>
+                key.startsWith(CACHE_PREFIX) || key.startsWith(LEGACY_CACHE_PREFIX),
+            )
             .filter((key) => !key.startsWith(CACHE_VERSION))
             .map((key) => caches.delete(key)),
         ),

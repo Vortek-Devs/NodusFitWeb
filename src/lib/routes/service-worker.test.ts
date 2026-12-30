@@ -110,7 +110,7 @@ function createHarness() {
 
 describe("public/sw.js", () => {
   it("pins the training path and carries a per-build cache version", () => {
-    expect(committedCacheVersion).toMatch(/^nodusfit-offline-spike-[a-f0-9]{12}$/);
+    expect(committedCacheVersion).toMatch(/^nodusfit-treino-[a-f0-9]{12}$/);
     expect(committedServiceWorker).not.toContain(SERVICE_WORKER_PLACEHOLDER);
     // public/sw.js é o template preenchido com a versão (sem edição manual esquecida).
     expect(committedServiceWorker).toBe(renderServiceWorkerSource(committedCacheVersion));
@@ -173,6 +173,8 @@ describe("public/sw.js", () => {
       "nodusfit-offline-spike-v1-training",
       "nodusfit-offline-spike-v2-training",
       "nodusfit-offline-spike-v2-static",
+      "nodusfit-treino-v1-training",
+      "nodusfit-treino-v2-static",
       `${SERVICE_WORKER_CACHE_PREFIX}000000000000-training`,
       trainingCacheName,
       staticCacheName,
@@ -385,7 +387,7 @@ describe("service worker build version generation", () => {
       const same = writeServiceWorker({ rootDir: rootB });
       expect(same.version).toBe(first.version);
       expect(same.source).toBe(first.source);
-      expect(first.version).toMatch(/^nodusfit-offline-spike-[a-f0-9]{12}$/);
+      expect(first.version).toMatch(/^nodusfit-treino-[a-f0-9]{12}$/);
       expect(first.source).toContain(`const CACHE_VERSION = "${first.version}";`);
       expect(first.source).not.toContain(SERVICE_WORKER_PLACEHOLDER);
 
