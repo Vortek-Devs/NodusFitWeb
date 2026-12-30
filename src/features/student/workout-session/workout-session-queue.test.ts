@@ -544,8 +544,13 @@ describe("envio (Adendo 3)", () => {
         saved.push(structuredClone(q));
       },
     });
-    expect(events).toEqual(["save", "send", "save", "send"]);
+    // agora grava também o resultado do lote antes de reler a sessão (5.3)
+    expect(events).toEqual(["save", "send", "save", "save", "send", "save"]);
     expect(saved[1].ops.map((op) => [op.opId, op.expectedVersion])).toEqual([
+      ["op-add-1", 1],
+      ["op-add-2", 2],
+    ]);
+    expect(saved[2].ops.map((op) => [op.opId, op.expectedVersion])).toEqual([
       ["op-add-1", 3],
       ["op-add-2", 4],
     ]);
@@ -1216,5 +1221,41 @@ describe("Adendo 10 — série sem repetições já na fila (dado antigo)", () =
       ["op-add-1", "stuck", "PAYLOAD_INVALID"],
     ]);
     expect(sentOps(sendBatch)[1].map((op) => op.opId)).toEqual(["op-add-2"]);
+  });
+});
+
+describe("5.3 — fila gravada de verdade (readQueue + saveQueue): recusada fica stuck e não volta", () => {
+  it("série rejeitada fica stuck, não é reenviada; a seguinte entra com a cadeia refeita", async () => {
+    const queue = withAdds(baseQueue(), 2);
+    let stored: SessionQueue = structuredClone(queue);
+    const sendBatch = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        results: [
+          ok("op-create", 1),
+          { operationId: "op-add-1", status: "rejected", code: "PAYLOAD_INVALID" },
+          { operationId: "op-add-2", status: "blocked", code: "DEPENDENCY_FAILED" },
+        ],
+      }))
+      .mockImplementationOnce(async (_b: string, ops: SessionQueueOp[]) => ({
+        results: ops.map((op, index) => ok(op.opId, 2 + index)),
+      }));
+    const done = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => found(remote({ version: 1 })),
+      newId: () => "b",
+      saveQueue: (current) => {
+        stored = structuredClone(current);
+      },
+      readQueue: async () => structuredClone(stored),
+    });
+    expect(done.ops.map((op) => [op.opId, op.state, op.code])).toEqual([
+      ["op-add-1", "stuck", "PAYLOAD_INVALID"],
+    ]);
+    const calls = sentOps(sendBatch);
+    expect(calls).toHaveLength(2);
+    expect(
+      calls[1].map((op) => [op.opId, op.expectedVersion, op.dependsOnOperationId]),
+    ).toEqual([["op-add-2", 1, null]]);
   });
 });

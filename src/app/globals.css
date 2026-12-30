@@ -7824,7 +7824,7 @@ body:has(
 }
 
 .ws-rest-button-primary {
-  flex: 1.15;
+  flex: 1.55;
   border-color: transparent;
   background: var(--brand-400);
   color: var(--color-text-on-brand);

@@ -685,6 +685,11 @@ async function runSync(
     if (recognized === 0) break; // resposta sem item reconhecido: para a rodada, tenta depois
     if (appliedAny) queue.conflictAttempts = 0;
 
+    // Grava o resultado do lote ANTES de qualquer nova espera: a releitura da fila
+    // depois de readActiveSession não pode ver a cópia velha (operação ainda pending)
+    // e devolver para pending uma operação que acabou de ser recusada/refeita.
+    if (io.saveQueue) await io.saveQueue(queue);
+
     if (openId) {
       const lookup = await io.readActiveSession();
       if ((await reload()) === "stop") return { queue, stopped: true };
