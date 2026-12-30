@@ -12,6 +12,9 @@ export type LastTimeSet = {
   loadKg: number | null;
   loadUnit: string;
   repsCompleted: number | null;
+  /** Papel da série (D-BIB: só WORK conta; WARMUP/RECOVERY ficam de fora). Padrão WORK. */
+  setRole?: string;
+  setNumber?: number;
 };
 
 export type LastTimeExercise = {
@@ -50,13 +53,18 @@ export function findLastPerformance(
       (item) => item.sourceExerciseId === sourceExerciseId,
     );
     if (!exercise) continue;
-    const set = exercise.sets.find(
+    const workSets = exercise.sets.filter(
       (item) =>
         item.isCompleted &&
+        (item.setRole ?? "WORK") === "WORK" &&
         item.repsCompleted !== null &&
         item.repsCompleted !== undefined,
     );
-    if (!set || set.repsCompleted === null) continue;
+    if (workSets.length === 0) continue;
+    const set = workSets.reduce((best, item) =>
+      (item.setNumber ?? 0) >= (best.setNumber ?? 0) ? item : best,
+    );
+    if (set.repsCompleted === null || set.repsCompleted === undefined) continue;
     return {
       sessionId: session.sessionId,
       startedAt: session.startedAt,
@@ -66,6 +74,29 @@ export function findLastPerformance(
     };
   }
   return null;
+}
+
+/** O exercício já apareceu (sessão concluída) mas sem série WORK concluída (só aquecimento). */
+export function onlyWarmupHistory(
+  sessions: readonly LastTimeSession[],
+  sourceExerciseId: string,
+): boolean {
+  return sessions.some(
+    (session) =>
+      session.status === "COMPLETED" &&
+      session.exercises.some(
+        (exercise) =>
+          exercise.sourceExerciseId === sourceExerciseId &&
+          exercise.sets.length > 0 &&
+          !exercise.sets.some(
+            (item) =>
+              item.isCompleted &&
+              (item.setRole ?? "WORK") === "WORK" &&
+              item.repsCompleted !== null &&
+              item.repsCompleted !== undefined,
+          ),
+      ),
+  );
 }
 
 export function formatLastTime(performance: LastPerformance): string {
@@ -89,5 +120,7 @@ export function lastTimeLine(
 ): string | null {
   const performance = findLastPerformance(sessions, sourceExerciseId);
   if (performance) return formatLastTime(performance);
+  // só aquecimento (sem série WORK concluída) → não dá para dizer "primeira vez": esconde a linha
+  if (onlyWarmupHistory(sessions, sourceExerciseId)) return null;
   return historyComplete ? FIRST_TIME_LINE : null;
 }

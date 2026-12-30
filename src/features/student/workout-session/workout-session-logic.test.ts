@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+
+function restOf(progress: SessionProgress): RestState {
+  if (!progress.rest) throw new Error("esperava um descanso ativo");
+  return progress.rest;
+}
+
 import {
   adjustRest,
   allSetsDone,
@@ -15,12 +21,16 @@ import {
   nextExerciseText,
   pauseRest,
   prescriptionText,
+  type RestState,
+  restActualSeconds,
   restNext,
   restProgressFraction,
   restRemainingMs,
   restRemainingSeconds,
   resumeRest,
+  type SessionProgress,
   segmentGap,
+  segmentHeight,
   segmentLayout,
   segmentStates,
   segmentWidth,
@@ -74,10 +84,13 @@ describe("estado dos segmentos", () => {
     }
     expect(p.exercises[0].doneSets).toBe(4);
     expect(p.rest).not.toBeNull();
-    expect(segmentStates(p)[0]).toEqual({ kind: "done" });
+    // ponto 17: no último descanso o segmento atual fica cheio E alto (10)
+    expect(segmentStates(p)[0]).toEqual({ kind: "current", fraction: 1 });
+    expect(segmentHeight(p, 0)).toBe(10);
     expect(segmentStates(p)[1]).toEqual({ kind: "future" });
+    expect(segmentHeight(p, 1)).toBe(6);
     expect(showNextExerciseCard(p)).toBe(false);
-    const next = restNext(p.rest!);
+    const next = restNext(restOf(p));
     expect(next).toEqual({ nextExerciseIndex: 1, nextSetNumber: 1, isTransition: true });
   });
 
@@ -114,43 +127,43 @@ describe("descanso", () => {
 
   it("conta por horário de término, não por contagem de segundos", () => {
     const p = rest();
-    expect(restRemainingMs(p.rest!, 5_000)).toBe(90_000);
-    expect(restRemainingMs(p.rest!, 35_000)).toBe(60_000);
-    expect(restRemainingSeconds(p.rest!, 35_000)).toBe(60);
-    expect(restRemainingSeconds(p.rest!, 94_500)).toBe(1);
-    expect(restRemainingSeconds(p.rest!, 95_000)).toBe(0);
-    expect(formatClock(restRemainingSeconds(p.rest!, 5_000))).toBe("01:30");
-    expect(restProgressFraction(p.rest!, 35_000)).toBeCloseTo(2 / 3, 5);
+    expect(restRemainingMs(restOf(p), 5_000)).toBe(90_000);
+    expect(restRemainingMs(restOf(p), 35_000)).toBe(60_000);
+    expect(restRemainingSeconds(restOf(p), 35_000)).toBe(60);
+    expect(restRemainingSeconds(restOf(p), 94_500)).toBe(1);
+    expect(restRemainingSeconds(restOf(p), 95_000)).toBe(0);
+    expect(formatClock(restRemainingSeconds(restOf(p), 5_000))).toBe("01:30");
+    expect(restProgressFraction(restOf(p), 35_000)).toBeCloseTo(2 / 3, 5);
   });
 
   it("pausar congela o restante e retomar recalcula o término", () => {
     let p = rest();
     p = pauseRest(p, 35_000);
-    expect(isRestPaused(p.rest!)).toBe(true);
-    expect(restRemainingMs(p.rest!, 200_000)).toBe(60_000);
+    expect(isRestPaused(restOf(p))).toBe(true);
+    expect(restRemainingMs(restOf(p), 200_000)).toBe(60_000);
     p = resumeRest(p, 200_000);
-    expect(isRestPaused(p.rest!)).toBe(false);
-    expect(p.rest!.endsAtMs).toBe(260_000);
-    expect(restRemainingMs(p.rest!, 230_000)).toBe(30_000);
+    expect(isRestPaused(restOf(p))).toBe(false);
+    expect(restOf(p).endsAtMs).toBe(260_000);
+    expect(restRemainingMs(restOf(p), 230_000)).toBe(30_000);
   });
 
   it("+15 s e −15 s por horário de término; −15 s não passa de zero", () => {
     let p = rest();
     p = adjustRest(p, 5_000, 15_000);
-    expect(restRemainingMs(p.rest!, 5_000)).toBe(105_000);
+    expect(restRemainingMs(restOf(p), 5_000)).toBe(105_000);
     p = adjustRest(p, 5_000, -15_000);
-    expect(restRemainingMs(p.rest!, 5_000)).toBe(90_000);
+    expect(restRemainingMs(restOf(p), 5_000)).toBe(90_000);
     p = pauseRest(p, 5_000);
     p = adjustRest(p, 5_000, -15_000);
-    expect(restRemainingMs(p.rest!, 500_000)).toBe(75_000);
+    expect(restRemainingMs(restOf(p), 500_000)).toBe(75_000);
     p = adjustRest(p, 5_000, -999_000);
-    expect(restRemainingMs(p.rest!, 500_000)).toBe(0);
+    expect(restRemainingMs(restOf(p), 500_000)).toBe(0);
   });
 
   it("último descanso do exercício aponta para a série 1 do exercício seguinte", () => {
     let p = initialProgress([1, 4]);
     p = completeSet(p, { restSeconds: 60, now: 0 });
-    expect(restNext(p.rest!)).toEqual({
+    expect(restNext(restOf(p))).toEqual({
       nextExerciseIndex: 1,
       nextSetNumber: 1,
       isTransition: true,
@@ -240,6 +253,7 @@ describe("topo, séries e textos", () => {
   });
 
   it("passo de carga e de repetições", () => {
+    expect(stepLoad(21.25, 1)).toBe(23.75);
     expect(stepLoad(80, 1)).toBe(82.5);
     expect(stepLoad(80, -1)).toBe(77.5);
     expect(stepLoad(0, -1)).toBe(0);
@@ -248,14 +262,59 @@ describe("topo, séries e textos", () => {
     expect(stepReps(0, -1)).toBe(0);
   });
 
-  it("textos de prescrição e A SEGUIR", () => {
-    expect(prescriptionText(4, 10, 80)).toBe("4 séries × 10 repetições · 80 kg");
-    expect(prescriptionText(3, 12, null)).toBe("3 séries × 12 repetições");
-    expect(nextExerciseText("Crucifixo inclinado", 3, 12, 20)).toBe(
+  it("textos de prescrição e A SEGUIR (faixa, carga nula, singular)", () => {
+    expect(prescriptionText({ sets: 4, repsMin: 10, repsMax: 10, loadKg: 80 })).toBe(
+      "4 séries × 10 repetições · 80 kg",
+    );
+    expect(prescriptionText({ sets: 3, repsMin: 8, repsMax: 12, loadKg: 20 })).toBe(
+      "3 séries × 8–12 repetições · 20 kg",
+    );
+    expect(prescriptionText({ sets: 1, repsMin: 1, repsMax: 1, loadKg: null })).toBe(
+      "1 série × 1 repetição · carga livre",
+    );
+    expect(prescriptionText({ sets: 2, repsMin: 10, repsMax: 10, loadKg: null })).toBe(
+      "2 séries × 10 repetições · carga livre",
+    );
+    expect(nextExerciseText("Crucifixo inclinado", 3, 12, 12, 20)).toBe(
       "Crucifixo inclinado · 3 × 12 · 20 kg",
+    );
+    expect(nextExerciseText("Crucifixo inclinado", 3, 8, 12, null)).toBe(
+      "Crucifixo inclinado · 3 × 8–12 · carga livre",
     );
     expect(formatKg(80)).toBe("80");
     expect(formatKg(82.5)).toBe("82,5");
     expect(formatKg(80.25)).toBe("80,25");
+  });
+});
+
+describe("pontos 15 e 16 do Adendo 3", () => {
+  it("15: exercício com 0 séries é pulado e não ganha segmento", () => {
+    let p = initialProgress([2, 0, 1]);
+    expect(p.exercises).toEqual([
+      { totalSets: 2, doneSets: 0 },
+      { totalSets: 1, doneSets: 0 },
+    ]);
+    expect(segmentStates(p)).toHaveLength(2);
+    p = completeSet(p, { restSeconds: 0, now: 0 });
+    p = completeSet(p, { restSeconds: 0, now: 0 });
+    expect(p.currentExerciseIndex).toBe(1);
+    p = completeSet(p, { restSeconds: 0, now: 0 });
+    expect(p.finished).toBe(true);
+    expect(initialProgress([0, 0]).finished).toBe(true);
+  });
+
+  it("16: descanso guarda o início e o RestSecondsActual real não conta pausa", () => {
+    let p = initialProgress([3, 3]);
+    p = completeSet(p, { restSeconds: 90, now: 5_000 });
+    const rest = restOf(p);
+    expect(rest.startedAtMs).toBe(5_000);
+    expect(restActualSeconds(rest, 35_000)).toBe(30);
+    p = pauseRest(p, 35_000);
+    // pausado: o tempo real não anda
+    expect(restActualSeconds(restOf(p), 100_000)).toBe(30);
+    p = resumeRest(p, 200_000);
+    expect(restActualSeconds(restOf(p), 230_000)).toBe(60);
+    p = adjustRest(p, 230_000, 15_000);
+    expect(restActualSeconds(restOf(p), 245_000)).toBe(75);
   });
 });

@@ -26,6 +26,11 @@ export type RestState = {
   /** Horário de término (epoch ms). `null` quando o descanso está pausado. */
   endsAtMs: number | null;
   remainingWhenPausedMs: number;
+  /** Horário de início (epoch ms) — base do RestSecondsActual real, sem contar pausa. */
+  startedAtMs: number;
+  /** Tempo já pausado (epoch ms acumulados) e início da pausa em curso. */
+  pausedTotalMs: number;
+  pausedAtMs: number | null;
 };
 
 export type SessionProgress = {
@@ -54,24 +59,34 @@ export function segmentWidth(contentWidth: number, count: number): number {
 /** Estado de cada segmento: feito (cheio), atual (frações feitas ÷ total), futuro (trilho vazio). */
 export function segmentStates(progress: SessionProgress): SegmentState[] {
   return progress.exercises.map((exercise, index) => {
-    if (exercise.totalSets > 0 && exercise.doneSets >= exercise.totalSets) {
-      return { kind: "done" };
-    }
     if (index === progress.currentExerciseIndex && !progress.finished) {
       const fraction =
         exercise.totalSets > 0 ? Math.min(1, exercise.doneSets / exercise.totalSets) : 0;
       return { kind: "current", fraction: fraction < 0 ? 0 : fraction };
     }
+    if (exercise.totalSets > 0 && exercise.doneSets >= exercise.totalSets) {
+      return { kind: "done" };
+    }
     return { kind: "future" };
   });
 }
 
+/** Altura do segmento (px): segue o exercício atual (10), os outros ficam com 6. */
+export function segmentHeight(progress: SessionProgress, index: number): number {
+  return index === progress.currentExerciseIndex && !progress.finished ? 10 : 6;
+}
+
+/**
+ * Progresso inicial. Exercício com 0 séries não trava o treino: é pulado e não
+ * ganha segmento (fica fora de `exercises`, então também sai da barra).
+ */
 export function initialProgress(totals: number[]): SessionProgress {
+  const kept = totals.filter((totalSets) => totalSets > 0);
   return {
     currentExerciseIndex: 0,
-    exercises: totals.map((totalSets) => ({ totalSets, doneSets: 0 })),
+    exercises: kept.map((totalSets) => ({ totalSets, doneSets: 0 })),
     rest: null,
-    finished: totals.length === 0,
+    finished: kept.length === 0,
   };
 }
 
@@ -116,6 +131,9 @@ function startRest(
     totalMs,
     endsAtMs: now + totalMs,
     remainingWhenPausedMs: totalMs,
+    startedAtMs: now,
+    pausedTotalMs: 0,
+    pausedAtMs: null,
   };
 }
 
@@ -199,16 +217,34 @@ export function pauseRest(progress: SessionProgress, now: number): SessionProgre
   const remaining = restRemainingMs(progress.rest, now);
   return {
     ...progress,
-    rest: { ...progress.rest, endsAtMs: null, remainingWhenPausedMs: remaining },
+    rest: {
+      ...progress.rest,
+      endsAtMs: null,
+      remainingWhenPausedMs: remaining,
+      pausedAtMs: now,
+    },
   };
 }
 
 export function resumeRest(progress: SessionProgress, now: number): SessionProgress {
   if (progress.rest === null || progress.rest.endsAtMs !== null) return progress;
+  const pausedAtMs = progress.rest.pausedAtMs ?? now;
   return {
     ...progress,
-    rest: { ...progress.rest, endsAtMs: now + progress.rest.remainingWhenPausedMs },
+    rest: {
+      ...progress.rest,
+      endsAtMs: now + progress.rest.remainingWhenPausedMs,
+      pausedTotalMs: progress.rest.pausedTotalMs + Math.max(0, now - pausedAtMs),
+      pausedAtMs: null,
+    },
   };
+}
+
+/** Tempo realmente descansado (s) até `now`, sem contar o tempo pausado. */
+export function restActualSeconds(rest: RestState, now: number): number {
+  const pausedNow = rest.pausedAtMs !== null ? Math.max(0, now - rest.pausedAtMs) : 0;
+  const active = now - rest.startedAtMs - rest.pausedTotalMs - pausedNow;
+  return Math.max(0, Math.round(active / 1000));
 }
 
 /** Altera o descanso em ±15 s (clamp em 0). Retorno: progresso e total usado no próximo. */
@@ -323,37 +359,60 @@ export function setRowStates(progress: SessionProgress): SetRowState[] {
 export const LOAD_STEP_KG = 2.5;
 export const REPS_STEP = 1;
 
-function roundOneDecimal(value: number): number {
-  return Math.round(value * 10) / 10;
+/** Duas casas, como os passos de 2,5 kg pedem (21,25 + 2,5 = 23,75). */
+function roundTwoDecimals(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 export function stepLoad(current: number, deltaSteps: number): number {
-  return Math.max(0, roundOneDecimal(current + deltaSteps * LOAD_STEP_KG));
+  return Math.max(0, roundTwoDecimals(current + deltaSteps * LOAD_STEP_KG));
 }
 
 export function stepReps(current: number, deltaSteps: number): number {
   return Math.max(0, Math.round(current + deltaSteps * REPS_STEP));
 }
 
+export type PrescriptionInput = {
+  sets: number;
+  repsMin: number;
+  repsMax: number;
+  loadKg: number | null;
+  loadUnit?: "KG" | "LB";
+};
+
+export function setsText(sets: number): string {
+  return sets === 1 ? "1 série" : `${sets} séries`;
+}
+
+export function repsText(repsMin: number, repsMax: number): string {
+  if (repsMin === repsMax) {
+    return repsMin === 1 ? "1 repetição" : `${repsMin} repetições`;
+  }
+  return `${repsMin}–${repsMax} repetições`;
+}
+
+export function loadText(loadKg: number | null, loadUnit: "KG" | "LB" = "KG"): string {
+  if (loadKg === null) return "carga livre";
+  return `${formatKg(loadKg)} ${loadUnit === "LB" ? "lb" : "kg"}`;
+}
+
 /** Texto da prescrição do cartão: "4 séries × 10 repetições · 80 kg". */
-export function prescriptionText(
-  sets: number,
-  reps: number,
-  loadKg: number | null,
-): string {
-  const base = `${sets} séries × ${reps} repetições`;
-  return loadKg === null ? base : `${base} · ${formatKg(loadKg)} kg`;
+export function prescriptionText(prescription: PrescriptionInput): string {
+  const { sets, repsMin, repsMax, loadKg, loadUnit = "KG" } = prescription;
+  return `${setsText(sets)} × ${repsText(repsMin, repsMax)} · ${loadText(loadKg, loadUnit)}`;
 }
 
 /** "A SEGUIR": nome do próximo exercício · séries × reps · carga. */
 export function nextExerciseText(
   name: string,
   sets: number,
-  reps: number,
+  repsMin: number,
+  repsMax: number,
   loadKg: number | null,
+  loadUnit: "KG" | "LB" = "KG",
 ): string {
-  const base = `${name} · ${sets} × ${reps}`;
-  return loadKg === null ? base : `${base} · ${formatKg(loadKg)} kg`;
+  const reps = repsMin === repsMax ? `${repsMin}` : `${repsMin}–${repsMax}`;
+  return `${name} · ${sets} × ${reps} · ${loadText(loadKg, loadUnit)}`;
 }
 
 export function formatKg(value: number): string {

@@ -13,12 +13,16 @@ const set = (
     loadKg: number | null;
     loadUnit: string;
     repsCompleted: number | null;
+    setRole: string;
+    setNumber: number;
   }> = {},
 ) => ({
   isCompleted: true,
   loadKg: 80,
   loadUnit: "KG",
   repsCompleted: 10,
+  setRole: "WORK",
+  setNumber: 1,
   ...overrides,
 });
 
@@ -126,5 +130,54 @@ describe("última vez no exercício", () => {
       ]),
     ];
     expect(lastTimeLine(sessions, "ex-1", false)).toBe("Última vez: 80 kg × 10");
+  });
+});
+
+describe("última vez (Adendo 3, ponto 14)", () => {
+  it("usa só série WORK concluída, a de maior SetNumber da sessão mais recente", async () => {
+    const { findLastPerformance } = await import("./workout-session-last-time");
+    const sessions = [
+      session("s1", "2026-12-27T10:00:00Z", [
+        {
+          sourceExerciseId: "ex-1",
+          sets: [
+            set({ setNumber: 1, setRole: "WARMUP", loadKg: 40, repsCompleted: 10 }),
+            set({ setNumber: 2, loadKg: 80, repsCompleted: 10 }),
+            set({ setNumber: 3, loadKg: 82.5, repsCompleted: 8 }),
+          ],
+        },
+      ]),
+    ];
+    const found = findLastPerformance(sessions, "ex-1");
+    expect(found?.loadKg).toBe(82.5);
+    expect(found?.reps).toBe(8);
+  });
+
+  it("só aquecimento = não mostrar a linha (nem primeira vez)", () => {
+    const sessions = [
+      session("s1", "2026-12-27T10:00:00Z", [
+        {
+          sourceExerciseId: "ex-1",
+          sets: [set({ setRole: "WARMUP", setNumber: 1 })],
+        },
+      ]),
+    ];
+    expect(lastTimeLine(sessions, "ex-1", true)).toBeNull();
+    expect(lastTimeLine(sessions, "ex-1", false)).toBeNull();
+  });
+
+  it("série aquecimento mais recente não esconde a WORK da mesma sessão", () => {
+    const sessions = [
+      session("s1", "2026-12-27T10:00:00Z", [
+        {
+          sourceExerciseId: "ex-1",
+          sets: [
+            set({ setRole: "WORK", setNumber: 1, loadKg: 80, repsCompleted: 10 }),
+            set({ setRole: "WARMUP", setNumber: 4, loadKg: 40, repsCompleted: 12 }),
+          ],
+        },
+      ]),
+    ];
+    expect(lastTimeLine(sessions, "ex-1", true)).toBe("Última vez: 80 kg × 10");
   });
 });
