@@ -7259,7 +7259,7 @@ body:has(
 }
 
 .ws-screen-resting {
-  padding-bottom: calc(230px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: calc(230px + env(safe-area-inset-bottom, 0px));
 }
 
 .ws-head {
