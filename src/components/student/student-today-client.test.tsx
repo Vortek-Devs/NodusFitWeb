@@ -11,8 +11,14 @@ import {
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localCalendarDate } from "@/features/student/student-home-api";
-import { createSessionQueue } from "@/features/student/workout-session/workout-session-queue";
-import { writeStoredQueue } from "@/features/student/workout-session/workout-session-storage";
+import {
+  createSessionQueue,
+  enqueueAddSet,
+} from "@/features/student/workout-session/workout-session-queue";
+import {
+  readStoredQueue,
+  writeStoredQueue,
+} from "@/features/student/workout-session/workout-session-storage";
 import type { MyWorkoutAssignment } from "@/lib/contracts/training";
 import {
   jsonResponse,
@@ -745,5 +751,50 @@ describe("B2 — botão principal da aba Hoje (Web)", () => {
     ).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Começar treino" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Continuar treino" })).toBeNull();
+  });
+
+  it("série recusada: Tentar de novo sem rede mantém stuck com o code ORIGINAL", async () => {
+    window.localStorage.clear();
+    const queue = enqueueAddSet(storedQueue(), {
+      opId: "op-set-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutSessionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    // aviso de série recusada só aparece para treino encerrado (closing)
+    const refused = {
+      ...queue,
+      closing: true,
+      ops: queue.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+    };
+    await writeStoredQueue(localStore(), refused);
+    // sem rede: todo envio falha; o servidor nunca recusou a série nesta tentativa
+    const fetcher = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    // espera o envio acontecer: só depois o estado final conta (senão lê o stuck inicial)
+    await waitFor(() =>
+      expect(
+        fetcher.mock.calls.some(([input]) =>
+          String(input).includes("/v1/sync/operations"),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(async () => {
+      const read = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+      expect(read.status).toBe("ok");
+      if (read.status !== "ok") return;
+      expect(read.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+        state: "stuck",
+        code: "E_TESTE",
+      });
+    });
   });
 });

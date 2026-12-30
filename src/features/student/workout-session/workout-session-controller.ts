@@ -599,6 +599,53 @@ export function adjustDraft(
   };
 }
 
+/**
+ * Ajuste de carga/repetições com a série concluída ainda NÃO gravada no aparelho
+ * ("Não gravada", 13.1.2): o valor ajustado vai para o registro da série e para o
+ * ADD_SET pendente correspondente (mesma operação, mesmo opId/SetLogId) — nunca cria
+ * outra série. `committed` é o estado gravado exibido na tela (que define qual série é).
+ */
+export function adjustUnsavedSet(
+  state: SessionState,
+  committed: StoredScreen,
+  values: WorkoutScreenDraft,
+): SessionState {
+  const exerciseIndex = committed.progress.currentExerciseIndex;
+  const exercise = state.screen.plan.exercises[exerciseIndex];
+  const committedExercise = committed.progress.exercises[exerciseIndex];
+  if (!exercise || !committedExercise) return state;
+  const setNumber = committedExercise.doneSets + 1;
+  const dedupeKey = `add:${exercise.templateExerciseId}:${setNumber}`;
+  let changed = false;
+  const recorded = state.screen.recorded.map((list, index) => {
+    if (index !== exerciseIndex) return list;
+    return list.map((set) => {
+      if (set.setNumber !== setNumber) return set;
+      if (set.loadKg === values.loadKg && set.repsCompleted === values.reps) return set;
+      changed = true;
+      return { ...set, loadKg: values.loadKg, repsCompleted: values.reps };
+    });
+  });
+  const ops = state.queue.ops.map((op) => {
+    if (op.kind !== "ADD_SET" || op.dedupeKey !== dedupeKey) return op;
+    const sameLoad = (op.payload.loadKg ?? null) === values.loadKg;
+    const sameReps = (op.payload.repsCompleted ?? null) === values.reps;
+    if (sameLoad && sameReps) return op;
+    changed = true;
+    const payload: Record<string, unknown> = { ...op.payload };
+    if (values.loadKg === null) delete payload.loadKg;
+    else payload.loadKg = values.loadKg;
+    if (values.reps === null) delete payload.repsCompleted;
+    else payload.repsCompleted = values.reps;
+    return { ...op, payload };
+  });
+  if (!changed) return state;
+  return {
+    queue: { ...state.queue, ops },
+    screen: { ...state.screen, recorded },
+  };
+}
+
 /** Encerrar treino: espera confirmação se houver série stuck; toque duplo não cria dois. */
 export function endWorkout(
   state: SessionState,
@@ -643,6 +690,8 @@ export type ScreenNoticeInput = {
   queue: SessionQueue;
   sendStatus: "idle" | "retry" | "relogin" | "refused" | "ok";
   saveFailed: boolean;
+  /** A limpeza do treino encerrado no aparelho falhou (12.2.2): não ir ao Hoje. */
+  cleanupFailed?: boolean;
 };
 
 /**
@@ -656,7 +705,15 @@ export function buildScreenNotice({
   queue,
   sendStatus,
   saveFailed,
+  cleanupFailed = false,
 }: ScreenNoticeInput): WorkoutScreenNotice | null {
+  if (cleanupFailed) {
+    return {
+      tone: "danger",
+      title: "Não foi possível limpar o treino guardado neste aparelho.",
+      body: "Toque em Tentar de novo para concluir.",
+    };
+  }
   if (saveFailed) {
     return {
       tone: "danger",
@@ -688,7 +745,7 @@ export function buildScreenNotice({
       body: "As séries continuam guardadas neste aparelho.",
     };
   }
-  if (sendStatus === "refused") {
+  if (sendStatus === "refused" || queue.sendBlocked === "refused") {
     return {
       tone: "danger",
       title: "As séries guardadas não foram aceitas pelo servidor.",

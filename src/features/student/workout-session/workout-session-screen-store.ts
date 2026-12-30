@@ -153,20 +153,24 @@ export async function readScreenText(
   return { status: "ok", text };
 }
 
-/** Apaga o estado da tela: a meta primeiro, depois os pedaços da geração apontada. */
+/**
+ * Apaga o estado da tela: a meta primeiro, depois os pedaços da geração apontada.
+ * Falha ao apagar → `notSaved` (quem chama não dá a limpeza por feita, 12.2.2).
+ */
 export async function removeScreenText(
   store: TextStore,
   studentId: string,
   sessionId: string,
-): Promise<void> {
+): Promise<"saved" | "notSaved"> {
   try {
     const meta = readMeta(await store.get(screenMetaKey(studentId, sessionId)));
     await store.remove(screenMetaKey(studentId, sessionId));
-    if (meta === "empty" || meta === "invalid") return;
+    if (meta === "empty" || meta === "invalid") return "saved";
     for (let part = 0; part < meta.parts; part += 1) {
       await store.remove(screenChunkKey(studentId, sessionId, meta.generation, part));
     }
+    return "saved";
   } catch {
-    // apagar estado antigo é melhor-esforço
+    return "notSaved";
   }
 }

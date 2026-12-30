@@ -6,6 +6,7 @@ import {
   createSessionQueue,
   enqueueAddSet,
   enqueueComplete,
+  mergeSyncedQueue,
   parseStoredQueue,
   pendingCount,
   type RemoteSession,
@@ -1257,5 +1258,287 @@ describe("5.3 — fila gravada de verdade (readQueue + saveQueue): recusada fica
     expect(
       calls[1].map((op) => [op.opId, op.expectedVersion, op.dependsOnOperationId]),
     ).toEqual([["op-add-2", 1, null]]);
+  });
+});
+
+describe("Adendo 12 e 13.1 — fila: adoção (12.1.1), resposta parcial (12.1.6), recusa (12.1.5/13.1.4), chaves (12.1.7), 100 séries (12.5.8)", () => {
+  it("12.1.1: adoção de sessão aberta grava no id novo levando o id anterior e relê pelo id certo", async () => {
+    const queue = withAdds(baseQueue(), 2);
+    const stored = new Map<string, SessionQueue>([
+      [`${queue.studentId}:${queue.sessionId}`, structuredClone(queue)],
+    ]);
+    const saveCalls: Array<{
+      sessionId: string;
+      previousSessionId: string | null | undefined;
+    }> = [];
+    const readCalls: Array<[string, string]> = [];
+    const openSession = remote({
+      sessionId: "sess-servidor",
+      version: 2,
+      exercises: [
+        {
+          workoutTemplateVersionExerciseId: "ex-1",
+          sets: [
+            {
+              setLogId: "set-1",
+              setNumber: 1,
+              isCompleted: true,
+              repsCompleted: 10,
+              loadKg: 80,
+              loadUnit: "KG",
+            },
+          ],
+        },
+      ],
+    });
+    const sendBatch = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        results: [
+          {
+            operationId: "op-create",
+            status: "conflict",
+            code: "OPEN_SESSION_ALREADY_EXISTS",
+          },
+          ok("op-add-1", 2),
+          { operationId: "op-add-2", status: "blocked", code: "DEPENDENCY_FAILED" },
+        ],
+      }))
+      .mockImplementationOnce(async (_b: string, ops: SessionQueueOp[]) => ({
+        results: ops.map((op) => ok(op.opId, 3)),
+      }));
+    const outcome = await syncQueue(queue, {
+      sendBatch,
+      readActiveSession: async () => found(openSession),
+      newId: () => "b",
+      saveQueue: (current, previousSessionId) => {
+        saveCalls.push({ sessionId: current.sessionId, previousSessionId });
+        if (previousSessionId && previousSessionId !== current.sessionId) {
+          stored.delete(`${current.studentId}:${previousSessionId}`);
+        }
+        stored.set(`${current.studentId}:${current.sessionId}`, structuredClone(current));
+      },
+      readQueue: async (studentIdArg, sessionIdArg) => {
+        readCalls.push([studentIdArg, sessionIdArg]);
+        return structuredClone(stored.get(`${studentIdArg}:${sessionIdArg}`) ?? null);
+      },
+    });
+    if (outcome.status !== "synced") throw new Error("esperava synced");
+    expect(stored.has("aluno-1:sess-1")).toBe(false);
+    expect(stored.has("aluno-1:sess-servidor")).toBe(true);
+    expect(
+      saveCalls.some(
+        (call) =>
+          call.sessionId === "sess-servidor" && call.previousSessionId === "sess-1",
+      ),
+    ).toBe(true);
+    expect(readCalls.every(([sid]) => sid === "aluno-1")).toBe(true);
+    // depois de gravar no id novo, nenhuma releitura usa o id antigo
+    expect(readCalls[readCalls.length - 1][1]).toBe("sess-servidor");
+    const calls = sentOps(sendBatch);
+    expect(calls).toHaveLength(2);
+    expect(
+      calls[1].map((op) => [op.opId, op.resourceId, op.payload.workoutSessionId]),
+    ).toEqual([["op-add-2", "set-2", "sess-servidor"]]);
+    expect(outcome.queue.appliedSetKeys).toEqual(["add:ex-1:1", "add:ex-1:2"]);
+    expect(outcome.queue.sessionId).toBe("sess-servidor");
+    expect(outcome.queue.serverSessionId).toBe("sess-servidor");
+    expect(outcome.queue.ops).toHaveLength(0);
+    expect(new Set(outcome.queue.appliedSetKeys).size).toBe(
+      outcome.queue.appliedSetKeys.length,
+    );
+  });
+
+  it("12.1.6: operação do lote sem resposta fica pending e não é reenviada na mesma rodada", async () => {
+    const queue = withAdds(baseQueue(), 2);
+    const sendBatch = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        results: [ok("op-create", 1), ok("op-add-1", 2)],
+      }))
+      .mockImplementation(async (_b: string, ops: SessionQueueOp[]) => ({
+        results: ops.map((op) => ok(op.opId, 3)),
+      }));
+    const outcome = await syncQueue(queue, {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+    });
+    if (outcome.status !== "synced") throw new Error("esperava synced");
+    expect(sendBatch).toHaveBeenCalledTimes(1);
+    expect(
+      outcome.queue.ops.map((op) => [op.opId, op.state, op.sent, op.answered]),
+    ).toEqual([["op-add-2", "pending", true, false]]);
+    const nextSend = vi.fn(async (_b: string, ops: SessionQueueOp[]) => ({
+      results: ops.map((op) => ok(op.opId, 3)),
+    }));
+    const next = await syncQueue(outcome.queue, {
+      sendBatch: nextSend,
+      readActiveSession: async () => none,
+      newId: () => "b",
+    });
+    if (next.status !== "synced") throw new Error("esperava synced");
+    expect(
+      sentOps(nextSend)[0].map((op) => [
+        op.opId,
+        op.expectedVersion,
+        op.dependsOnOperationId,
+      ]),
+    ).toEqual([["op-add-2", 2, "op-add-1"]]);
+    expect(next.queue.ops).toHaveLength(0);
+  });
+
+  it("12.1.5/13.1.4: lote inteiro recusado grava a recusa e não reenvia sozinho; Tentar de novo libera", async () => {
+    const queue = withAdds(baseQueue(), 1);
+    let stored: SessionQueue = structuredClone(queue);
+    const refused = vi.fn(
+      async (): Promise<{ status: "refused" }> => ({ status: "refused" }),
+    );
+    const io: SyncIo = {
+      sendBatch: refused,
+      readActiveSession: async () => none,
+      newId: () => "b",
+      saveQueue: (current) => {
+        stored = structuredClone(current);
+      },
+      readQueue: async () => structuredClone(stored),
+    };
+    const first = await syncQueue(queue, io);
+    if (first.status !== "synced") throw new Error("esperava synced");
+    expect(first.lastSend).toBe("refused");
+    expect(first.queue.sendBlocked).toBe("refused");
+    expect(first.queue.ops.every((op) => op.state === "pending")).toBe(true);
+    expect(stored.sendBlocked).toBe("refused");
+    const parsed = parseStoredQueue(serializeQueue(stored));
+    if (parsed.status !== "ok") throw new Error("fila devia ser válida");
+    expect(parsed.queue.sendBlocked).toBe("refused");
+    const second = await syncQueue(parsed.queue, { ...io, sendBatch: refused });
+    expect(refused).toHaveBeenCalledTimes(1);
+    if (second.status !== "synced") throw new Error("esperava synced");
+    expect(second.lastSend).toBe("refused");
+    expect(second.queue.ops).toHaveLength(queue.ops.length);
+    const retried = retryStuck(second.queue);
+    expect(retried.sendBlocked).toBeNull();
+    const okSend = vi.fn(async (_b: string, ops: SessionQueueOp[]) => ({
+      results: ops.map((op) => ok(op.opId, 1)),
+    }));
+    const third = await syncQueue(retried, { ...io, sendBatch: okSend });
+    if (third.status !== "synced") throw new Error("esperava synced");
+    expect(okSend).toHaveBeenCalledTimes(1);
+    expect(third.queue.ops).toHaveLength(0);
+    expect(third.queue.sendBlocked).toBeNull();
+  });
+
+  it("12.1.5: relogin (401/403) e retry (sem resposta/429/5xx) não gravam recusa e continuam pending", async () => {
+    const queue = withAdds(baseQueue(), 1);
+    for (const status of ["relogin", "retry"] as const) {
+      const outcome = await syncQueue(queue, {
+        sendBatch: async () => ({ status }),
+        readActiveSession: async () => none,
+        newId: () => "b",
+      });
+      if (outcome.status !== "synced") throw new Error("esperava synced");
+      expect(outcome.lastSend).toBe(status);
+      expect(outcome.queue.sendBlocked ?? null).toBeNull();
+      expect(outcome.queue.ops.every((op) => op.state === "pending")).toBe(true);
+    }
+  });
+
+  it("12.1.7: appliedSetKeys não repete a mesma chave (aplicada ou replayed)", async () => {
+    const queue = withAdds(baseQueue(), 1);
+    let stored: SessionQueue = structuredClone(queue);
+    const sendBatch = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        results: [ok("op-create", 1), ok("op-add-1", 2)],
+      }))
+      .mockImplementationOnce(async () => ({
+        results: [{ operationId: "op-add-1", status: "replayed", canonicalVersion: 2 }],
+      }));
+    const done = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+      saveQueue: (current) => {
+        stored = structuredClone(current);
+      },
+      readQueue: async () => structuredClone(stored),
+    });
+    expect(done.ops).toHaveLength(0);
+    expect(done.appliedSetKeys.filter((key) => key === "add:ex-1:1")).toHaveLength(1);
+    const parsed = parseStoredQueue(
+      serializeQueue({ ...done, appliedSetKeys: ["add:ex-1:1", "add:ex-1:1"] }),
+    );
+    if (parsed.status !== "ok") throw new Error("fila devia ser válida");
+    expect(parsed.queue.appliedSetKeys).toEqual(["add:ex-1:1"]);
+  });
+
+  it("12.5.8: 100 séries na fila — envia em um lote, não perde nem repete", async () => {
+    let queue = baseQueue();
+    for (let n = 1; n <= 99; n += 1) queue = enqueueAddSet(queue, addInput(n));
+    expect(queue.ops).toHaveLength(100);
+    const batches: SessionQueueOp[][] = [];
+    const sendBatch = vi.fn(async (_b: string, ops: SessionQueueOp[]) => {
+      batches.push(ops);
+      return {
+        results: ops.map((op, index) =>
+          op.kind === "CREATE_SESSION" ? ok(op.opId, 1) : ok(op.opId, 2 + index),
+        ),
+      };
+    });
+    const done = await run(queue, {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+    });
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(100);
+    expect(new Set(batches[0].map((op) => op.opId)).size).toBe(100);
+    expect(done.ops).toHaveLength(0);
+    expect(done.appliedSetKeys).toHaveLength(99);
+    expect(new Set(done.appliedSetKeys).size).toBe(99);
+  });
+
+  it("12.1.3: mergeSyncedQueue mantém a operação nova, não revive a que saiu e refaz a cadeia", () => {
+    const current = withAdds(baseQueue(), 3);
+    const synced = withAdds(baseQueue(), 2);
+    synced.ops = synced.ops.filter(
+      (op) => op.opId !== "op-create" && op.opId !== "op-add-1",
+    );
+    synced.ops[0].expectedVersion = 1;
+    synced.ops[0].dependsOnOperationId = null;
+    synced.nextVersion = 2;
+    synced.serverSessionId = "sess-1";
+    synced.appliedSetKeys = ["add:ex-1:1"];
+    const merged = mergeSyncedQueue(current, synced, ["op-create", "op-add-1"]);
+    expect(
+      merged.ops.map((op) => [op.opId, op.expectedVersion, op.dependsOnOperationId]),
+    ).toEqual([
+      ["op-add-2", 1, null],
+      ["op-add-3", 2, "op-add-2"],
+    ]);
+    expect(merged.appliedSetKeys).toEqual(["add:ex-1:1"]);
+    expect(merged.nextVersion).toBe(3);
+    expect(merged.ops.some((op) => op.opId === "op-add-1")).toBe(false);
+  });
+
+  it("12.1.5: recusa do lote sobrevive ao merge e só Tentar de novo libera", () => {
+    const current = withAdds(baseQueue(), 1);
+    const synced = structuredClone(current);
+    synced.sendBlocked = "refused";
+    const merged = mergeSyncedQueue(current, synced, []);
+    expect(merged.sendBlocked).toBe("refused");
+    expect(retryStuck(current).sendBlocked).toBeNull();
+  });
+
+  it("fila guardada: sendBlocked inválido vira fila inválida; ausente (fila antiga) fica nula", () => {
+    const raw = serializeQueue(baseQueue());
+    const forged = { ...JSON.parse(raw), sendBlocked: "qualquer" };
+    expect(parseStoredQueue(JSON.stringify(forged))).toEqual({ status: "invalid" });
+    const legacy = JSON.parse(raw);
+    delete legacy.sendBlocked;
+    const parsed = parseStoredQueue(JSON.stringify(legacy));
+    if (parsed.status !== "ok") throw new Error("fila antiga devia ser válida");
+    expect(parsed.queue.sendBlocked).toBeNull();
   });
 });

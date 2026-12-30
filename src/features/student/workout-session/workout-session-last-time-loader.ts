@@ -17,6 +17,8 @@ import type { LastPerform } from "./workout-session-set-values";
 export const LAST_TIME_SESSIONS_LIMIT = 5;
 /** Validade do que ficou guardado no aparelho. */
 export const LAST_TIME_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+/** Tempo limite da busca inteira ("Última vez", 12.5.5): sem resposta, a tela segue com "–". */
+export const LAST_TIME_LOAD_TIMEOUT_MS = 8_000;
 
 export type HistoryItem = { sessionId: string; status: string; startedAt: string };
 
@@ -88,6 +90,31 @@ export function cachedLastTime(
  * Devolve o cache novo para guardar no aparelho; `null` = falhou (nada a guardar).
  */
 export async function loadLastTimeEntries({
+  sourceExerciseIds,
+  io,
+  now,
+  timeoutMs = LAST_TIME_LOAD_TIMEOUT_MS,
+}: {
+  sourceExerciseIds: string[];
+  io: LastTimeIo;
+  now: number;
+  /** Tempo limite da busca inteira; vencido → null (linha escondida, tela segue com "–"). */
+  timeoutMs?: number;
+}): Promise<LastTimeCache | null> {
+  const work = collectLastTimeEntries({ sourceExerciseIds, io, now }).catch(() => null);
+  if (!(timeoutMs > 0)) return work;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+async function collectLastTimeEntries({
   sourceExerciseIds,
   io,
   now,

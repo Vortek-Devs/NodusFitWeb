@@ -26,6 +26,7 @@ import {
   parseStoredScreen,
   stuckSetNotices,
 } from "@/features/student/workout-session/workout-session-controller";
+import { newUuidV4 } from "@/features/student/workout-session/workout-session-ids";
 import {
   queueBelongsTo,
   retryStuck,
@@ -102,14 +103,7 @@ function readDismissed(studentId: string): string[] {
 }
 
 function newOperationId(): string {
-  try {
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-      return crypto.randomUUID();
-    }
-  } catch {
-    // segue
-  }
-  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return newUuidV4();
 }
 
 /** Série recusada que sobrou de um treino encerrado (aviso da aba Hoje, Adendo 11.1.1). */
@@ -143,6 +137,9 @@ export function StudentTodayClient({
   const [rejected, setRejected] = useState<RejectedNotice[]>([]);
   const requestRef = useRef<AbortController | null>(null);
   const loadedDateRef = useRef<string | null>(null);
+  const studentIdRef = useRef(studentId);
+  studentIdRef.current = studentId;
+  const refreshSeqRef = useRef(0);
 
   // "Continuar treino": fila guardada deste aluno, mesmo sem internet (só o aparelho).
   // Também recolhe as séries recusadas que sobraram de treino encerrado (aviso).
@@ -153,9 +150,14 @@ export function StudentTodayClient({
       setRejected([]);
       return;
     }
+    const seq = refreshSeqRef.current + 1;
+    refreshSeqRef.current = seq;
+    // resposta atrasada de outro aluno (ou de uma leitura já superada) não aparece (12.3.3)
+    const stale = () =>
+      studentIdRef.current !== studentId || refreshSeqRef.current !== seq;
     void listStoredQueues(store, studentId).then(
       async (listing) => {
-        setOpenSession(listing.queues.some((queue) => !queue.closing));
+        if (stale()) return;
         const existingOpIds = new Set(
           listing.queues.flatMap((queue) => queue.ops.map((op) => op.opId)),
         );
@@ -182,6 +184,7 @@ export function StudentTodayClient({
             studentId,
             queue.sessionId,
           );
+          if (stale()) return;
           const screen =
             screenRead.status === "ok" ? parseStoredScreen(screenRead.text) : null;
           for (const notice of stuckSetNotices(
@@ -198,9 +201,12 @@ export function StudentTodayClient({
             });
           }
         }
+        if (stale()) return;
+        setOpenSession(listing.queues.some((queue) => !queue.closing));
         setRejected(notices);
       },
       () => {
+        if (stale()) return;
         setOpenSession(false);
         setRejected([]);
       },
@@ -241,17 +247,15 @@ export function StudentTodayClient({
         const retried = retryStuck(read.queue);
         if ((await writeStoredQueue(store, retried)) === "notSaved") return;
         const outcome = await syncQueue(retried, {
-          sendBatch: async (batchId, operations) => {
-            const result = await sendSyncBatch(batchId, operations);
-            return result.status === "ok" ? { results: result.results } : null;
-          },
+          sendBatch: (batchId, operations) => sendSyncBatch(batchId, operations),
           readActiveSession: () => fetchActiveSession(),
           newId: newOperationId,
-          saveQueue: async (current) => {
-            await writeStoredQueue(store, current);
+          saveQueue: async (current, previousSessionId) => {
+            await writeStoredQueue(store, current, previousSessionId);
           },
-          readQueue: async () => {
-            const fresh = await readStoredQueue(store, studentId, sessionId);
+          readQueue: async (queueStudentId, queueSessionId) => {
+            if (queueStudentId !== studentId) return null;
+            const fresh = await readStoredQueue(store, studentId, queueSessionId);
             return fresh.status === "ok" ? fresh.queue : null;
           },
         });

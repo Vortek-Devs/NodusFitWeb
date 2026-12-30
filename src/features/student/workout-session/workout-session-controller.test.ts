@@ -119,6 +119,21 @@ describe("controlador do treino em andamento (B1.c)", () => {
     expect(third.queue.ops.filter((op) => op.kind === "ADD_SET")).toHaveLength(2);
   });
 
+  it("toque duplo com descanso ativo: segunda chamada 4 s depois não entra (guarda do progress.rest)", () => {
+    const first = completeCurrentSet(started(), { now: START + 1000, newId: ids() });
+    const second = completeCurrentSet(first, { now: START + 5000, newId: ids() });
+    expect(second).toBe(first);
+    expect(second.queue.ops.filter((op) => op.kind === "ADD_SET")).toHaveLength(1);
+  });
+
+  it("toque duplo logo depois de pular o descanso: a guarda de 700 ms segura a série seguinte", () => {
+    const first = completeCurrentSet(started(), { now: START + 1000, newId: ids() });
+    const skipped = restTransition(first, "skip", START + 1100);
+    const second = completeCurrentSet(skipped, { now: START + 1200, newId: ids() });
+    expect(second).toBe(skipped);
+    expect(second.queue.ops.filter((op) => op.kind === "ADD_SET")).toHaveLength(1);
+  });
+
   it("série feita mostra o registrado (75 kg × 8), também depois de reabrir", () => {
     let state = started();
     state = adjustDraft(state, "load", -2);
