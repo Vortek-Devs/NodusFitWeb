@@ -2,14 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  adjustRest,
+  applyRestAction,
   completeSet,
   expireRest,
-  finishRest,
   initialProgress,
-  pauseRest,
   prescriptionText,
-  resumeRest,
   type SessionProgress,
   stepLoad,
   stepReps,
@@ -142,7 +139,11 @@ export function WorkoutScreenPreview() {
   const startedAt = useRef(now - (12 * 60 + 48) * 1000);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      const timestamp = Date.now();
+      setNow(timestamp);
+      setProgress((value) => applyRestAction(value, "tick", timestamp));
+    }, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -199,15 +200,17 @@ export function WorkoutScreenPreview() {
       onBack={() => undefined}
       onCompleteSet={complete}
       onFinishWorkout={() => undefined}
-      onRestMinus={() => setProgress((value) => adjustRest(value, Date.now(), -15000))}
-      onRestPlus={() => setProgress((value) => adjustRest(value, Date.now(), 15000))}
-      onSkipRest={() => setProgress((value) => finishRest(value))}
+      onRestMinus={() =>
+        setProgress((value) => applyRestAction(value, "minus", Date.now()))
+      }
+      onRestPlus={() =>
+        setProgress((value) => applyRestAction(value, "plus", Date.now()))
+      }
+      onSkipRest={() =>
+        setProgress((value) => applyRestAction(value, "skip", Date.now()))
+      }
       onToggleRestPause={() =>
-        setProgress((value) =>
-          value.rest && value.rest.endsAtMs === null
-            ? resumeRest(value, Date.now())
-            : pauseRest(value, Date.now()),
-        )
+        setProgress((value) => applyRestAction(value, "toggle-pause", Date.now()))
       }
     />
   );

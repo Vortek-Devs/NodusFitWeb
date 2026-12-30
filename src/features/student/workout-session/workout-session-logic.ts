@@ -266,6 +266,30 @@ export function skipRest(progress: SessionProgress): SessionProgress {
   return finishRest(progress);
 }
 
+/** Ações da barra de descanso (pranchas 02–04): −15 s, +15 s, Pausar/Retomar, Pular e o relógio. */
+export type RestAction = "minus" | "plus" | "toggle-pause" | "skip" | "tick";
+
+export function applyRestAction(
+  progress: SessionProgress,
+  action: RestAction,
+  now: number,
+): SessionProgress {
+  const rest = progress.rest;
+  if (rest === null) return progress;
+  switch (action) {
+    case "minus":
+      return adjustRest(progress, now, -REST_STEP_MS);
+    case "plus":
+      return adjustRest(progress, now, REST_STEP_MS);
+    case "toggle-pause":
+      return isRestPaused(rest) ? resumeRest(progress, now) : pauseRest(progress, now);
+    case "skip":
+      return skipRest(progress);
+    case "tick":
+      return expireRest(progress, now);
+  }
+}
+
 /** "A SEGUIR" (próximo exercício): some no descanso que já leva ao exercício seguinte e no último. */
 export function showNextExerciseCard(progress: SessionProgress): boolean {
   if (progress.finished) return false;

@@ -8,6 +8,7 @@ function restOf(progress: SessionProgress): RestState {
 import {
   adjustRest,
   allSetsDone,
+  applyRestAction,
   completeSet,
   exerciseCounter,
   expireRest,
@@ -316,5 +317,94 @@ describe("pontos 15 e 16 do Adendo 3", () => {
     expect(restActualSeconds(restOf(p), 230_000)).toBe(60);
     p = adjustRest(p, 230_000, 15_000);
     expect(restActualSeconds(restOf(p), 245_000)).toBe(75);
+  });
+});
+
+describe("B1.b — ações da barra de descanso (pranchas 02, 03 e 04)", () => {
+  const twoExercises = () => initialProgress([2, 2]);
+
+  it("pausar e retomar: o tempo restante para de correr e volta do mesmo ponto", () => {
+    let progress = completeSet(twoExercises(), { restSeconds: 90, now: 0 });
+    progress = applyRestAction(progress, "toggle-pause", 30_000);
+    expect(isRestPaused(restOf(progress))).toBe(true);
+    expect(restRemainingSeconds(restOf(progress), 999_000)).toBe(60);
+    progress = applyRestAction(progress, "toggle-pause", 100_000);
+    expect(isRestPaused(restOf(progress))).toBe(false);
+    expect(restRemainingSeconds(restOf(progress), 100_000)).toBe(60);
+    expect(restRemainingSeconds(restOf(progress), 160_000)).toBe(0);
+    // pausado não expira nem com o relógio lá na frente
+    const paused = applyRestAction(
+      completeSet(twoExercises(), { restSeconds: 90, now: 0 }),
+      "toggle-pause",
+      10_000,
+    );
+    expect(applyRestAction(paused, "tick", 999_000).rest).not.toBeNull();
+  });
+
+  it("−15 s e +15 s mudam o término (clamp em 0) e funcionam pausado", () => {
+    let progress = completeSet(twoExercises(), { restSeconds: 90, now: 0 });
+    progress = applyRestAction(progress, "minus", 0);
+    expect(restRemainingSeconds(restOf(progress), 0)).toBe(75);
+    progress = applyRestAction(progress, "minus", 0);
+    progress = applyRestAction(progress, "minus", 0);
+    expect(restRemainingSeconds(restOf(progress), 0)).toBe(45);
+    progress = applyRestAction(progress, "plus", 0);
+    expect(restRemainingSeconds(restOf(progress), 0)).toBe(60);
+    progress = applyRestAction(progress, "toggle-pause", 5000);
+    progress = applyRestAction(progress, "minus", 20_000);
+    expect(restRemainingSeconds(restOf(progress), 999_000)).toBe(40);
+    progress = applyRestAction(progress, "plus", 20_000);
+    expect(restRemainingSeconds(restOf(progress), 999_000)).toBe(55);
+    // −15 s até passar do zero: fica em 0 e o relógio fecha
+    const zero = applyRestAction(
+      completeSet(twoExercises(), { restSeconds: 10, now: 0 }),
+      "minus",
+      0,
+    );
+    expect(restRemainingSeconds(restOf(zero), 0)).toBe(0);
+    expect(applyRestAction(zero, "tick", 0).rest).toBeNull();
+  });
+
+  it("pular e o relógio levam à próxima série; volta do segundo plano fecha pelo horário", () => {
+    const progress = completeSet(twoExercises(), { restSeconds: 90, now: 1000 });
+    expect(restNext(restOf(progress))).toEqual({
+      nextExerciseIndex: 0,
+      nextSetNumber: 2,
+      isTransition: false,
+    });
+    expect(applyRestAction(progress, "tick", 1000 + 89_000).rest).not.toBeNull();
+    // app ficou em segundo plano e voltou depois do término
+    const afterBackground = applyRestAction(progress, "tick", 1000 + 5 * 60_000);
+    expect(afterBackground.rest).toBeNull();
+    expect(afterBackground.currentExerciseIndex).toBe(0);
+    expect(afterBackground.exercises[0].doneSets).toBe(1);
+    const skipped = applyRestAction(progress, "skip", 2000);
+    expect(skipped.rest).toBeNull();
+    expect(skipped.exercises[0].doneSets).toBe(1);
+    // sem descanso, ação não faz nada
+    expect(applyRestAction(skipped, "minus", 2000)).toBe(skipped);
+  });
+
+  it("prancha 04: último descanso do exercício -> pula -> série 1 do próximo exercício", () => {
+    let progress = completeSet(twoExercises(), { restSeconds: 90, now: 0 });
+    progress = finishRest(progress);
+    progress = completeSet(progress, { restSeconds: 90, now: 10_000 });
+    const rest = restOf(progress);
+    expect(rest.ownerExerciseIndex).toBe(0);
+    expect(restNext(rest)).toEqual({
+      nextExerciseIndex: 1,
+      nextSetNumber: 1,
+      isTransition: true,
+    });
+    expect(restProgressFraction(rest, 10_000)).toBe(1);
+    // pausar não faz o exercício avançar; pular sim
+    const paused = applyRestAction(progress, "toggle-pause", 15_000);
+    expect(paused.currentExerciseIndex).toBe(0);
+    const skipped = applyRestAction(paused, "skip", 15_000);
+    expect(skipped.currentExerciseIndex).toBe(1);
+    expect(skipped.rest).toBeNull();
+    // o relógio avançando também leva ao exercício seguinte
+    const expired = applyRestAction(progress, "tick", 10_000 + 90_000);
+    expect(expired.currentExerciseIndex).toBe(1);
   });
 });
