@@ -1,9 +1,18 @@
 import {
   exerciseCounter,
   formatClock,
+  formatKg,
+  isRestPaused,
   mainAction,
   nextExerciseText,
+  type RestState,
+  repsText,
+  restNext,
+  restProgressFraction,
+  restRemainingSeconds,
+  type SegmentBox,
   type SessionProgress,
+  segmentHeight,
   segmentLayout,
   segmentStates,
   setRowStates,
@@ -11,9 +20,26 @@ import {
 } from "./workout-session-logic";
 
 /**
- * Modelo da tela do treino em andamento (B1.a): tudo o que a tela mostra sai daqui,
+ * Modelo da tela do treino em andamento (B1): tudo o que a tela mostra sai daqui,
  * a partir das funções puras — a mesma estrutura na Web e no App.
  */
+
+export const SCREEN_MAX_WIDTH = 390;
+/** Abaixo de 360 px a coluna usa as medidas compactas (prancha 07, 320 px). */
+export const SCREEN_COMPACT_BELOW = 360;
+
+/** Largura da coluna, modo compacto e largura útil da barra de segmentos. */
+export function screenMetrics(viewportWidth: number): {
+  column: number;
+  compact: boolean;
+  padding: number;
+  contentWidth: number;
+} {
+  const column = Math.max(0, Math.min(viewportWidth, SCREEN_MAX_WIDTH));
+  const compact = column < SCREEN_COMPACT_BELOW;
+  const padding = compact ? 16 : 20;
+  return { column, compact, padding, contentWidth: Math.max(0, column - padding * 2) };
+}
 
 export type ScreenExercise = {
   name: string;
@@ -27,12 +53,49 @@ export type ScreenExercise = {
   loadUnit: "KG" | "LB";
 };
 
+/** Série já registrada (sessão do servidor ou fila guardada). */
+export type RecordedSet = {
+  setNumber: number;
+  repsCompleted: number | null;
+  loadKg: number | null;
+  loadUnit?: "KG" | "LB";
+};
+
 export type ScreenSetRow = {
   number: number;
   state: "done" | "current" | "future";
-  /** "80 kg × 10" (o que a linha mostra abaixo de "Série N"). */
-  detail: string;
+  /**
+   * Feita: o que foi REGISTRADO ("75 kg × 8", "80 kg", "10 repetições"); sem carga
+   * e sem repetições, ou série registrada desconhecida, fica null (mostra só "Feito").
+   * Futura: a prescrição ("80 kg × 10"). Atual: null (os controles mostram os valores).
+   */
+  detail: string | null;
 };
+
+/** Valores da série em andamento (botões − +). */
+export type ScreenActiveSet = {
+  loadKg: number;
+  loadUnit: "KG" | "LB";
+  reps: number;
+};
+
+export type ScreenRest = {
+  /** "DESCANSO" | "DESCANSO PAUSADO". */
+  eyebrow: string;
+  /** "01:30". */
+  timeText: string;
+  paused: boolean;
+  /** Fração restante (1 = cheio, 0 = acabou) — barra do descanso. */
+  fraction: number;
+  nextLabel: string;
+  /** "SÉRIE 4" (mesmo exercício) | nome do próximo exercício (transição). */
+  nextTitle: string;
+  /** "80 kg × 10" | "Série 1 · 20 kg × 12". */
+  nextDetail: string;
+  stepSeconds: number;
+};
+
+export type ScreenSegment = SegmentBox & { height: number };
 
 export type WorkoutScreenModel = {
   workoutName: string;
@@ -40,26 +103,69 @@ export type WorkoutScreenModel = {
   counter: string;
   /** "12:48". */
   timeText: string;
-  segments: ReturnType<typeof segmentLayout>;
+  segments: ScreenSegment[];
   exercise: { name: string; prescription: string; lastTime: string | null };
   rows: ScreenSetRow[];
+  /** Série atual (a que aceita "Concluir série"); null fora dela. */
+  activeSet: ScreenActiveSet | null;
   next: { title: string; text: string } | null;
   primary: { kind: "complete-set" | "finish-workout"; label: string } | null;
-  /** Link "Encerrar treino" sempre disponível. */
+  /** Link "Encerrar treino" sempre disponível fora do descanso. */
   canEnd: boolean;
+  rest: ScreenRest | null;
 };
 
-function setDetail(exercise: ScreenExercise): string {
+export type WorkoutScreenDraft = { loadKg: number; reps: number };
+
+function unitText(loadUnit: "KG" | "LB" | undefined): "kg" | "lb" {
+  return loadUnit === "LB" ? "lb" : "kg";
+}
+
+/** Linha feita: o que foi registrado — nunca a prescrição. */
+export function recordedSetDetail(set: RecordedSet): string | null {
+  const unit = unitText(set.loadUnit);
+  if (set.repsCompleted === null) {
+    return set.loadKg === null ? null : `${formatKg(set.loadKg)} ${unit}`;
+  }
+  if (set.loadKg === null) return repsText(set.repsCompleted, set.repsCompleted);
+  return `${formatKg(set.loadKg)} ${unit} × ${set.repsCompleted}`;
+}
+
+/** Prescrição de uma série ("80 kg × 10", faixa "80 kg × 8–12", sem carga "8–12 repetições"). */
+function prescriptionSetDetail(exercise: ScreenExercise): string {
   const reps =
     exercise.repsMin === exercise.repsMax
       ? `${exercise.repsMin}`
       : `${exercise.repsMin}–${exercise.repsMax}`;
   if (exercise.loadKg === null) return `${reps} repetições`;
-  const unit = exercise.loadUnit === "LB" ? "lb" : "kg";
-  const load = Number.isInteger(exercise.loadKg)
-    ? `${exercise.loadKg}`
-    : String(exercise.loadKg).replace(".", ",");
-  return `${load} ${unit} × ${reps}`;
+  return `${formatKg(exercise.loadKg)} ${unitText(exercise.loadUnit)} × ${reps}`;
+}
+
+function buildRest(
+  rest: RestState | null,
+  exercises: ScreenExercise[],
+  now: number,
+): ScreenRest | null {
+  if (!rest) return null;
+  const next = restNext(rest);
+  const owner = exercises[rest.ownerExerciseIndex];
+  const target = next.isTransition ? exercises[next.nextExerciseIndex] : owner;
+  const nextDetail = target
+    ? next.isTransition
+      ? `Série ${next.nextSetNumber} · ${prescriptionSetDetail(target)}`
+      : prescriptionSetDetail(target)
+    : "";
+  const paused = isRestPaused(rest);
+  return {
+    eyebrow: paused ? "DESCANSO PAUSADO" : "DESCANSO",
+    timeText: formatClock(restRemainingSeconds(rest, now)),
+    paused,
+    fraction: restProgressFraction(rest, now),
+    nextLabel: "PRÓXIMA",
+    nextTitle: next.isTransition ? (target?.name ?? "") : `SÉRIE ${rest.nextSetNumber}`,
+    nextDetail,
+    stepSeconds: 15,
+  };
 }
 
 export function buildWorkoutScreenModel({
@@ -68,12 +174,21 @@ export function buildWorkoutScreenModel({
   progress,
   elapsedSeconds,
   contentWidth,
+  now = 0,
+  recorded = [],
+  draft = null,
 }: {
   workoutName: string;
   exercises: ScreenExercise[];
   progress: SessionProgress;
   elapsedSeconds: number;
   contentWidth: number;
+  /** Relógio (epoch ms) para o tempo restante do descanso. */
+  now?: number;
+  /** Séries registradas do exercício mostrado (as feitas usam só isto). */
+  recorded?: RecordedSet[];
+  /** Valores escolhidos para a série atual (ausente = prescrição). */
+  draft?: WorkoutScreenDraft | null;
 }): WorkoutScreenModel {
   const index = progress.currentExerciseIndex;
   const current = exercises[index] ?? exercises[0];
@@ -85,23 +200,44 @@ export function buildWorkoutScreenModel({
       : action.kind === "finish-workout"
         ? { kind: "finish-workout" as const, label: "Encerrar treino" }
         : { kind: "complete-set" as const, label: `Concluir série ${action.setNumber}` };
+  const recordedByNumber = new Map(recorded.map((set) => [set.setNumber, set]));
+  const rows: ScreenSetRow[] = current
+    ? setRowStates(progress).map((state, item) => {
+        const number = item + 1;
+        if (state === "done") {
+          const set = recordedByNumber.get(number);
+          return { number, state, detail: set ? recordedSetDetail(set) : null };
+        }
+        if (state === "current") return { number, state, detail: null };
+        return { number, state, detail: prescriptionSetDetail(current) };
+      })
+    : [];
+  const hasCurrent = rows.some((row) => row.state === "current");
+  const activeSet: ScreenActiveSet | null =
+    hasCurrent && current
+      ? {
+          loadKg: draft?.loadKg ?? Math.max(0, current.loadKg ?? 0),
+          loadUnit: current.loadUnit,
+          reps:
+            draft?.reps ??
+            (current.repsMin > 0 ? current.repsMin : Math.max(0, current.repsMax)),
+        }
+      : null;
   return {
     workoutName,
     counter: exerciseCounter(index, exercises.length),
     timeText: formatClock(elapsedSeconds),
-    segments: segmentLayout(contentWidth, segmentStates(progress)),
+    segments: segmentLayout(contentWidth, segmentStates(progress)).map((box) => ({
+      ...box,
+      height: segmentHeight(progress, box.index),
+    })),
     exercise: {
       name: current?.name ?? "",
       prescription: current?.prescription ?? "",
       lastTime: current?.lastTime ?? null,
     },
-    rows: current
-      ? setRowStates(progress).map((state, item) => ({
-          number: item + 1,
-          state,
-          detail: setDetail(current),
-        }))
-      : [],
+    rows,
+    activeSet,
     next:
       showNextExerciseCard(progress) && nextExercise
         ? {
@@ -118,5 +254,6 @@ export function buildWorkoutScreenModel({
         : null,
     primary,
     canEnd: true,
+    rest: buildRest(progress.rest, exercises, now),
   };
 }
