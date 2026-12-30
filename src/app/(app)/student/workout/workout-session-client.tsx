@@ -136,8 +136,8 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   const [viewportWidth, setViewportWidth] = useState(390);
   const [retryKey, setRetryKey] = useState(0);
   const [repsWarning, setRepsWarning] = useState(false);
-  const pendingSaveRef = useRef<SessionState | null>(null);
-  const [, setPendingSaveTick] = useState(0);
+  const committedRef = useRef<SessionState | null>(null);
+  const writeChainRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     const update = () => setViewportWidth(window.innerWidth);
@@ -146,17 +146,22 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
     return () => window.removeEventListener("resize", update);
   }, []);
 
-  const persist = useCallback(async (state: SessionState): Promise<boolean> => {
-    const wroteQueue = await writeStoredQueue(keyValueStore, state.queue);
-    if (wroteQueue === "notSaved") return false;
-    const wroteScreen = await writeScreenText(
-      textStore,
-      state.queue.studentId,
-      state.queue.sessionId,
-      serializeScreen(state.screen),
-    );
-    return wroteScreen === "saved";
-  }, []);
+  const persist = useCallback(
+    async (state: SessionState): Promise<"saved" | "screenFailed" | "notSaved"> => {
+      const wroteQueue = await writeStoredQueue(keyValueStore, state.queue);
+      if (wroteQueue === "notSaved") return "notSaved";
+      const wroteScreen = await writeScreenText(
+        textStore,
+        state.queue.studentId,
+        state.queue.sessionId,
+        serializeScreen(state.screen),
+      );
+      // fila gravada e texto da tela falhou: a série já está na fila (não é "Não gravada");
+      // a próxima gravação reescreve a tela e o controlador se recupera sozinho
+      return wroteScreen === "saved" ? "saved" : "screenFailed";
+    },
+    [],
+  );
 
   const runSyncRef = useRef<(queue: SessionQueue) => Promise<void>>(
     async () => undefined,
@@ -200,7 +205,6 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
       if (!current) return;
       const next: SessionState = { ...current, queue: outcome.queue };
       sessionRef.current = next;
-      setSession(next);
       setSendStatus(lastSend);
       if (sessionFinished(outcome.queue)) {
         await forgetClosedSession(
@@ -219,8 +223,30 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
         router.replace("/student");
         return;
       }
-      const saved = await persist(next);
-      setSaveFailed(!saved);
+      writeChainRef.current = writeChainRef.current.then(async () => {
+        const saved = await persist(next);
+        if (sessionRef.current !== next) return;
+        if (saved === "notSaved") {
+          setSaveFailed(true);
+          return;
+        }
+        committedRef.current = next;
+        setSession(next);
+        if (saved === "screenFailed") {
+          const again = await writeScreenText(
+            textStore,
+            next.queue.studentId,
+            next.queue.sessionId,
+            serializeScreen(next.screen),
+          );
+          if (again !== "saved") {
+            setSaveFailed(true);
+            return;
+          }
+        }
+        setSaveFailed(false);
+      });
+      await writeChainRef.current;
     } catch {
       // erro inesperado: a série continua na fila e a tela mostra o aviso que já existe
       setSendStatus("retry");
@@ -230,22 +256,45 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
     }
   };
 
+  // Gravacoes em fila (uma de cada vez) e estado "intencao" x "gravado": o toque seguinte
+  // ja le a intencao mais nova (sem serie duplicada); falha de gravacao nao avanca a tela
+  // e nao some quando outra acao e gravada depois (a fila sempre grava o estado inteiro).
   const applyState = useCallback(
-    async (next: SessionState) => {
-      if (sessionRef.current === next) return;
-      const saved = await persist(next);
-      if (!saved) {
-        // não avança e não abre descanso até gravar; "Tentar de novo" repete a MESMA fila
-        pendingSaveRef.current = next;
-        setSaveFailed(true);
-        setPendingSaveTick((value) => value + 1);
-        return;
-      }
-      pendingSaveRef.current = null;
+    (next: SessionState): Promise<void> => {
+      if (sessionRef.current === next) return writeChainRef.current;
       sessionRef.current = next;
-      setSession(next);
-      setSaveFailed(false);
-      void runSyncRef.current(next.queue);
+      writeChainRef.current = writeChainRef.current.then(async () => {
+        const saved = await persist(next);
+        const failed = saved === "notSaved";
+        if (sessionRef.current !== next) {
+          // ja existe estado mais novo pedido; a gravacao dele nesta fila cobre este
+          if (failed) setSaveFailed(true);
+          return;
+        }
+        if (failed) {
+          setSaveFailed(true);
+          return;
+        }
+        committedRef.current = next;
+        setSession(next);
+        if (saved === "screenFailed") {
+          // fila gravada, texto da tela velho: regrava o texto (uma vez); se ainda
+          // falhar fica o aviso e "Tentar de novo" regrava tudo (mesma fila)
+          const again = await writeScreenText(
+            textStore,
+            next.queue.studentId,
+            next.queue.sessionId,
+            serializeScreen(next.screen),
+          );
+          if (again !== "saved") {
+            setSaveFailed(true);
+            return;
+          }
+        }
+        setSaveFailed(false);
+        void runSyncRef.current(next.queue);
+      });
+      return writeChainRef.current;
     },
     [persist],
   );
@@ -315,6 +364,7 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
         }
         const current: SessionState = { queue: restored, screen };
         sessionRef.current = current;
+        committedRef.current = current;
         setSession(current);
         setLoadState("screen");
         const timestamp = Date.now();
@@ -409,15 +459,16 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   }, [applyState]);
 
   const metrics = screenMetrics(viewportWidth);
-  // Série que falhou ao gravar no aparelho ("Não gravada"): a tela não avançou, mas o
-  // pendente tem um doneSets a mais; o estado muda a cada falha (setPendingSaveTick).
+  // Série que falhou ao gravar no aparelho ("Não gravada"): a intenção tem um doneSets a
+  // mais que o estado gravado (exibido); a tela não avança nem abre descanso.
   let unsavedSetNumber: number | null = null;
   {
-    const pending = pendingSaveRef.current;
-    if (saveFailed && pending && session) {
-      const index = session.screen.progress.currentExerciseIndex;
-      const done = session.screen.progress.exercises[index]?.doneSets ?? 0;
-      const pendingDone = pending.screen.progress.exercises[index]?.doneSets ?? 0;
+    const intended = sessionRef.current;
+    const committed = committedRef.current;
+    if (saveFailed && intended && committed) {
+      const index = committed.screen.progress.currentExerciseIndex;
+      const done = committed.screen.progress.exercises[index]?.doneSets ?? 0;
+      const pendingDone = intended.screen.progress.exercises[index]?.doneSets ?? 0;
       if (pendingDone === done + 1) unsavedSetNumber = pendingDone;
     }
   }
@@ -469,17 +520,15 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
     const current = sessionRef.current;
     if (!current) return;
     if (saveFailed) {
-      // "notSaved": repete a gravação da MESMA fila (mesmo opId e SetLogId) e só então avança
+      // repete a gravação do estado atual (MESMA fila, mesmo opId e SetLogId)
       void (async () => {
-        const pending = pendingSaveRef.current;
-        if (!pending) return;
-        const saved = await persist(pending);
-        if (!saved) return;
-        pendingSaveRef.current = null;
-        sessionRef.current = pending;
-        setSession(pending);
+        const saved = await persist(current);
+        if (saved === "notSaved") return;
+        if (sessionRef.current !== current) return;
+        committedRef.current = current;
+        setSession(current);
         setSaveFailed(false);
-        void runSyncRef.current(pending.queue);
+        void runSyncRef.current(current.queue);
       })();
       return;
     }

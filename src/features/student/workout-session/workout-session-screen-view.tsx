@@ -247,7 +247,7 @@ export function WorkoutScreenView({
 }: WorkoutScreenViewProps) {
   const resting = model.rest !== null;
   // Leitor de tela ouve só o começo e o fim do descanso (o relógio não é aria-live).
-  const previousResting = useRef(false);
+  const previousResting = useRef(resting);
   const [restAnnouncement, setRestAnnouncement] = useState("");
   useEffect(() => {
     if (resting && !previousResting.current) setRestAnnouncement("Descanso iniciado.");

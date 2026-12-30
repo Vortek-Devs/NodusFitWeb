@@ -13,6 +13,7 @@ import {
   createSessionQueue,
   enqueueAddSet,
   enqueueComplete,
+  pendingPrefix,
   retryStuck,
   type SessionQueue,
 } from "./workout-session-queue";
@@ -335,11 +336,12 @@ export function missingReps(state: SessionState): boolean {
  * começa o treino do dia normalmente).
  */
 export function pickStoredQueue(queues: SessionQueue[]): SessionQueue | null {
+  // Encerrada só é retomada se houver operação que o envio realmente mandaria agora
+  // (pendingPrefix): COMPLETE_SESSION retido por série recusada não conta (o aviso da
+  // aba Hoje cuida dessa fila e o aluno pode começar outro treino).
   return (
     queues.find((queue) => !queue.closing) ??
-    queues.find(
-      (queue) => queue.closing && queue.ops.some((op) => op.state === "pending"),
-    ) ??
+    queues.find((queue) => queue.closing && pendingPrefix(queue).length > 0) ??
     null
   );
 }
@@ -367,8 +369,11 @@ export function stuckSetNotices(
     const setNumber = Number(op.payload.setNumber);
     const reps =
       typeof op.payload.repsCompleted === "number" ? op.payload.repsCompleted : null;
+    const unit = op.payload.loadUnit === "LB" ? "lb" : "kg";
     const load =
-      typeof op.payload.loadKg === "number" ? `${formatKg(op.payload.loadKg)} kg` : null;
+      typeof op.payload.loadKg === "number"
+        ? `${formatKg(op.payload.loadKg)} ${unit}`
+        : null;
     const detail =
       load !== null && reps !== null
         ? `${load} × ${reps}`

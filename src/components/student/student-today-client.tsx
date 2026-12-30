@@ -27,11 +27,13 @@ import {
   stuckSetNotices,
 } from "@/features/student/workout-session/workout-session-controller";
 import {
+  queueBelongsTo,
   retryStuck,
   syncQueue,
 } from "@/features/student/workout-session/workout-session-queue";
 import {
   readScreenText,
+  removeScreenText,
   type TextStore,
 } from "@/features/student/workout-session/workout-session-screen-store";
 import {
@@ -205,37 +207,69 @@ export function StudentTodayClient({
     [studentId],
   );
 
+  const retryingRef = useRef<Set<string>>(new Set());
   const retryRejected = useCallback(
     async (sessionId: string) => {
       const store = todayStorage();
-      if (!studentId || !store) return;
-      const read = await readStoredQueue(store, studentId, sessionId);
-      if (read.status !== "ok") return;
-      // repete a MESMA fila (mesmo opId/SetLogId): stuck -> pending e envia
-      const retried = retryStuck(read.queue);
-      await writeStoredQueue(store, retried);
-      const outcome = await syncQueue(retried, {
-        sendBatch: async (batchId, operations) => {
-          const result = await sendSyncBatch(batchId, operations);
-          return result.status === "ok" ? { results: result.results } : null;
-        },
-        readActiveSession: () => fetchActiveSession(),
-        newId: newOperationId,
-        saveQueue: async (current) => {
-          await writeStoredQueue(store, current);
-        },
-        readQueue: async () => {
-          const fresh = await readStoredQueue(store, studentId, sessionId);
-          return fresh.status === "ok" ? fresh.queue : null;
-        },
-      });
-      if (outcome.status === "synced") {
-        await writeStoredQueue(store, outcome.queue);
-        if (outcome.queue.closing && outcome.queue.ops.length === 0) {
-          await forgetClosedSession(store, studentId, sessionId, { status: "none" });
+      if (!studentId || !store || retryingRef.current.has(sessionId)) return;
+      retryingRef.current.add(sessionId);
+      try {
+        const read = await readStoredQueue(store, studentId, sessionId);
+        if (read.status !== "ok" || !queueBelongsTo(read.queue, studentId)) return;
+        // só volta para stuck, com o code ORIGINAL, quem já estava recusado antes;
+        // operação que o servidor nunca recusou fica pending (erro de rede nunca vira stuck)
+        const rejectedBefore = new Map<string, string | null>();
+        for (const op of read.queue.ops) {
+          if (op.kind === "ADD_SET" && op.state === "stuck") {
+            rejectedBefore.set(op.opId, op.code);
+          }
         }
+        const retried = retryStuck(read.queue);
+        if ((await writeStoredQueue(store, retried)) === "notSaved") return;
+        const outcome = await syncQueue(retried, {
+          sendBatch: async (batchId, operations) => {
+            const result = await sendSyncBatch(batchId, operations);
+            return result.status === "ok" ? { results: result.results } : null;
+          },
+          readActiveSession: () => fetchActiveSession(),
+          newId: newOperationId,
+          saveQueue: async (current) => {
+            await writeStoredQueue(store, current);
+          },
+          readQueue: async () => {
+            const fresh = await readStoredQueue(store, studentId, sessionId);
+            return fresh.status === "ok" ? fresh.queue : null;
+          },
+        });
+        if (outcome.status !== "synced") return;
+        let next = outcome.queue;
+        if (next.ops.length > 0) {
+          next = {
+            ...next,
+            ops: next.ops.map((op) =>
+              op.kind === "ADD_SET" &&
+              op.state === "pending" &&
+              rejectedBefore.has(op.opId)
+                ? {
+                    ...op,
+                    state: "stuck" as const,
+                    code: rejectedBefore.get(op.opId) ?? op.code,
+                  }
+                : op,
+            ),
+          };
+        }
+        if ((await writeStoredQueue(store, next)) === "notSaved") return;
+        if (next.closing && next.ops.length === 0) {
+          await forgetClosedSession(store, studentId, sessionId, { status: "none" });
+          await removeScreenText(hojeTextStore, studentId, sessionId);
+        }
+      } catch {
+        // falhou no meio: o aviso continua; a próxima tentativa tenta de novo
+      } finally {
+        retryingRef.current.delete(sessionId);
+        refreshOpenSession();
       }
-      refreshOpenSession();
     },
     [refreshOpenSession, studentId],
   );
