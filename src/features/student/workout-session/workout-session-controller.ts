@@ -366,7 +366,15 @@ export function stuckSetNotices(
         ? op.payload.workoutTemplateVersionExerciseId
         : "";
     const name = exerciseName(exerciseId) ?? "Exercício";
-    const setNumber = Number(op.payload.setNumber);
+    const rawSetNumber = op.payload.setNumber;
+    if (
+      typeof rawSetNumber !== "number" ||
+      !Number.isInteger(rawSetNumber) ||
+      rawSetNumber < 1
+    ) {
+      continue; // sem número de série válido: nunca mostrar "Série NaN"
+    }
+    const setNumber = rawSetNumber;
     const reps =
       typeof op.payload.repsCompleted === "number" ? op.payload.repsCompleted : null;
     const unit = op.payload.loadUnit === "LB" ? "lb" : "kg";

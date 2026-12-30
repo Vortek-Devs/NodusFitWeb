@@ -59,7 +59,25 @@ function readMeta(
   }
 }
 
-export async function writeScreenText(
+let screenWriteChain: Promise<unknown> = Promise.resolve();
+
+/** Uma gravação por vez (geração e pedaços não se misturam entre chamadas simultâneas). */
+export function writeScreenText(
+  store: TextStore,
+  studentId: string,
+  sessionId: string,
+  text: string,
+): Promise<"saved" | "notSaved"> {
+  const task = () => writeScreenTextNow(store, studentId, sessionId, text);
+  const next = screenWriteChain.then(task, task);
+  screenWriteChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next.catch(() => "notSaved" as const);
+}
+
+async function writeScreenTextNow(
   store: TextStore,
   studentId: string,
   sessionId: string,

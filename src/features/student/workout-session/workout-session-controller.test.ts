@@ -777,3 +777,37 @@ describe("Adendo 11 — séries recusadas / não gravadas na linha e aviso da ab
     });
   });
 });
+
+describe("12.5.3 — aviso de série recusada nunca mostra Série NaN", () => {
+  it("ignora operação ADD_SET stuck sem setNumber válido", () => {
+    const base = started().queue;
+    const bad = {
+      ...base,
+      ops: base.ops.map((op) =>
+        op.kind === "ADD_SET"
+          ? {
+              ...op,
+              state: "stuck" as const,
+              code: "PAYLOAD_INVALID",
+              payload: { ...op.payload, setNumber: undefined },
+            }
+          : op,
+      ),
+    };
+    expect(stuckSetNotices(bad, () => "Supino reto")).toEqual([]);
+    const wrongType = {
+      ...base,
+      ops: base.ops.map((op) =>
+        op.kind === "ADD_SET"
+          ? {
+              ...op,
+              state: "stuck" as const,
+              code: "PAYLOAD_INVALID",
+              payload: { ...op.payload, setNumber: "abc" },
+            }
+          : op,
+      ),
+    };
+    expect(stuckSetNotices(wrongType, () => "Supino reto")).toEqual([]);
+  });
+});

@@ -156,7 +156,21 @@ export function StudentTodayClient({
     void listStoredQueues(store, studentId).then(
       async (listing) => {
         setOpenSession(listing.queues.some((queue) => !queue.closing));
-        const dismissed = readDismissed(studentId);
+        const existingOpIds = new Set(
+          listing.queues.flatMap((queue) => queue.ops.map((op) => op.opId)),
+        );
+        const storedDismissed = readDismissed(studentId);
+        const dismissed = storedDismissed.filter((id) => existingOpIds.has(id));
+        if (dismissed.length !== storedDismissed.length) {
+          try {
+            window.localStorage.setItem(
+              dismissedNoticesKey(studentId),
+              JSON.stringify(dismissed),
+            );
+          } catch {
+            // só não limpa a lista guardada
+          }
+        }
         const notices: RejectedNotice[] = [];
         for (const queue of listing.queues) {
           const hasStuck = queue.ops.some(
