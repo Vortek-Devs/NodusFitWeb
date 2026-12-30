@@ -7510,7 +7510,6 @@ body:has(
 .ws-set-current {
   padding-bottom: 12px;
   border: 1.5px solid var(--brand-400);
-  background: var(--color-bg-surface);
   background: color-mix(in srgb, var(--brand-400) 8%, var(--color-bg-surface));
 }
 
@@ -7626,9 +7625,7 @@ body:has(
 }
 
 .ws-notice-info {
-  border-color: var(--color-border-muted);
   border-color: color-mix(in srgb, var(--brand-400) 32%, var(--color-bg-surface));
-  background: var(--color-bg-surface);
   background: color-mix(in srgb, var(--brand-400) 9%, var(--color-bg-surface));
 }
 
