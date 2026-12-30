@@ -269,6 +269,19 @@ export function parseStoredScreen(raw: string | null | undefined): StoredScreen 
   };
 }
 
+/**
+ * A série atual está com as repetições em "–" (sem valor conhecido)? A API recusa
+ * ADD_SET sem repetições (`WorkoutSession.cs:231-235`, "REPS_LOAD exige repsCompleted"),
+ * então "Concluir série" não grava nem abre descanso: a tela pede para informar as
+ * repetições (Adendo 10).
+ */
+export function missingReps(state: SessionState): boolean {
+  const progress = state.screen.progress;
+  if (progress.finished || progress.rest !== null) return false;
+  const current = currentSetValues(state.screen);
+  return current !== null && current.values.reps === null;
+}
+
 export function planToScreenExercises(plan: WorkoutPlan): ScreenExercise[] {
   return plan.exercises.map((exercise) => ({
     name: exercise.name,
@@ -332,6 +345,8 @@ export function completeCurrentSet(
   const setNumber = exerciseProgress.doneSets + 1;
   const current = currentSetValues(screen);
   if (!current) return state;
+  // repetições em "–": não grava a série nem começa o descanso (Adendo 10, 5.1)
+  if (current.values.reps === null) return state;
   const repsCompleted = current.values.reps;
   const loadKg = current.values.loadKg;
   const nextQueue = enqueueAddSet(queue, {

@@ -33,16 +33,20 @@ export type WorkoutScreenViewProps = {
   onSkipRest?: () => void;
   /** Desabilita o botão principal (ex.: toque já em andamento). */
   primaryDisabled?: boolean;
+  /** Repetições em "–": pede para informar antes de concluir (Adendo 10). */
+  repsWarning?: boolean;
 };
 
 function SetRow({
   row,
   model,
+  repsWarning,
   onAdjustLoad,
   onAdjustReps,
 }: {
   row: ScreenSetRow;
   model: WorkoutScreenModel;
+  repsWarning: boolean;
   onAdjustLoad?: (deltaSteps: number) => void;
   onAdjustReps?: (deltaSteps: number) => void;
 }) {
@@ -122,6 +126,11 @@ function SetRow({
             </div>
           </div>
         </div>
+      ) : null}
+      {active && repsWarning ? (
+        <p className="ws-reps-warning" role="alert">
+          Informe as repetições para concluir a série.
+        </p>
       ) : null}
     </li>
   );
@@ -219,6 +228,7 @@ export function WorkoutScreenView({
   onToggleRestPause,
   onSkipRest,
   primaryDisabled = false,
+  repsWarning = false,
 }: WorkoutScreenViewProps) {
   const resting = model.rest !== null;
   return (
@@ -292,6 +302,7 @@ export function WorkoutScreenView({
                 model={model}
                 onAdjustLoad={onAdjustLoad}
                 onAdjustReps={onAdjustReps}
+                repsWarning={repsWarning}
                 row={row}
               />
             ))}

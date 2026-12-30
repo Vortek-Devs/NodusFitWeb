@@ -1185,3 +1185,36 @@ describe("Adendo 9 — repetição/carga sem valor (null)", () => {
     ).toBe(false);
   });
 });
+
+describe("Adendo 10 — série sem repetições já na fila (dado antigo)", () => {
+  it("volta rejected PAYLOAD_INVALID, fica guardada e a seguinte segue com a cadeia refeita", async () => {
+    const queue = enqueueAddSet(baseQueue(), {
+      ...addInput(1),
+      repsCompleted: null,
+      loadKg: null,
+    });
+    const withNext = enqueueAddSet(queue, addInput(2, { setNumber: 2 }));
+    expect(withNext.ops[1].payload.repsCompleted).toBeUndefined();
+    const sendBatch = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        results: [
+          ok("op-create", 1),
+          { operationId: "op-add-1", status: "rejected", code: "PAYLOAD_INVALID" },
+          { operationId: "op-add-2", status: "blocked", code: "DEPENDENCY_FAILED" },
+        ],
+      }))
+      .mockImplementationOnce(async (_b: string, ops: SessionQueueOp[]) => ({
+        results: ops.map((op) => ok(op.opId, 2)),
+      }));
+    const done = await run(withNext, {
+      sendBatch,
+      readActiveSession: async () => found(remote({ version: 1 })),
+      newId: () => "b",
+    });
+    expect(done.ops.map((op) => [op.opId, op.state, op.code])).toEqual([
+      ["op-add-1", "stuck", "PAYLOAD_INVALID"],
+    ]);
+    expect(sentOps(sendBatch)[1].map((op) => op.opId)).toEqual(["op-add-2"]);
+  });
+});

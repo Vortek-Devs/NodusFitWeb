@@ -7943,3 +7943,10 @@ body:has(
   font-size: 15px;
   font-weight: 800;
 }
+
+.ws-reps-warning {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: 12px;
+  font-weight: 700;
+}

@@ -15,6 +15,7 @@ import {
   completeCurrentSet,
   endWorkout,
   hasStuck,
+  missingReps,
   newSessionState,
   parseStoredScreen,
   restTransition,
@@ -133,6 +134,7 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   const [now, setNow] = useState(() => Date.now());
   const [viewportWidth, setViewportWidth] = useState(390);
   const [retryKey, setRetryKey] = useState(0);
+  const [repsWarning, setRepsWarning] = useState(false);
 
   useEffect(() => {
     const update = () => setViewportWidth(window.innerWidth);
@@ -411,6 +413,12 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   const handleComplete = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
+    if (missingReps(current)) {
+      // repetições em "–": não grava, não abre descanso; avisa junto do controle
+      setRepsWarning(true);
+      return;
+    }
+    setRepsWarning(false);
     const next = completeCurrentSet(current, { now: Date.now(), newId });
     if (next !== current) void applyState(next);
   }, [applyState]);
@@ -549,6 +557,7 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
         onSkipRest={() => handleRest("skip")}
         onToggleRestPause={() => handleRest("toggle-pause")}
         primaryDisabled={syncing && session.queue.closing}
+        repsWarning={repsWarning && missingReps(session)}
       />
       {savedProblems ? (
         <div className="ws-saved-warning" role="status">

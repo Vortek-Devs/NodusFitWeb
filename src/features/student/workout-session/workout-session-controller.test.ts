@@ -7,6 +7,7 @@ import {
   currentSetValues,
   endWorkout,
   hasStuck,
+  missingReps,
   newSessionState,
   type PlanExercise,
   parseStoredScreen,
@@ -18,6 +19,7 @@ import {
   sessionFinished,
   type WorkoutPlan,
 } from "./workout-session-controller";
+import { enqueueAddSet } from "./workout-session-queue";
 
 const exercise = (overrides: Partial<PlanExercise> = {}): PlanExercise => ({
   templateExerciseId: "ex-1",
@@ -533,6 +535,94 @@ describe("Adendo 9 — controles CARGA e REPETIÇÕES na B1.c", () => {
     expect(currentSetValues(finishedFirst.screen)?.values).toEqual({
       loadKg: null,
       reps: 8,
+    });
+  });
+});
+
+describe("Adendo 10 (5.1) — repetições sem valor", () => {
+  const noReps: WorkoutPlan = {
+    name: "Prancha",
+    exercises: [
+      exercise({
+        templateExerciseId: "ex-1",
+        sourceExerciseId: "src-1",
+        name: "Prancha",
+        sets: 2,
+        repsMin: 0,
+        repsMax: 0,
+        loadKg: null,
+        lastTime: null,
+      }),
+    ],
+  };
+  const stateNoReps = () =>
+    newSessionState({
+      studentId: "aluno-1",
+      sessionId: "sess-1",
+      opId: "op-create",
+      assignmentId: "assign-1",
+      planItemId: "item-1",
+      scheduledDate: "2026-12-30",
+      plan: noReps,
+      now: START,
+    });
+
+  it("repetições em –: Concluir série não grava, não entra na fila e o descanso não começa", () => {
+    const state = stateNoReps();
+    expect(currentSetValues(state.screen)?.values).toEqual({ loadKg: null, reps: null });
+    expect(missingReps(state)).toBe(true);
+    const blocked = completeCurrentSet(state, { now: START + 1000, newId: ids() });
+    expect(blocked).toBe(state);
+    expect(blocked.queue.ops.filter((op) => op.kind === "ADD_SET")).toHaveLength(0);
+    expect(blocked.screen.progress.rest).toBeNull();
+    expect(blocked.screen.progress.exercises[0].doneSets).toBe(0);
+    expect(blocked.screen.recorded[0]).toEqual([]);
+  });
+
+  it("primeiro + começa em 1: o aviso some e a série grava com o valor informado", () => {
+    const state = stateNoReps();
+    const minus = adjustDraft(state, "reps", -1);
+    expect(minus).toBe(state);
+    const plus = adjustDraft(state, "reps", 1);
+    expect(currentSetValues(plus.screen)?.values).toEqual({ loadKg: null, reps: 1 });
+    expect(missingReps(plus)).toBe(false);
+    const done = completeCurrentSet(plus, { now: START + 2000, newId: ids() });
+    const add = done.queue.ops.filter((op) => op.kind === "ADD_SET").at(-1);
+    expect(add?.payload.repsCompleted).toBe(1);
+    expect(add?.payload.loadKg).toBeUndefined();
+    expect(done.screen.progress.rest).not.toBeNull();
+    expect(done.screen.progress.exercises[0].doneSets).toBe(1);
+  });
+
+  it("série sem repetições já na fila (dado antigo): recusada com o aviso existente, não some nem trava", () => {
+    const state = stateNoReps();
+    const queued = enqueueAddSet(state.queue, {
+      opId: "op-add-antiga",
+      setLogId: "set-antiga",
+      setNumber: 1,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: null,
+      loadKg: null,
+      recordedAt: "2026-12-29T09:00:00.000Z",
+    });
+    const op = queued.ops.find((item) => item.opId === "op-add-antiga");
+    expect(op?.payload.repsCompleted).toBeUndefined();
+    // API respondeu rejected/PAYLOAD_INVALID: fica stuck, guardada
+    const stuck = {
+      ...queued,
+      ops: queued.ops.map((item) =>
+        item.opId === "op-add-antiga"
+          ? { ...item, state: "stuck" as const, code: "PAYLOAD_INVALID" }
+          : item,
+      ),
+    };
+    expect(stuck.ops.some((item) => item.opId === "op-add-antiga")).toBe(true);
+    expect(
+      buildScreenNotice({ queue: stuck, sendStatus: "ok", saveFailed: false }),
+    ).toEqual({
+      tone: "danger",
+      title: "Série não aceita pelo servidor.",
+      body: "Ela continua guardada no aparelho e não será reenviada sozinha.",
     });
   });
 });

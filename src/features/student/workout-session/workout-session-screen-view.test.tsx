@@ -267,3 +267,35 @@ describe("tela do treino em andamento (Web) — descanso (pranchas 02–04)", ()
     expect(screen.getByRole("complementary", { name: "DESCANSO" })).toBeInTheDocument();
   });
 });
+
+describe("Adendo 10 — repetições em –", () => {
+  it("mostra o aviso junto do controle e o valor em –", () => {
+    const model = buildWorkoutScreenModel({
+      workoutName: "Peito",
+      exercises: [
+        exercise({
+          name: "Prancha",
+          prescription: "2 séries × repetições · carga livre",
+          lastTime: null,
+          sets: 2,
+          repsMin: 0,
+          repsMax: 0,
+          loadKg: null,
+        }),
+      ],
+      progress: initialProgress([2]),
+      elapsedSeconds: 0,
+      contentWidth: 350,
+      recorded: [],
+    });
+    expect(model.activeSet).toEqual({ loadKg: null, loadUnit: "KG", reps: null });
+    const { rerender } = render(<WorkoutScreenView model={model} />);
+    expect(document.querySelector(".ws-step-reps")?.textContent).toBe("–");
+    expect(document.querySelector(".ws-step-load")?.textContent).toBe("–");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    rerender(<WorkoutScreenView model={model} repsWarning />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Informe as repetições para concluir a série.",
+    );
+  });
+});
