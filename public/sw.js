@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nodusfit-treino-21899036aa53";
+const CACHE_VERSION = "nodusfit-treino-2d94aebfd39c";
 // Prefixo dos caches desta tela (o cache muda de versão a cada build).
 const CACHE_PREFIX = "nodusfit-treino-";
 // Caches do experimento antigo (Spike VOR-45): apagados na ativação.

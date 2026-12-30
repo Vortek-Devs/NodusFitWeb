@@ -7704,7 +7704,7 @@ body:has(
   gap: 12px;
   width: 100%;
   max-width: 390px;
-  padding: 14px 20px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: 14px 32px calc(16px + env(safe-area-inset-bottom, 0px));
   border-radius: 20px 20px 0 0;
   background: var(--color-rest-bg);
   color: var(--color-rest-text);
@@ -7712,10 +7712,11 @@ body:has(
 }
 
 .ws-rest-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
+  display: grid;
+  align-items: end;
+  /* coluna do timer fixa e vão de ~55 px até o bloco PRÓXIMA (desenho 02/04) */
+  grid-template-columns: 116px minmax(0, 1fr);
+  column-gap: 52px;
 }
 
 .ws-rest-left {
@@ -7748,7 +7749,6 @@ body:has(
 
 .ws-rest-right {
   display: flex;
-  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
@@ -7769,7 +7769,7 @@ body:has(
 .ws-rest-next-title {
   margin: 0;
   font-family: var(--font-anton), Anton, Impact, sans-serif;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 900;
   line-height: 1.05;
   text-transform: uppercase;
@@ -7875,8 +7875,13 @@ body:has(
   }
 
   .ws-rest {
-    padding-right: 16px;
-    padding-left: 16px;
+    padding-right: 25px;
+    padding-left: 25px;
+  }
+
+  .ws-rest-top {
+    grid-template-columns: 100px minmax(0, 1fr);
+    column-gap: 43px;
   }
 
   .ws-rest-time {
@@ -7884,7 +7889,21 @@ body:has(
   }
 
   .ws-rest-next-title {
-    font-size: 18px;
+    font-size: 15px;
+    line-height: 1.1;
+  }
+
+  .ws-rest-next-detail {
+    font-size: 11px;
+  }
+
+  .ws-rest-button {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .ws-rest-button-primary {
+    flex: 1.8;
   }
 }
 
