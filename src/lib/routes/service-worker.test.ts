@@ -29,6 +29,8 @@ type SwEvent = {
     mode?: string;
   };
   data?: unknown;
+  resultingClientId?: string;
+  source?: { id?: string };
   respondWith?: (response: Promise<unknown>) => void;
   waitUntil?: (work: Promise<unknown>) => void;
 };
@@ -39,6 +41,7 @@ function createHarness() {
   const listeners = new Map<string, Listener>();
   const cachesByName = new Map<string, Map<string, unknown>>();
   const addAllCalls: Array<{ name: string; urls: string[] }> = [];
+  const fail = { trainingPut: false, ownerPutKeys: new Set<string>() };
 
   function cacheFor(name: string) {
     let store = cachesByName.get(name);
@@ -58,7 +61,14 @@ function createHarness() {
           for (const url of urls) store.set(url, new Response(`cached:${url}`));
         },
         async put(request: string | { url: string }, response: unknown) {
-          store.set(typeof request === "string" ? request : request.url, response);
+          const key = typeof request === "string" ? request : request.url;
+          if (fail.trainingPut && name === trainingCacheName) {
+            throw new Error("put falhou");
+          }
+          if (name === "nodusfit-treino-owner" && fail.ownerPutKeys.has(key)) {
+            throw new Error("put falhou");
+          }
+          store.set(key, response);
         },
         async delete(request: string | { url: string }) {
           return store.delete(typeof request === "string" ? request : request.url);
@@ -110,11 +120,13 @@ function createHarness() {
     fetchMock,
     skipWaiting,
     claim,
+    fail,
   };
 }
 
 const OWNER_CACHE_NAME = "nodusfit-treino-owner";
 const OWNER_KEY = "/__nodusfit_workout_owner__";
+const PAGE_META_KEY = "/__nodusfit_workout_page_meta__";
 
 function ownerStore(harness: ReturnType<typeof createHarness>) {
   let store = harness.cachesByName.get(OWNER_CACHE_NAME);
@@ -131,10 +143,14 @@ function setCurrentOwner(harness: ReturnType<typeof createHarness>, owner: strin
   else store.delete(OWNER_KEY);
 }
 
-async function sendSwMessage(harness: ReturnType<typeof createHarness>, data: unknown) {
+async function sendSwMessage(
+  harness: ReturnType<typeof createHarness>,
+  data: unknown,
+  sourceId = "client-a",
+) {
   const message = harness.listeners.get("message");
   const waitUntil = vi.fn();
-  message?.({ data, waitUntil });
+  message?.({ data, source: { id: sourceId }, waitUntil });
   for (const call of waitUntil.mock.calls) {
     await call[0];
   }
@@ -145,6 +161,26 @@ const documentRequest = {
   url: "https://app.example/student/workout",
   mode: "navigate",
 };
+
+function dispatchDocumentFetch(
+  harness: ReturnType<typeof createHarness>,
+  clientId: string,
+  request: {
+    method: string;
+    url: string;
+    mode?: string;
+    headers?: Headers;
+  } = documentRequest,
+) {
+  const respondWith = vi.fn();
+  harness.listeners.get("fetch")?.({
+    request,
+    resultingClientId: clientId,
+    respondWith,
+    waitUntil: vi.fn(),
+  });
+  return respondWith;
+}
 
 function htmlResponse(body: string, headers: Record<string, string> = {}) {
   return new Response(body, {
@@ -245,56 +281,49 @@ describe("public/sw.js", () => {
 
   it("(a) reabre offline só para o mesmo dono; (b) logout/troca/limpeza falha não entrega o documento de A", async () => {
     const harness = createHarness();
-    const onFetch = harness.listeners.get("fetch");
-    expect(onFetch).toBeDefined();
-    const documentKey = "https://app.example/student/workout";
 
     // online de A: página privada/no-store é guardada como documento, ainda sem dono confirmado
     harness.fetchMock.mockResolvedValueOnce(
       htmlResponse("treino-de-A", { "cache-control": "private, no-store" }),
     );
-    const respondOnline = vi.fn();
-    onFetch?.({
-      request: documentRequest,
-      respondWith: respondOnline,
-      waitUntil: vi.fn(),
-    });
-    const online = await respondOnline.mock.calls[0]?.[0];
-    expect(await (online as Response).text()).toBe("treino-de-A");
-    expect(harness.cachesByName.get(trainingCacheName)?.has(documentKey)).toBe(true);
+    const respondOnline = dispatchDocumentFetch(harness, "client-a");
+    const online = (await respondOnline.mock.calls[0]?.[0]) as Response;
+    expect(await online.text()).toBe("treino-de-A");
+    expect(
+      [...(harness.cachesByName.get(trainingCacheName)?.keys() ?? [])].some((key) =>
+        key.includes("/__doc__/"),
+      ),
+    ).toBe(true);
 
     // documento em cache sem dono confirmado não é servido offline (privado sem dono)
     harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
-    const respondNoOwner = vi.fn();
-    onFetch?.({
-      request: documentRequest,
-      respondWith: respondNoOwner,
-      waitUntil: vi.fn(),
-    });
+    const respondNoOwner = dispatchDocumentFetch(harness, "client-a");
     const noOwner = (await respondNoOwner.mock.calls[0]?.[0]) as Response;
     expect(noOwner.status).toBe(503);
     expect(await noOwner.text()).not.toContain("treino-de-A");
 
     // página autenticada de A montou: marcador atual + confirmação do dono no SW
     setCurrentOwner(harness, "aluno-a:tok-1");
-    await sendSwMessage(harness, {
-      type: "WORKOUT_CACHE_OWNER",
-      owner: "aluno-a:tok-1",
-    });
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-a:tok-1", barrier: "" },
+      "client-a",
+    );
 
     // (a) A offline reabre e vê o treino de A
     harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
-    const respondA = vi.fn();
-    onFetch?.({ request: documentRequest, respondWith: respondA, waitUntil: vi.fn() });
+    const respondA = dispatchDocumentFetch(harness, "client-a");
     const offlineA = (await respondA.mock.calls[0]?.[0]) as Response;
     expect(offlineA.status).toBe(200);
     expect(await offlineA.text()).toBe("treino-de-A");
 
-    // (b) logout mesmo com a limpeza do cache falhando (marcadores invalidados pelo SW)
-    await sendSwMessage(harness, { type: "WORKOUT_CACHE_LOGOUT" });
+    // (b) logout mesmo com a limpeza do cache falhando (barreira/marcadores invalidados)
+    await sendSwMessage(harness, {
+      type: "WORKOUT_CACHE_LOGOUT",
+      barrier: "bar-2",
+    });
     harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
-    const respondOut = vi.fn();
-    onFetch?.({ request: documentRequest, respondWith: respondOut, waitUntil: vi.fn() });
+    const respondOut = dispatchDocumentFetch(harness, "client-a");
     const loggedOut = (await respondOut.mock.calls[0]?.[0]) as Response;
     expect(loggedOut.status).toBe(503);
     expect(await loggedOut.text()).not.toContain("treino-de-A");
@@ -302,8 +331,7 @@ describe("public/sw.js", () => {
     // troca para B offline sem documento próprio: nunca recebe o documento de A
     setCurrentOwner(harness, "aluno-b:tok-1");
     harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
-    const respondB = vi.fn();
-    onFetch?.({ request: documentRequest, respondWith: respondB, waitUntil: vi.fn() });
+    const respondB = dispatchDocumentFetch(harness, "client-b");
     const offlineB = (await respondB.mock.calls[0]?.[0]) as Response;
     expect(offlineB.status).toBe(503);
     expect(await offlineB.text()).not.toContain("treino-de-A");
@@ -312,29 +340,157 @@ describe("public/sw.js", () => {
     harness.fetchMock.mockResolvedValueOnce(
       htmlResponse("treino-de-B", { "cache-control": "private, no-store" }),
     );
-    const respondBOnline = vi.fn();
-    onFetch?.({
-      request: documentRequest,
-      respondWith: respondBOnline,
-      waitUntil: vi.fn(),
-    });
+    const respondBOnline = dispatchDocumentFetch(harness, "client-b");
     expect(await ((await respondBOnline.mock.calls[0]?.[0]) as Response).text()).toBe(
       "treino-de-B",
     );
-    await sendSwMessage(harness, {
-      type: "WORKOUT_CACHE_OWNER",
-      owner: "aluno-b:tok-1",
-    });
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-b:tok-1", barrier: "bar-2" },
+      "client-b",
+    );
     harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
-    const respondBOffline = vi.fn();
-    onFetch?.({
-      request: documentRequest,
-      respondWith: respondBOffline,
-      waitUntil: vi.fn(),
-    });
+    const respondBOffline = dispatchDocumentFetch(harness, "client-b");
     const offlineB2 = (await respondBOffline.mock.calls[0]?.[0]) as Response;
     expect(offlineB2.status).toBe(200);
     expect(await offlineB2.text()).toBe("treino-de-B");
+  });
+
+  it("Alta (Luna 1): duas respostas em voo e montagem atrasada de A não confirma o HTML de B", async () => {
+    const harness = createHarness();
+    let resolveA!: (response: Response) => void;
+    let resolveB!: (response: Response) => void;
+    const pendingA = new Promise<Response>((resolve) => {
+      resolveA = resolve;
+    });
+    const pendingB = new Promise<Response>((resolve) => {
+      resolveB = resolve;
+    });
+    harness.fetchMock
+      .mockImplementationOnce(() => pendingA)
+      .mockImplementationOnce(() => pendingB);
+    const respondA = dispatchDocumentFetch(harness, "client-a");
+    const respondB = dispatchDocumentFetch(harness, "client-b");
+
+    // nav A recebe o HTML de A; nav B sobrescreve o documento guardado
+    resolveA(htmlResponse("treino-de-A", { "cache-control": "private, no-store" }));
+    expect(await ((await respondA.mock.calls[0]?.[0]) as Response).text()).toBe(
+      "treino-de-A",
+    );
+    resolveB(htmlResponse("treino-de-B", { "cache-control": "private, no-store" }));
+    expect(await ((await respondB.mock.calls[0]?.[0]) as Response).text()).toBe(
+      "treino-de-B",
+    );
+
+    // montagem atrasada de A tenta confirmar o dono A: não confirma o HTML de B
+    setCurrentOwner(harness, "aluno-a:tok-1");
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-a:tok-1", barrier: "" },
+      "client-a",
+    );
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const respondOfflineA = dispatchDocumentFetch(harness, "client-a");
+    const offlineA = (await respondOfflineA.mock.calls[0]?.[0]) as Response;
+    expect(offlineA.status).toBe(503);
+    expect(await offlineA.text()).not.toContain("treino-de-B");
+
+    // a montagem de B (clientId da navegação B) confirma o próprio documento
+    setCurrentOwner(harness, "aluno-b:tok-1");
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-b:tok-1", barrier: "" },
+      "client-b",
+    );
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const respondOfflineB = dispatchDocumentFetch(harness, "client-b");
+    const offlineB = (await respondOfflineB.mock.calls[0]?.[0]) as Response;
+    expect(offlineB.status).toBe(200);
+    expect(await offlineB.text()).toBe("treino-de-B");
+  });
+
+  it("Média (Luna 2): falha ao gravar documento/meta mantém a resposta de rede e não cai no offline antigo", async () => {
+    for (const mode of ["documento", "meta"] as const) {
+      const harness = createHarness();
+      // documento anterior elegível de A
+      harness.fetchMock.mockResolvedValueOnce(
+        htmlResponse("antigo-de-A", { "cache-control": "private, no-store" }),
+      );
+      const first = dispatchDocumentFetch(harness, "client-a");
+      await ((await first.mock.calls[0]?.[0]) as Response).text();
+      setCurrentOwner(harness, "aluno-a:tok-1");
+      await sendSwMessage(
+        harness,
+        { type: "WORKOUT_CACHE_OWNER", owner: "aluno-a:tok-1", barrier: "" },
+        "client-a",
+      );
+
+      // nova navegação online chega, mas a persistência falha
+      if (mode === "documento") harness.fail.trainingPut = true;
+      else harness.fail.ownerPutKeys.add(PAGE_META_KEY);
+      harness.fetchMock.mockResolvedValueOnce(
+        htmlResponse("novo-de-A", { "cache-control": "private, no-store" }),
+      );
+      const second = dispatchDocumentFetch(harness, "client-b");
+      const response = (await second.mock.calls[0]?.[0]) as Response;
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("novo-de-A");
+    }
+  });
+
+  it("Média (Luna 3): barreira de logout domina mensagens de dono antigas no worker", async () => {
+    const harness = createHarness();
+    harness.fetchMock.mockResolvedValueOnce(
+      htmlResponse("treino-de-A", { "cache-control": "private, no-store" }),
+    );
+    await (
+      (await dispatchDocumentFetch(harness, "client-a").mock.calls[0]?.[0]) as Response
+    ).text();
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_LOGOUT", barrier: "bar-2" },
+      "client-a",
+    );
+    // mensagem de dono da montagem antiga com barreira anterior é ignorada
+    setCurrentOwner(harness, "aluno-a:tok-1");
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-a:tok-1", barrier: "bar-1" },
+      "client-a",
+    );
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const offlineOld = (await dispatchDocumentFetch(harness, "client-a").mock
+      .calls[0]?.[0]) as Response as Response;
+    expect(offlineOld.status).toBe(503);
+    expect(await offlineOld.text()).not.toContain("treino-de-A");
+
+    // nova navegação de B: barreira antiga é recusada, a vigente confirma
+    harness.fetchMock.mockResolvedValueOnce(
+      htmlResponse("treino-de-B", { "cache-control": "private, no-store" }),
+    );
+    await (
+      (await dispatchDocumentFetch(harness, "client-b").mock.calls[0]?.[0]) as Response
+    ).text();
+    setCurrentOwner(harness, "aluno-b:tok-1");
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-b:tok-1", barrier: "bar-1" },
+      "client-b",
+    );
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const offlineBadBarrier = (await dispatchDocumentFetch(harness, "client-b").mock
+      .calls[0]?.[0]) as Response as Response;
+    expect(offlineBadBarrier.status).toBe(503);
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-b:tok-1", barrier: "bar-2" },
+      "client-b",
+    );
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const offlineB = (await dispatchDocumentFetch(harness, "client-b").mock
+      .calls[0]?.[0]) as Response as Response;
+    expect(offlineB.status).toBe(200);
+    expect(await offlineB.text()).toBe("treino-de-B");
   });
 
   it("(c) online normal segue servindo a rede; (d) redirect, RSC e estático privado não são cacheados", async () => {

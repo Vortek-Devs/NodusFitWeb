@@ -44,7 +44,7 @@ describe("saídas que limpam a página do treino guardada (Adendo 11.3.1)", () =
   it("falha ao apagar os caches ainda invalida o dono do documento offline", async () => {
     const store = new Map<string, Response>([
       ["/__nodusfit_workout_owner__", new Response("aluno-a:tok-1")],
-      ["/__nodusfit_workout_page_owner__", new Response("aluno-a:tok-1")],
+      ["/__nodusfit_workout_page_meta__", new Response("meta-antiga")],
     ]);
     const ownerCache = {
       put: async (key: string, response: Response) => {
@@ -52,6 +52,10 @@ describe("saídas que limpam a página do treino guardada (Adendo 11.3.1)", () =
       },
       delete: async () => {
         throw new Error("delete falhou");
+      },
+      match: async (key: string) => {
+        const hit = store.get(key);
+        return hit ? hit.clone() : undefined;
       },
     };
     vi.stubGlobal("caches", {
@@ -63,7 +67,7 @@ describe("saídas que limpam a página do treino guardada (Adendo 11.3.1)", () =
     });
     await expect(clearServiceWorkerCaches()).resolves.toBeUndefined();
     expect(await store.get("/__nodusfit_workout_owner__")?.text()).toBe("");
-    expect(await store.get("/__nodusfit_workout_page_owner__")?.text()).toBe("");
+    expect(await store.get("/__nodusfit_workout_page_meta__")?.text()).toBe("");
   });
 
   it.each([

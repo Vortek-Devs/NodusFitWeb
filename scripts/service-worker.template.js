@@ -7,15 +7,23 @@ const TRAINING_CACHE = `${CACHE_VERSION}-training`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const TRAINING_PATH = "/student/workout";
 const TRAINING_DOCUMENT_KEY = "/student/workout";
-// Cache fixo de identidade do documento offline (dono atual + dono do documento guardado).
+// Cache fixo de identidade do documento offline: dono atual, barreira de logout e
+// metadados do documento confirmado (docId + clientId da navegação + dono).
 const OWNER_CACHE = "nodusfit-treino-owner";
 const OWNER_KEY = "/__nodusfit_workout_owner__";
-const PAGE_OWNER_KEY = "/__nodusfit_workout_page_owner__";
+const PAGE_META_KEY = "/__nodusfit_workout_page_meta__";
+const BARRIER_KEY = "/__nodusfit_workout_barrier__";
 // Só rotas públicas do shell offline: nunca incluir /api nem páginas de sessão/autenticação.
 // A página /student/workout é personalizada (leva o aluno da sessão): só é guardada em
 // documento de navegação, sem redirect e vinculada ao dono atual no cache de identidade;
 // sem identidade igual ela não é servida offline.
 const APP_SHELL_URLS = ["/manifest.webmanifest", "/favicon.ico"];
+
+// Barreira de logout em memória (domina mensagens antigas mesmo antes do cache persistir).
+let memoryBarrier = null;
+let docCounter = 0;
+// Gravação coordenada dos documentos/meta (uma por vez; resposta de rede nunca vira erro).
+let docWriteChain = Promise.resolve();
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -27,7 +35,8 @@ self.addEventListener("install", (event) => {
 });
 
 // Enviado pela página só depois do consentimento do usuário no aviso de atualização.
-// A página autenticada do treino informa o dono atual; o logout invalida os marcadores.
+// A página autenticada do treino informa o dono atual (com a barreira vigente e a
+// origem = clientId da própria navegação); o logout incrementa a barreira e invalida tudo.
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
     event.waitUntil(self.skipWaiting());
@@ -39,11 +48,15 @@ self.addEventListener("message", (event) => {
     typeof event.data.owner === "string" &&
     event.data.owner.trim()
   ) {
-    event.waitUntil(setPageOwner(event.data.owner.trim()));
+    const sourceId =
+      event.source && typeof event.source.id === "string" ? event.source.id : "";
+    event.waitUntil(
+      confirmPageOwner(event.data.owner.trim(), sourceId, event.data.barrier),
+    );
     return;
   }
   if (event.data && event.data.type === "WORKOUT_CACHE_LOGOUT") {
-    event.waitUntil(clearOwnerMarkers());
+    event.waitUntil(handleLogout(event.data.barrier));
   }
 });
 
@@ -83,7 +96,9 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === TRAINING_PATH) {
     // só documento de navegação de verdade (nunca RSC/prefetch); não intercepta o resto
     if (request.mode === "navigate" && !isRscRequest(request)) {
-      event.respondWith(trainingDocument(request));
+      const clientId =
+        typeof event.resultingClientId === "string" ? event.resultingClientId : "";
+      event.respondWith(trainingDocument(request, clientId));
     }
     return;
   }
@@ -102,31 +117,150 @@ function isRscRequest(request) {
   return Boolean(headers.rsc || headers["next-router-state-tree"]);
 }
 
-// Documento personalizado com isolamento de identidade: guarda o HTML só em navegação
-// sem redirect/Set-Cookie; offline só serve se o dono atual (marcador gravado pela
-// página autenticada) for idêntico ao dono que confirmou o documento guardado.
-async function trainingDocument(request) {
-  const pageKey = `${self.location.origin}${TRAINING_DOCUMENT_KEY}`;
+function documentKey(docId) {
+  return `${self.location.origin}${TRAINING_DOCUMENT_KEY}/__doc__/${docId}`;
+}
+
+function enqueueDocWrite(task) {
+  const next = docWriteChain.then(task, task);
+  docWriteChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
+function parseMeta(raw) {
+  if (!raw) return null;
   try {
-    const response = await fetch(request);
-    if (isCacheableDocument(response)) {
-      const cache = await caches.open(TRAINING_CACHE);
-      await cache.put(pageKey, response.clone());
-      // documento novo ainda não tem dono confirmado até a página montar
-      await setPageOwner("");
+    const value = JSON.parse(raw);
+    if (
+      typeof value?.docId !== "string" ||
+      typeof value?.clientId !== "string" ||
+      typeof value?.owner !== "string"
+    ) {
+      return null;
     }
-    return response;
+    return {
+      docId: value.docId,
+      clientId: value.clientId,
+      owner: value.owner,
+      barrier: typeof value.barrier === "string" ? value.barrier : "",
+    };
   } catch {
-    const cache = await caches.open(TRAINING_CACHE);
-    const cached = await cache.match(pageKey);
-    if (!cached) return new Response("", { status: 503 });
-    const ownerCache = await caches.open(OWNER_CACHE);
-    const current = await readText(ownerCache, OWNER_KEY);
-    const pageOwner = await readText(ownerCache, PAGE_OWNER_KEY);
-    if (!current || !pageOwner || current !== pageOwner) {
+    return null;
+  }
+}
+
+// Documento personalizado com isolamento de identidade: cada resposta navegada ganha um
+// docId próprio e meta { docId, clientId, owner, barrier }. A confirmação de dono só vale
+// se vier do clientId daquela navegação e da barreira vigente; mensagem global/atrasada
+// não confirma outro HTML. Falha de persistência não troca a resposta de rede por offline.
+async function trainingDocument(request, clientId) {
+  let response;
+  try {
+    response = await fetch(request);
+  } catch {
+    return serveOfflineDocument(clientId);
+  }
+  if (isCacheableDocument(response)) {
+    const docId = `${Date.now().toString(36)}-${++docCounter}`;
+    const clone = response.clone();
+    try {
+      await enqueueDocWrite(async () => {
+        const ownerCache = await caches.open(OWNER_CACHE);
+        const previous = parseMeta(await readText(ownerCache, PAGE_META_KEY));
+        const docCache = await caches.open(TRAINING_CACHE);
+        await docCache.put(documentKey(docId), clone);
+        const meta = { docId, clientId, owner: "", barrier: "" };
+        await ownerCache.put(PAGE_META_KEY, new Response(JSON.stringify(meta)));
+        if (previous && previous.docId !== docId) {
+          try {
+            await docCache.delete(documentKey(previous.docId));
+          } catch {
+            // sobra inofensiva: sem meta ela não é servida
+          }
+        }
+      });
+    } catch {
+      // persistência falhou: mantém a resposta de rede que já chegou
+    }
+  }
+  return response;
+}
+
+async function serveOfflineDocument(clientId) {
+  const ownerCache = await caches.open(OWNER_CACHE);
+  const meta = parseMeta(await readText(ownerCache, PAGE_META_KEY));
+  if (!meta?.owner) return new Response("", { status: 503 });
+  const current = await readText(ownerCache, OWNER_KEY);
+  const barrier =
+    memoryBarrier !== null ? memoryBarrier : await readText(ownerCache, BARRIER_KEY);
+  if (!current || current !== meta.owner || meta.barrier !== barrier) {
+    return new Response("", { status: 503 });
+  }
+  const docCache = await caches.open(TRAINING_CACHE);
+  const cached = await docCache.match(documentKey(meta.docId));
+  if (!cached) return new Response("", { status: 503 });
+  if (clientId && meta.clientId !== clientId) {
+    try {
+      await enqueueDocWrite(async () => {
+        const latestCache = await caches.open(OWNER_CACHE);
+        const latest = parseMeta(await readText(latestCache, PAGE_META_KEY));
+        if (latest && latest.docId === meta.docId) {
+          latest.clientId = clientId;
+          await latestCache.put(PAGE_META_KEY, new Response(JSON.stringify(latest)));
+        }
+      });
+    } catch {
       return new Response("", { status: 503 });
     }
-    return cached;
+  }
+  return cached;
+}
+
+async function barrierMatches(value) {
+  const barrier = typeof value === "string" ? value : "";
+  if (memoryBarrier !== null) return barrier === memoryBarrier;
+  const ownerCache = await caches.open(OWNER_CACHE);
+  return barrier === (await readText(ownerCache, BARRIER_KEY));
+}
+
+async function confirmPageOwner(owner, sourceId, barrierValue) {
+  if (!sourceId) return;
+  const barrier = typeof barrierValue === "string" ? barrierValue : "";
+  if (!(await barrierMatches(barrier))) return;
+  const ownerCache = await caches.open(OWNER_CACHE);
+  const meta = parseMeta(await readText(ownerCache, PAGE_META_KEY));
+  if (!meta || meta.clientId !== sourceId) return;
+  await ownerCache.put(
+    PAGE_META_KEY,
+    new Response(JSON.stringify({ ...meta, owner, barrier })),
+  );
+}
+
+async function handleLogout(barrierValue) {
+  const barrier =
+    typeof barrierValue === "string" && barrierValue.trim()
+      ? barrierValue.trim()
+      : `${Date.now().toString(36)}-${++docCounter}`;
+  memoryBarrier = barrier;
+  const ownerCache = await caches.open(OWNER_CACHE);
+  try {
+    await ownerCache.put(BARRIER_KEY, new Response(barrier));
+  } catch {
+    // a barreira em memória já bloqueia mensagens/leituras antigas nesta vida do worker
+  }
+  try {
+    await ownerCache.delete(OWNER_KEY);
+    await ownerCache.delete(PAGE_META_KEY);
+  } catch {
+    try {
+      await ownerCache.put(OWNER_KEY, new Response(""));
+      await ownerCache.put(PAGE_META_KEY, new Response(""));
+    } catch {
+      // sem cache gravável: meta/barreira antigos não casam com a barreira nova
+    }
   }
 }
 
@@ -147,27 +281,6 @@ async function readText(cache, key) {
     return (await response.text()).trim();
   } catch {
     return "";
-  }
-}
-
-async function setPageOwner(owner) {
-  const cache = await caches.open(OWNER_CACHE);
-  if (!owner) {
-    await cache.delete(PAGE_OWNER_KEY);
-    return;
-  }
-  await cache.put(PAGE_OWNER_KEY, new Response(owner));
-}
-
-async function clearOwnerMarkers() {
-  const cache = await caches.open(OWNER_CACHE);
-  try {
-    await cache.delete(OWNER_KEY);
-    await cache.delete(PAGE_OWNER_KEY);
-  } catch {
-    // grava marcador vazio para não casar com o dono do documento guardado
-    await cache.put(OWNER_KEY, new Response(""));
-    await cache.put(PAGE_OWNER_KEY, new Response(""));
   }
 }
 
