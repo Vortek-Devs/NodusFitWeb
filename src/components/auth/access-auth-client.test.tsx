@@ -36,6 +36,9 @@ const canonical = (overrides = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   client.useSession.mockReturnValue({ isPending: false, data: null });
+  client.signIn.email.mockReset();
+  client.sendVerificationEmail.mockReset();
+  client.sendVerificationEmail.mockResolvedValue({ data: { status: true } });
   window.sessionStorage.clear();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal(
@@ -106,20 +109,28 @@ async function login() {
   fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
   await screen.findByRole("heading", { name: "Confirme seu e-mail" });
 }
-it("unverified login exposes resend, disables pending, announces success", async () => {
+it("unverified login sends verification once automatically, exposes manual resend and announces success", async () => {
   client.signIn.email.mockResolvedValue({
     error: { code: "EMAIL_NOT_VERIFIED", message: "raw secret" },
   });
   let finish: (value: unknown) => void = () => {};
-  client.sendVerificationEmail.mockReturnValue(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
-  );
+  client.sendVerificationEmail
+    .mockResolvedValueOnce({ data: { status: true } })
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
   render(<AccessAuthClient initialRole="personal" invite={{ status: "missing" }} />);
   await login();
+  expect(client.sendVerificationEmail).toHaveBeenCalledTimes(1);
+  expect(client.sendVerificationEmail).toHaveBeenCalledWith({
+    email: "person@example.com",
+    callbackURL: "/acesso?perfil=personal&emailVerificado=1",
+  });
   fireEvent.click(screen.getByRole("button", { name: "Reenviar e-mail" }));
   expect(screen.getByRole("button", { name: "Solicitando..." })).toBeDisabled();
+  expect(client.sendVerificationEmail).toHaveBeenCalledTimes(2);
   await act(async () => finish({ data: { status: true } }));
   expect(
     await screen.findByText("Solicitação recebida. Verifique sua caixa de entrada."),
@@ -154,6 +165,7 @@ it("personal signup renders confirmation instead of redirect", async () => {
   expect(
     await screen.findByRole("heading", { name: "Confirme seu e-mail" }),
   ).toBeVisible();
+  expect(client.sendVerificationEmail).not.toHaveBeenCalled();
   expect(fetchMock).not.toHaveBeenCalled();
   expect(assign).not.toHaveBeenCalled();
 });
@@ -541,6 +553,7 @@ it("resend failure remains announced and re-enables the action", async () => {
     ),
   ).toHaveAttribute("aria-live", "polite");
   expect(screen.getByRole("button", { name: "Reenviar e-mail" })).toBeEnabled();
+  expect(client.sendVerificationEmail).toHaveBeenCalledTimes(2);
 });
 
 it.each([

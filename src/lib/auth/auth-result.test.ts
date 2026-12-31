@@ -122,22 +122,94 @@ describe("email actions", () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("maps verification code without exposing provider copy", async () => {
+  it("maps verification code, sends the verification once with the client callback and hides provider copy", async () => {
     client.signIn.email.mockResolvedValue({
       error: { code: "EMAIL_NOT_VERIFIED", message: "secret" },
     });
+    client.sendVerificationEmail.mockResolvedValue({ data: { status: true } });
     expect(await personalEmailLogin("person@example.com", "password")).toMatchObject({
       status: "verification-required",
       email: "person@example.com",
       callbackURL: "/acesso?perfil=personal&emailVerificado=1",
     });
+    expect(client.sendVerificationEmail).toHaveBeenCalledTimes(1);
+    expect(client.sendVerificationEmail).toHaveBeenCalledWith({
+      email: "person@example.com",
+      callbackURL: "/acesso?perfil=personal&emailVerificado=1",
+    });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("keeps verification-required with manual resend available when the automatic resend fails", async () => {
+    client.signIn.email.mockResolvedValue({
+      error: { code: "EMAIL_NOT_VERIFIED", message: "secret" },
+    });
+    client.sendVerificationEmail.mockRejectedValue(new Error("provider down"));
+    await expect(
+      personalEmailLogin("person@example.com", "password"),
+    ).resolves.toMatchObject({
+      status: "verification-required",
+      email: "person@example.com",
+      callbackURL: "/acesso?perfil=personal&emailVerificado=1",
+    });
+    expect(client.sendVerificationEmail).toHaveBeenCalledTimes(1);
+  });
+  it("sends student verification once with the invite callback and does not accept before verification", async () => {
+    client.signIn.email.mockResolvedValue({
+      error: { code: "EMAIL_NOT_VERIFIED" },
+    });
+    client.sendVerificationEmail.mockResolvedValue({ data: { status: true } });
+    await expect(
+      studentLogin("student@example.com", "Password1", "Abc_123-xyz"),
+    ).resolves.toMatchObject({
+      status: "verification-required",
+      callbackURL: "/acesso?perfil=aluno&token=Abc_123-xyz&emailVerificado=1",
+    });
+    expect(client.sendVerificationEmail).toHaveBeenCalledTimes(1);
+    expect(client.sendVerificationEmail).toHaveBeenCalledWith({
+      email: "student@example.com",
+      callbackURL: "/acesso?perfil=aluno&token=Abc_123-xyz&emailVerificado=1",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("does not send verification on successful login", async () => {
+    client.signIn.email.mockResolvedValue({ data: { user: { id: "student-1" } } });
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        user: {
+          userId: "student-1",
+          email: "student@example.com",
+          name: "Student",
+          role: "ALUNO",
+          emailVerified: true,
+          isActive: true,
+          isBanned: false,
+          personalProfileId: null,
+          studentProfileId: "40000000-0000-4000-8000-000000000002",
+        },
+        personalProfile: null,
+        studentProfile: {
+          id: "40000000-0000-4000-8000-000000000002",
+          personalProfileId: "40000000-0000-4000-8000-000000000003",
+          status: "ACTIVE",
+          telefone: null,
+          birthDate: null,
+        },
+        onboarding: { required: false, missingFields: [] },
+      }),
+    );
+    await expect(
+      personalEmailLogin("person@example.com", "password"),
+    ).resolves.toMatchObject({
+      status: "authenticated",
+    });
+    expect(client.sendVerificationEmail).not.toHaveBeenCalled();
   });
   it("sanitizes other provider errors", async () => {
     client.signIn.email.mockResolvedValue({
       error: { code: "FAILED", message: "secret" },
     });
     const result = await personalEmailLogin("person@example.com", "password");
+    expect(client.sendVerificationEmail).not.toHaveBeenCalled();
     expect(result).toMatchObject({ status: "error", code: "FAILED" });
     expect(result.message).not.toContain("secret");
   });
@@ -159,6 +231,7 @@ describe("email actions", () => {
       password: "Password1",
       callbackURL: "/acesso?perfil=personal&emailVerificado=1",
     });
+    expect(client.sendVerificationEmail).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it("student signup prepares but never accepts before verification", async () => {
@@ -187,6 +260,7 @@ describe("email actions", () => {
       },
       { headers: { [INVITE_HEADER_NAME]: "Abc_123-xyz" } },
     );
+    expect(client.sendVerificationEmail).not.toHaveBeenCalled();
   });
   it("resends using native BetterAuth", async () => {
     client.sendVerificationEmail.mockResolvedValue({ data: { status: true } });

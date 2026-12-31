@@ -110,7 +110,10 @@ export const auth = betterAuth({
   },
   emailVerification: {
     sendOnSignUp: true,
-    sendOnSignIn: true,
+    // O envio na tentativa de login é feito uma única vez pelo cliente da
+    // plataforma (Web/PWA/App) com o callback correto de cada um. O servidor não
+    // envia no sign-in para evitar duplicidade e callback errado no App.
+    sendOnSignIn: false,
     autoSignInAfterVerification: true,
     expiresIn: 60 * 60,
     sendVerificationEmail: async ({ user, url }) => {

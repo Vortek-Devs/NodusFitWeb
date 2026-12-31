@@ -92,6 +92,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   client.useSession.mockReturnValue({ isPending: false, data: null });
   client.signOut.mockResolvedValue({ data: {} });
+  client.sendVerificationEmail.mockReset();
   client.sendVerificationEmail.mockResolvedValue({ data: { status: true } });
   window.sessionStorage.clear();
   vi.stubGlobal("fetch", fetchMock);
@@ -256,13 +257,17 @@ describe("AccessPwaClient login and account flows", () => {
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 
     expect(await screen.findByText("Confirme seu e-mail")).toBeVisible();
+    expect(client.sendVerificationEmail).toHaveBeenCalledTimes(1);
+    expect(client.sendVerificationEmail).toHaveBeenCalledWith({
+      email: "person@example.com",
+      callbackURL: "/acesso?perfil=personal&emailVerificado=1",
+    });
     fireEvent.click(screen.getByRole("button", { name: "Reenviar e-mail" }));
-    await waitFor(() =>
-      expect(client.sendVerificationEmail).toHaveBeenCalledWith({
-        email: "person@example.com",
-        callbackURL: "/acesso?perfil=personal&emailVerificado=1",
-      }),
-    );
+    await waitFor(() => expect(client.sendVerificationEmail).toHaveBeenCalledTimes(2));
+    expect(client.sendVerificationEmail).toHaveBeenLastCalledWith({
+      email: "person@example.com",
+      callbackURL: "/acesso?perfil=personal&emailVerificado=1",
+    });
     expect(
       await screen.findByText("Solicitação recebida. Verifique sua caixa de entrada."),
     ).toBeVisible();
