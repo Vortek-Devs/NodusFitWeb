@@ -56,9 +56,13 @@ convite nem role escolhida pelo formulário.
 
 No cadastro, o envio automatico e `best-effort`: quando o callback de entrega
 rejeita, o BetterAuth captura e registra a falha sem converter a resposta do signup
-em erro. No reenvio explicito, o callback e aguardado diretamente; falhas de
-configuracao, rede ou provedor retornam a UI. Uma resposta positiva comprova apenas
-que o provedor aceitou a mensagem, nao que ela chegou a caixa de entrada.
+em erro. No login por senha com e-mail ainda nao verificado, o servidor nao envia
+(`sendOnSignIn: false`): o cliente Web/PWA (assim como o App) solicita uma unica vez
+por tentativa o `sendVerificationEmail` com o callback correto da plataforma, sem
+duplicar e-mails, e mantem o reenvio manual. No reenvio explicito, o callback e
+aguardado diretamente; falhas de configuracao, rede ou provedor retornam a UI. Uma
+resposta positiva comprova apenas que o provedor aceitou a mensagem, nao que ela
+chegou a caixa de entrada.
 
 ## Definicao da role
 

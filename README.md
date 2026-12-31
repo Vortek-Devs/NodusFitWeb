@@ -30,10 +30,13 @@ uma configuração `.env.local` existente nem versione segredos.
 ### Confirmação de e-mail
 
 Acesso por senha exige e-mail verificado. BetterAuth gera o link, envia na criação
-da conta e na tentativa de login sem verificação, e inicia a sessão após confirmar.
-O link expira em uma hora. No cadastro, o envio automático é `best-effort`: o
-BetterAuth captura e registra uma rejeição do callback, portanto a resposta de
-cadastro não comprova que o provedor aceitou a mensagem. No reenvio explícito, o
+da conta e inicia a sessão após confirmar. O link expira em uma hora. No cadastro,
+o envio automático é `best-effort`: o BetterAuth captura e registra uma rejeição do
+callback, portanto a resposta de cadastro não comprova que o provedor aceitou a
+mensagem. Na tentativa de login sem verificação, o servidor não envia
+(`sendOnSignIn: false`): cada cliente (Web, PWA e App) solicita o envio uma única
+vez por tentativa com o próprio callback via `sendVerificationEmail`, sem duplicar
+e-mails; o botão de reenvio manual continua disponível. No reenvio explícito, o
 callback é aguardado e falhas de configuração, rede ou provedor retornam à UI.
 
 Para envio externo, configure em runtime `RESEND_API_KEY` e `AUTH_EMAIL_FROM`

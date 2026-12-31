@@ -121,7 +121,16 @@ async function emailLogin(
 ): Promise<AuthResult> {
   try {
     const result = await authClient.signIn.email({ email, password, callbackURL });
-    if (result.error) return mapBetterAuthFailure(result.error, email, callbackURL);
+    if (result.error) {
+      const failure = mapBetterAuthFailure(result.error, email, callbackURL);
+      if (failure.status === "verification-required") {
+        // Preserva o envio automático anterior ao login sem verificação, agora
+        // com o callback deste cliente (o servidor não envia mais no sign-in;
+        // sendOnSignIn:false), uma vez por tentativa e sem e-mail duplicado.
+        await requestVerificationEmail(email, callbackURL);
+      }
+      return failure;
+    }
     if (!result.data?.user) return unavailable;
     return resolveAuthenticatedAccess(result.data.user.id, "email");
   } catch {

@@ -57,7 +57,7 @@ it("requires verification and awaits native URL delivery", async () => {
   expect(options.emailAndPassword?.requireEmailVerification).toBe(true);
   expect(options.emailVerification).toMatchObject({
     sendOnSignUp: true,
-    sendOnSignIn: true,
+    sendOnSignIn: false,
     autoSignInAfterVerification: true,
     expiresIn: 3600,
   });
