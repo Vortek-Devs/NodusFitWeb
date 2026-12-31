@@ -139,11 +139,9 @@ export type SyncIo = {
    * Grava a fila no aparelho antes de cada envio (obrigatório em produção).
    * `previousSessionId`: a fila adotou a sessão aberta do servidor — quem grava deve
    * levar a lista, o texto da tela e a chave antiga junto (Adendo 12.1.1).
+   * Devolve `false` quando NÃO gravou: a fila para — não envia nem adota (Adendo 16).
    */
-  saveQueue?: (
-    queue: SessionQueue,
-    previousSessionId?: string | null,
-  ) => void | Promise<void>;
+  saveQueue?: (queue: SessionQueue, previousSessionId?: string | null) => unknown;
   /**
    * Relê a fila guardada pelo aluno e sessão informados (o id da fila atual, inclusive
    * depois de adotar outra sessão): não perder série concluída durante a espera.
@@ -698,6 +696,16 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<RunSyncResult> 
     return "ok";
   };
 
+  // grava antes de enviar/adotar; `false` = não gravou, e então nada sai para o servidor
+  // (sem async: gravação síncrona não adiciona ticks antes do envio)
+  const saved = (previousSessionId: string | null = null): boolean | Promise<boolean> => {
+    if (!io.saveQueue) return true;
+    const result = io.saveQueue(queue, previousSessionId);
+    return result instanceof Promise
+      ? result.then((value) => value !== false)
+      : result !== false;
+  };
+
   const stop = (stopped: boolean): RunSyncResult => ({
     queue,
     stopped,
@@ -718,7 +726,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<RunSyncResult> 
       const prefix = pendingPrefix(queue);
       if (prefix.length === 0) break;
 
-      if (io.saveQueue) await io.saveQueue(queue, null);
+      if (!(await saved())) return stop(true);
       const prefixIds = new Set(prefix.map((op) => op.opId));
       const envelope = prefix.map((op) => ({ ...op, payload: { ...op.payload } }));
       const reply = normalizeSend(await io.sendBatch(io.newId(), envelope));
@@ -732,7 +740,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<RunSyncResult> 
         if (reply.status === "refused") {
           // lote inteiro recusado: para de repetir sozinho e grava a recusa
           queue.sendBlocked = "refused";
-          if (io.saveQueue) await io.saveQueue(queue, null);
+          if (!(await saved())) return stop(true);
         }
         break;
       }
@@ -825,7 +833,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<RunSyncResult> 
       // Grava o resultado do lote ANTES de qualquer nova espera: a releitura da fila
       // depois de readActiveSession não pode ver a cópia velha (operação ainda pending)
       // e devolver para pending uma operação que acabou de ser recusada/refeita.
-      if (io.saveQueue) await io.saveQueue(queue, null);
+      if (!(await saved())) return stop(true);
 
       if (openId) {
         const lookup = await io.readActiveSession();
@@ -874,7 +882,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<RunSyncResult> 
         if (previousSessionId !== queue.sessionId) {
           // fila adotou a sessão do servidor: grava no id novo levando o id anterior
           // (lista, chave antiga e texto da tela) — 12.1.1
-          if (io.saveQueue) await io.saveQueue(queue, previousSessionId);
+          if (!(await saved(previousSessionId))) return stop(true);
         }
         if (hasUnanswered) break;
         continue;

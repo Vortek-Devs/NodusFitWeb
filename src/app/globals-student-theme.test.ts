@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 // Aluno quando a casca clara (.student-theme) está VISÍVEL — ou seja, em <lg (o shell
 // leva lg:hidden e em ≥1024px quem aparece é o fallback desktop escuro). Também guarda
 // os blocos do merge com a main (.ptopbar/.pdrawer-*, .acesso-pwa-*, aviso e .student-*).
-const css = readFileSync("src/app/globals.css", "utf8");
+const css = readFileSync("src/app/globals.css", "utf8").replace(/\r\n/g, "\n");
 const NOTICE_LIGHT_SELECTOR = "html:has(.student-theme) .pwa-update-notice";
 
 describe("globals.css — tema do aviso de atualização e blocos do merge", () => {

@@ -1542,3 +1542,22 @@ describe("Adendo 12 e 13.1 — fila: adoção (12.1.1), resposta parcial (12.1.6
     expect(parsed.queue.sendBlocked).toBeNull();
   });
 });
+
+describe("Adendo 16 — gravação falhou: não envia", () => {
+  it("fila não gravada antes do envio (saveQueue devolve false): nada sai para o servidor", async () => {
+    const queue = withAdds(baseQueue(), 1);
+    const sendBatch = vi.fn(async () => ({
+      results: [ok("op-create", 1), ok("op-add-1", 2)],
+    }));
+    const io: SyncIo = {
+      sendBatch,
+      readActiveSession: async () => none,
+      newId: () => "b",
+      readQueue: () => queue,
+      saveQueue: () => false,
+    };
+    const outcome = await syncQueue(queue, io);
+    expect(outcome).toEqual({ status: "stopped" });
+    expect(sendBatch).not.toHaveBeenCalled();
+  });
+});

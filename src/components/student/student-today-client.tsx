@@ -139,6 +139,18 @@ export function StudentTodayClient({
   const loadedDateRef = useRef<string | null>(null);
   const studentIdRef = useRef(studentId);
   studentIdRef.current = studentId;
+  // a tela saiu (conta fechada, desmontagem): nada em curso pode enviar depois (17.1)
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const isCurrentStudent = useCallback(
+    (id: string) => mountedRef.current && studentIdRef.current === id,
+    [],
+  );
   const refreshSeqRef = useRef(0);
 
   // "Continuar treino": fila guardada deste aluno, mesmo sem internet (só o aparelho).
@@ -233,12 +245,31 @@ export function StudentTodayClient({
       const store = todayStorage();
       if (!studentId || !store || retryingRef.current.has(sessionId)) return;
       retryingRef.current.add(sessionId);
+      // só volta para stuck, com o code ORIGINAL, quem já estava recusado antes;
+      // operação que o servidor nunca recusou fica pending (erro de rede nunca vira stuck)
+      const rejectedBefore = new Map<string, string | null>();
+      // devolve a stuck, com o code ORIGINAL, só as recusadas que ainda estão pending na fila mais recente
+      const restoreRefused = async () => {
+        if (rejectedBefore.size === 0) return;
+        const fresh = await readStoredQueue(store, studentId, sessionId);
+        if (fresh.status !== "ok" || !queueBelongsTo(fresh.queue, studentId)) return;
+        const ops = fresh.queue.ops.map((op) =>
+          op.kind === "ADD_SET" && op.state === "pending" && rejectedBefore.has(op.opId)
+            ? {
+                ...op,
+                state: "stuck" as const,
+                code: rejectedBefore.get(op.opId) ?? op.code,
+              }
+            : op,
+        );
+        if (ops.every((op, i) => op === fresh.queue.ops[i])) return;
+        await writeStoredQueue(store, { ...fresh.queue, ops });
+      };
       try {
         const read = await readStoredQueue(store, studentId, sessionId);
+        // o aluno pode ter trocado enquanto lia: nada é enviado com a sessão de outro aluno
+        if (!isCurrentStudent(studentId)) return;
         if (read.status !== "ok" || !queueBelongsTo(read.queue, studentId)) return;
-        // só volta para stuck, com o code ORIGINAL, quem já estava recusado antes;
-        // operação que o servidor nunca recusou fica pending (erro de rede nunca vira stuck)
-        const rejectedBefore = new Map<string, string | null>();
         for (const op of read.queue.ops) {
           if (op.kind === "ADD_SET" && op.state === "stuck") {
             rejectedBefore.set(op.opId, op.code);
@@ -246,20 +277,34 @@ export function StudentTodayClient({
         }
         const retried = retryStuck(read.queue);
         if ((await writeStoredQueue(store, retried)) === "notSaved") return;
+        // a autenticação atual é a do aluno ativo: se ele trocou, nada sai com outro login
+        const stillCurrent = () => {
+          if (!isCurrentStudent(studentId)) {
+            throw new Error("aluno trocou durante o Tentar de novo");
+          }
+        };
         const outcome = await syncQueue(retried, {
-          sendBatch: (batchId, operations) => sendSyncBatch(batchId, operations),
-          readActiveSession: () => fetchActiveSession(),
-          newId: newOperationId,
-          saveQueue: async (current, previousSessionId) => {
-            await writeStoredQueue(store, current, previousSessionId);
+          sendBatch: (batchId, operations) => {
+            stillCurrent();
+            return sendSyncBatch(batchId, operations);
           },
+          readActiveSession: () => {
+            stillCurrent();
+            return fetchActiveSession();
+          },
+          newId: newOperationId,
+          saveQueue: async (current, previousSessionId) =>
+            (await writeStoredQueue(store, current, previousSessionId)) === "saved",
           readQueue: async (queueStudentId, queueSessionId) => {
             if (queueStudentId !== studentId) return null;
             const fresh = await readStoredQueue(store, studentId, queueSessionId);
             return fresh.status === "ok" ? fresh.queue : null;
           },
         });
-        if (outcome.status !== "synced") return;
+        if (outcome.status !== "synced") {
+          await restoreRefused();
+          return;
+        }
         let next = outcome.queue;
         if (next.ops.length > 0) {
           next = {
@@ -284,12 +329,13 @@ export function StudentTodayClient({
         }
       } catch {
         // falhou no meio: o aviso continua; a próxima tentativa tenta de novo
+        await restoreRefused().catch(() => undefined);
       } finally {
         retryingRef.current.delete(sessionId);
         refreshOpenSession();
       }
     },
-    [refreshOpenSession, studentId],
+    [refreshOpenSession, studentId, isCurrentStudent],
   );
 
   const loadToday = useCallback(() => {

@@ -15,11 +15,12 @@ import {
   type WorkoutEngineDeps,
 } from "./workout-session-engine";
 import type { LastTimeSession } from "./workout-session-last-time";
-import type {
-  ActiveSessionLookup,
-  RemoteSession,
-  SessionQueueOp,
-  SyncSendResult,
+import {
+  type ActiveSessionLookup,
+  createSessionQueue,
+  type RemoteSession,
+  type SessionQueueOp,
+  type SyncSendResult,
 } from "./workout-session-queue";
 import {
   readScreenText,
@@ -32,6 +33,7 @@ import {
   type KeyValueStore,
   listStoredQueues,
   readStoredQueue,
+  studentSessionsKey,
   writeStoredQueue,
 } from "./workout-session-storage";
 
@@ -869,8 +871,13 @@ describe("motor do treino em andamento — 'Não gravada', Tentar de novo e limp
     expect(after.unsavedSetNumber).toBeNull();
     expect(after.session?.screen.progress.exercises[0].doneSets).toBe(2);
     expect(after.session?.queue.ops).toHaveLength(0);
+    // a série 1 pode ser reenviada (a resposta da primeira não foi gravada), sempre com o mesmo opId
     const addOps = h.sends.flat().filter((op) => op.kind === "ADD_SET");
-    expect(addOps.map((op) => op.payload.setNumber)).toEqual([1, 2]);
+    const set1Ids = new Set(
+      addOps.filter((op) => op.payload.setNumber === 1).map((op) => op.opId),
+    );
+    expect(set1Ids.size).toBe(1);
+    expect(addOps.filter((op) => op.payload.setNumber === 2)).toHaveLength(1);
     const stored = await readStoredQueue(h.kv, "aluno-1", sessionId);
     if (stored.status !== "ok") throw new Error("fila devia estar gravada");
     expect(stored.queue.ops).toHaveLength(0);
@@ -934,15 +941,13 @@ describe("motor do treino em andamento — 'Não gravada', Tentar de novo e limp
     h.engine.completeSet(); // única série do único exercício → finished
     await h.engine.settle();
     expect(h.engine.getSnapshot().session?.queue.ops).toHaveLength(0);
-    // o aparelho recusa apagar a fila encerrada
+    // o aparelho recusa gravar/apagar a fila encerrada: sem gravação não envia nem vai ao Hoje (Adendo 16)
     h.fail.remove = true;
     h.engine.finishWorkout();
     await h.engine.settle();
     expect(h.finished).not.toHaveBeenCalled();
-    expect(h.engine.getSnapshot().cleanupFailed).toBe(true);
-    expect(h.notice()?.title).toBe(
-      "Não foi possível limpar o treino guardado neste aparelho.",
-    );
+    expect(h.engine.getSnapshot().saveFailed).toBe(true);
+    expect(h.notice()?.title).toBe("Não foi possível guardar no aparelho.");
     // a fila e o texto continuam guardados (nada foi perdido)
     expect((await readStoredQueue(h.kv, "aluno-1", sessionId)).status).toBe("ok");
     expect((await readScreenText(h.text, "aluno-1", sessionId)).status).toBe("ok");
@@ -982,6 +987,42 @@ describe("motor do treino em andamento — 'Não gravada', Tentar de novo e limp
     expect(h.confirm).toHaveBeenCalledWith("missing-sets");
     expect(h.engine.getSnapshot().session?.queue.closing).toBe(false);
     expect(h.finished).not.toHaveBeenCalled();
+  });
+
+  it("Adendo 22 (20.1): cleanupFailed depois do reenvio: gravação funciona e só a limpeza final falha; Tentar de novo conclui", async () => {
+    const h = makeHarness({ plan: oneSetPlan(), send: () => ({ status: "retry" }) });
+    await h.start();
+    const sessionId = h.engine.getSnapshot().session?.queue.sessionId ?? "";
+    h.engine.completeSet();
+    await h.engine.settle();
+    h.engine.finishWorkout();
+    await h.engine.settle();
+    // encerrado sem internet: a fila está guardada com o COMPLETE_SESSION pendente
+    const pending = await readStoredQueue(h.kv, "aluno-1", sessionId);
+    if (pending.status !== "ok") throw new Error("fila devia estar gravada");
+    expect(pending.queue.closing).toBe(true);
+    expect(pending.queue.ops.some((op) => op.kind === "COMPLETE_SESSION")).toBe(true);
+    // volta a internet; a gravação funciona, só a remoção final do texto da tela falha
+    h.setReply(appliedReply);
+    h.fail.textRemove = true;
+    h.engine.retry();
+    await h.engine.settle();
+    expect(h.finished).not.toHaveBeenCalled();
+    expect(h.engine.getSnapshot().session?.queue.ops).toHaveLength(0);
+    expect(h.engine.getSnapshot().cleanupFailed).toBe(true);
+    expect(h.engine.getSnapshot().saveFailed).toBe(false);
+    expect(h.notice()?.title).toBe(
+      "Não foi possível limpar o treino guardado neste aparelho.",
+    );
+    expect((await readScreenText(h.text, "aluno-1", sessionId)).status).toBe("ok");
+    // Tentar de novo com a limpeza funcionando: conclui e vai ao Hoje
+    h.fail.textRemove = false;
+    h.engine.retry();
+    await h.engine.settle();
+    expect(h.finished).toHaveBeenCalledTimes(1);
+    expect(h.engine.getSnapshot().cleanupFailed).toBe(false);
+    expect((await readScreenText(h.text, "aluno-1", sessionId)).status).toBe("empty");
+    expect((await readStoredQueue(h.kv, "aluno-1", sessionId)).status).toBe("empty");
   });
 });
 
@@ -1120,5 +1161,247 @@ describe("motor do treino em andamento — troca de aluno e filas de outro aluno
     expect(h.map.size).toBe(0);
     expect(h.engine.getSnapshot().session).toBeNull();
     expect(h.map.has(`nodusfit.treino.fila.v1.aluno-1.${sessionId}`)).toBe(false);
+  });
+});
+
+describe("Adendo 16 — gravação falhou: adoção e lista ilegível", () => {
+  it("Adendo 16 (Sai 2): adoção com fila não gravada não move o texto da tela nem envia a sessão adotada", async () => {
+    let mode: "offline" | "adopt" = "offline";
+    const h = makeHarness({
+      send: (ops) => {
+        if (mode === "offline") return { status: "retry" };
+        mode = "offline";
+        // a gravação da fila adotada (id novo) falha
+        h.fail.set = true;
+        return {
+          status: "ok",
+          results: [
+            {
+              operationId: ops[0].opId,
+              status: "conflict",
+              code: "OPEN_SESSION_ALREADY_EXISTS",
+            },
+            ...ops.slice(1).map((op) => ({
+              operationId: op.opId,
+              status: "blocked" as const,
+              code: "DEPENDENCY_FAILED",
+            })),
+          ],
+        };
+      },
+      readActiveSession: async () => ({ status: "found", session: remoteSession() }),
+    });
+    await h.start();
+    const oldId = h.engine.getSnapshot().session?.queue.sessionId ?? "";
+    h.engine.completeSet();
+    await h.engine.settle();
+    mode = "adopt";
+    h.engine.wake();
+    await h.engine.settle();
+    h.fail.set = false;
+    expect((await readStoredQueue(h.kv, "aluno-1", oldId)).status).toBe("ok");
+    expect((await readScreenText(h.text, "aluno-1", oldId)).status).toBe("ok");
+    const appliedAdds = h.sends
+      .flat()
+      .filter(
+        (op) => op.kind === "ADD_SET" && op.payload.workoutSessionId === "sess-servidor",
+      );
+    expect(appliedAdds).toHaveLength(0);
+  });
+
+  it("Adendo 16 (Sai 3): lista de filas ilegível não envia a série nem mostra 'guardada'", async () => {
+    const h = makeHarness();
+    await h.start();
+    h.map.set(studentSessionsKey("aluno-1"), "{lista quebrada");
+    h.engine.completeSet();
+    await h.engine.settle();
+    expect(h.sends.flat().filter((op) => op.kind === "ADD_SET")).toHaveLength(0);
+    expect(h.engine.getSnapshot().saveFailed).toBe(true);
+    expect(h.engine.getSnapshot().unsavedSetNumber).toBe(1);
+    expect(h.engine.getSnapshot().session?.screen.progress.exercises[0].doneSets).toBe(0);
+    expect(h.notice()?.title).toBe("Não foi possível guardar no aparelho.");
+  });
+});
+
+describe("Adendo 21.1 — fila encerrada com série pending sem code reaberta pela tela de treino", () => {
+  // a gravação de volta falhou: a fila ficou encerrada (closing) com a série pending sem code
+  async function leftPendingAfterClose() {
+    const h0 = makeHarness({ send: () => ({ status: "retry" }) });
+    await h0.start();
+    h0.engine.completeSet();
+    await h0.engine.settle();
+    const sid = h0.engine.getSnapshot().session?.queue.sessionId ?? "";
+    const read = await readStoredQueue(h0.kv, "aluno-1", sid);
+    if (read.status !== "ok") throw new Error("fila devia estar gravada");
+    const opId = read.queue.ops.find((op) => op.kind === "ADD_SET")?.opId ?? "";
+    await writeStoredQueue(h0.kv, { ...read.queue, closing: true });
+    return { h0, sid, opId };
+  }
+
+  function reopenWith(
+    seed: Awaited<ReturnType<typeof leftPendingAfterClose>>,
+    send?: HarnessOptions["send"],
+  ) {
+    const h = makeHarness({ send });
+    for (const [key, value] of seed.h0.map) h.map.set(key, value);
+    return h;
+  }
+
+  it("Adendo 21.1 (a): abrir a tela de treino (load) envia 1 vez, com o mesmo opId", async () => {
+    const seed = await leftPendingAfterClose();
+    const h = reopenWith(seed);
+    await h.start("aluno-1");
+    const sent = h.sends.flat().filter((op) => op.kind === "ADD_SET");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].opId).toBe(seed.opId);
+  });
+
+  it("Adendo 21.1 (b): servidor recusa de novo: a série volta a stuck com code", async () => {
+    const seed = await leftPendingAfterClose();
+    const h = reopenWith(seed, (ops) => ({
+      status: "ok",
+      results: ops.map((op) =>
+        op.kind === "ADD_SET"
+          ? { operationId: op.opId, status: "rejected" as const, code: "E_TESTE" }
+          : { operationId: op.opId, status: "applied" as const, canonicalVersion: 1 },
+      ),
+    }));
+    await h.start("aluno-1");
+    const read = await readStoredQueue(h.kv, "aluno-1", seed.sid);
+    if (read.status !== "ok") throw new Error("fila devia estar gravada");
+    const set = read.queue.ops.find((op) => op.opId === seed.opId);
+    expect(set?.state).toBe("stuck");
+    expect(set?.code).toBe("E_TESTE");
+  });
+
+  it("Adendo 21.1 (c): com outro treino aberto, ele é o escolhido e a fila encerrada segue guardada, intacta", async () => {
+    const seed = await leftPendingAfterClose();
+    const h = reopenWith(seed);
+    const otherId = "sess-aberto";
+    await writeStoredQueue(
+      h.kv,
+      createSessionQueue({
+        studentId: "aluno-1",
+        sessionId: otherId,
+        opId: "op-create-b",
+        assignmentId: "as-1",
+        planItemId: "pi-1",
+        scheduledDate: "2026-12-30",
+      }),
+    );
+    const copied = await readScreenText(seed.h0.text, "aluno-1", seed.sid);
+    if (copied.status !== "ok") throw new Error("texto da tela devia estar gravado");
+    await writeScreenText(h.text, "aluno-1", otherId, copied.text);
+    await h.start("aluno-1");
+    expect(h.engine.getSnapshot().session?.queue.sessionId).toBe(otherId);
+    const kept = await readStoredQueue(h.kv, "aluno-1", seed.sid);
+    if (kept.status !== "ok") throw new Error("fila encerrada devia continuar guardada");
+    expect(kept.queue.closing).toBe(true);
+    expect(kept.queue.ops.find((op) => op.opId === seed.opId)?.state).toBe("pending");
+    expect(h.sends.flat().filter((op) => op.opId === seed.opId)).toHaveLength(0);
+  });
+});
+
+describe("Adendo 20 — falha ao reencadear (VERSION_CONFLICT)", () => {
+  it("Adendo 20 (20.1): falha ao gravar a fila reencadeada: não envia de novo e a fila antiga fica; nova tentativa envia com o mesmo opId", async () => {
+    let serverSession = "";
+    let armFailure = true;
+    const h = makeHarness({
+      readActiveSession: async () => {
+        if (armFailure) {
+          armFailure = false;
+          h.fail.set = true; // a gravação da fila reencadeada falha
+        }
+        return {
+          status: "found" as const,
+          session: remoteSession({ sessionId: serverSession, version: 3 }),
+        };
+      },
+    });
+    await h.start();
+    const sessionId = h.engine.getSnapshot().session?.queue.sessionId ?? "";
+    serverSession = h.engine.getSnapshot().session?.queue.serverSessionId ?? sessionId;
+    const baseSends = h.sendBatch.mock.calls.length;
+    h.setReply((ops) => ({
+      status: "ok",
+      results: ops.map((op) => ({
+        operationId: op.opId,
+        status: "conflict" as const,
+        code: "VERSION_CONFLICT",
+        canonicalVersion: 3,
+      })),
+    }));
+    h.engine.completeSet();
+    await h.engine.settle();
+    // só o envio original saiu; a fila reencadeada não foi gravada nem reenviada
+    expect(h.sendBatch.mock.calls.length).toBe(baseSends + 1);
+    expect(h.engine.getSnapshot().saveFailed).toBe(true);
+    expect(h.notice()?.title).toBe("Não foi possível guardar no aparelho.");
+    const storedFail = await readStoredQueue(h.kv, "aluno-1", sessionId);
+    if (storedFail.status !== "ok") throw new Error("fila devia continuar gravada");
+    const addFail = storedFail.queue.ops.find((op) => op.kind === "ADD_SET");
+    expect(addFail?.state).toBe("pending");
+    expect(addFail?.expectedVersion).toBe(1);
+    expect((await readScreenText(h.text, "aluno-1", sessionId)).status).toBe("ok");
+    // nova tentativa com o aparelho gravando: envia uma vez, com o mesmo opId
+    h.fail.set = false;
+    h.setReply(appliedReply);
+    h.engine.retry();
+    await h.engine.settle();
+    expect(h.sendBatch.mock.calls.length).toBe(baseSends + 2);
+    const retriedBatch = h.sends[baseSends + 1] ?? [];
+    expect(retriedBatch.map((op) => op.opId)).toEqual([addFail?.opId]);
+    expect(h.engine.getSnapshot().saveFailed).toBe(false);
+    expect(h.engine.getSnapshot().session?.queue.ops).toHaveLength(0);
+    const storedOk = await readStoredQueue(h.kv, "aluno-1", sessionId);
+    if (storedOk.status !== "ok") throw new Error("fila devia estar gravada");
+    expect(storedOk.queue.ops).toHaveLength(0);
+  });
+});
+
+describe("Adendo 22 — reabrir depois de lista ilegível sem gravar por cima da fila", () => {
+  it("Adendo 22 (20.1): reabrir com a lista ilegível mostra o aviso e preserva a fila; lista recuperada reabre e envia a mesma série", async () => {
+    const h0 = makeHarness({ send: () => ({ status: "retry" }) });
+    await h0.start();
+    const sessionId = h0.engine.getSnapshot().session?.queue.sessionId ?? "";
+    h0.engine.completeSet();
+    await h0.engine.settle();
+    const before = await readStoredQueue(h0.kv, "aluno-1", sessionId);
+    if (before.status !== "ok") throw new Error("fila devia estar gravada");
+    const opBefore = before.queue.ops.find((op) => op.kind === "ADD_SET");
+    if (!opBefore) throw new Error("série devia estar na fila");
+    expect(opBefore.state).toBe("pending");
+    expect((await readScreenText(h0.text, "aluno-1", sessionId)).status).toBe("ok");
+    const savedEntries = [...h0.map.entries()].filter(
+      ([key]) => key !== studentSessionsKey("aluno-1"),
+    );
+    // lista de sessões corrompida
+    h0.map.set(studentSessionsKey("aluno-1"), "{lista quebrada");
+    const h = makeHarness();
+    for (const [key, value] of h0.map) h.map.set(key, value);
+    await h.start();
+    expect(h.engine.getSnapshot().loadState).toBe("problem");
+    expect(h.engine.getSnapshot().problem?.title).toBe(
+      "Não foi possível ler os treinos guardados neste aparelho.",
+    );
+    expect(h.engine.getSnapshot().session).toBeNull();
+    expect(h.sends.flat()).toHaveLength(0);
+    // a lista ilegível e a fila guardada não foram tocadas
+    expect(h.map.get(studentSessionsKey("aluno-1"))).toBe("{lista quebrada");
+    for (const [key, value] of savedEntries) {
+      expect(h.map.get(key)).toBe(value);
+    }
+    const after = await readStoredQueue(h.kv, "aluno-1", sessionId);
+    if (after.status !== "ok") throw new Error("fila devia continuar gravada");
+    expect(after.queue).toEqual(before.queue);
+    // lista corrigida: reabrir devolve a mesma fila e envia a mesma série, uma vez
+    h.map.set(studentSessionsKey("aluno-1"), JSON.stringify([sessionId]));
+    h.setReply(appliedReply);
+    h.engine.reload();
+    await h.engine.settle();
+    expect(h.engine.getSnapshot().loadState).toBe("screen");
+    expect(h.engine.getSnapshot().session?.queue.sessionId).toBe(sessionId);
+    const sentAdds = h.sends.flat().filter((op) => op.kind === "ADD_SET");
+    expect(sentAdds.map((op) => op.opId)).toEqual([opBefore.opId]);
   });
 });

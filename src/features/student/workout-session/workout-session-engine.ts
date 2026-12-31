@@ -231,9 +231,11 @@ export function createWorkoutSessionEngine(
 
   async function persistState(
     state: SessionState,
-  ): Promise<"saved" | "screenFailed" | "notSaved"> {
+  ): Promise<"saved" | "screenFailed" | "notSaved" | "listUnreadable"> {
     const wroteQueue = await queueStorage.writeStoredQueue(state.queue);
-    if (wroteQueue === "notSaved") return "notSaved";
+    // lista de sessões ilegível: estado próprio (17.3), intocada e sem contar como guardada
+    if (wroteQueue === "savedListUnreadable") return "listUnreadable";
+    if (wroteQueue !== "saved") return "notSaved";
     const wroteScreen = await screenStorage.writeScreenText(
       state.queue.studentId,
       state.queue.sessionId,
@@ -254,7 +256,7 @@ export function createWorkoutSessionEngine(
   ): Promise<"saved" | "failed" | "stale"> {
     const saved = await persistState(next);
     if (!isCurrent(gen)) return "stale";
-    if (saved === "notSaved") {
+    if (saved === "notSaved" || saved === "listUnreadable") {
       refresh({ saveFailed: true });
       return "failed";
     }
@@ -358,35 +360,41 @@ export function createWorkoutSessionEngine(
     sendBatch: (batchId, operations) => deps.sendBatch(batchId, operations),
     readActiveSession: () => deps.readActiveSession(),
     newId: deps.newId,
+    // `false` = não gravou (Adendo 16): a fila para, sem enviar nem adotar
     saveQueue: async (current, previousSessionId) => {
       const active = studentId;
-      if (!active || !queueBelongsTo(current, active)) return;
+      if (!active || !queueBelongsTo(current, active)) return false;
       const gen = generation;
       const result = await queueStorage.writeStoredQueue(
         current,
         previousSessionId ?? null,
       );
-      if (!isCurrent(gen)) return;
-      if (result === "notSaved") refresh({ saveFailed: true });
+      if (!isCurrent(gen)) return false;
+      // savedListUnreadable não é gravação completa: a série não conta como guardada
+      if (result !== "saved") {
+        refresh({ saveFailed: true });
+        return false;
+      }
       if (previousSessionId && previousSessionId !== current.sessionId) {
         // texto da tela acompanha a fila adotada (12.1.1)
         const read = await screenStorage.readScreenText(
           current.studentId,
           previousSessionId,
         );
-        if (!isCurrent(gen)) return;
+        if (!isCurrent(gen)) return false;
         if (read.status === "ok") {
           const wrote = await screenStorage.writeScreenText(
             current.studentId,
             current.sessionId,
             read.text,
           );
-          if (!isCurrent(gen)) return;
+          if (!isCurrent(gen)) return false;
           if (wrote === "saved") {
             await screenStorage.removeScreenText(current.studentId, previousSessionId);
           }
         }
       }
+      return true;
     },
     readQueue: async (queueStudentId, sessionId) => {
       // troca de aluno no meio do envio: a fila relida não vale mais (12.1.4)
