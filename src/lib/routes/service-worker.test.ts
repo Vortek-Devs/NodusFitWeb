@@ -26,6 +26,7 @@ type SwEvent = {
     url: string;
     headers?: Headers;
     cache?: string;
+    mode?: string;
   };
   data?: unknown;
   respondWith?: (response: Promise<unknown>) => void;
@@ -56,11 +57,15 @@ function createHarness() {
           addAllCalls.push({ name, urls: [...urls] });
           for (const url of urls) store.set(url, new Response(`cached:${url}`));
         },
-        async put(request: { url: string }, response: unknown) {
-          store.set(request.url, response);
+        async put(request: string | { url: string }, response: unknown) {
+          store.set(typeof request === "string" ? request : request.url, response);
+        },
+        async delete(request: string | { url: string }) {
+          return store.delete(typeof request === "string" ? request : request.url);
         },
         async match(request: string | { url: string }) {
-          return store.get(typeof request === "string" ? request : request.url);
+          const hit = store.get(typeof request === "string" ? request : request.url);
+          return hit instanceof Response ? hit.clone() : hit;
         },
       };
     },
@@ -74,7 +79,7 @@ function createHarness() {
       const key = typeof request === "string" ? request : request.url;
       for (const store of cachesByName.values()) {
         const hit = store.get(key);
-        if (hit) return hit;
+        if (hit) return hit instanceof Response ? hit.clone() : hit;
       }
       return undefined;
     },
@@ -106,6 +111,46 @@ function createHarness() {
     skipWaiting,
     claim,
   };
+}
+
+const OWNER_CACHE_NAME = "nodusfit-treino-owner";
+const OWNER_KEY = "/__nodusfit_workout_owner__";
+
+function ownerStore(harness: ReturnType<typeof createHarness>) {
+  let store = harness.cachesByName.get(OWNER_CACHE_NAME);
+  if (!store) {
+    store = new Map<string, unknown>();
+    harness.cachesByName.set(OWNER_CACHE_NAME, store);
+  }
+  return store;
+}
+
+function setCurrentOwner(harness: ReturnType<typeof createHarness>, owner: string) {
+  const store = ownerStore(harness);
+  if (owner) store.set(OWNER_KEY, new Response(owner));
+  else store.delete(OWNER_KEY);
+}
+
+async function sendSwMessage(harness: ReturnType<typeof createHarness>, data: unknown) {
+  const message = harness.listeners.get("message");
+  const waitUntil = vi.fn();
+  message?.({ data, waitUntil });
+  for (const call of waitUntil.mock.calls) {
+    await call[0];
+  }
+}
+
+const documentRequest = {
+  method: "GET",
+  url: "https://app.example/student/workout",
+  mode: "navigate",
+};
+
+function htmlResponse(body: string, headers: Record<string, string> = {}) {
+  return new Response(body, {
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8", ...headers },
+  });
 }
 
 describe("public/sw.js", () => {
@@ -198,53 +243,148 @@ describe("public/sw.js", () => {
     expect(harness.claim).toHaveBeenCalledOnce();
   });
 
-  it("não intercepta nem guarda a página personalizada do treino (sem fallback offline)", async () => {
+  it("(a) reabre offline só para o mesmo dono; (b) logout/troca/limpeza falha não entrega o documento de A", async () => {
     const harness = createHarness();
     const onFetch = harness.listeners.get("fetch");
     expect(onFetch).toBeDefined();
-    const request = {
-      method: "GET",
-      url: "https://app.example/student/workout",
-    };
-    const respondWith = vi.fn();
-    onFetch?.({ request, respondWith, waitUntil: vi.fn() });
-    expect(respondWith).not.toHaveBeenCalled();
-    expect(harness.fetchMock).not.toHaveBeenCalled();
-    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url) ?? false).toBe(
-      false,
+    const documentKey = "https://app.example/student/workout";
+
+    // online de A: página privada/no-store é guardada como documento, ainda sem dono confirmado
+    harness.fetchMock.mockResolvedValueOnce(
+      htmlResponse("treino-de-A", { "cache-control": "private, no-store" }),
     );
-    // mesmo com a página já em cache (de build anterior), não há fallback offline
-    harness.cachesByName.set(
-      trainingCacheName,
-      new Map([[request.url, new Response("antiga", { status: 200 })]]),
+    const respondOnline = vi.fn();
+    onFetch?.({
+      request: documentRequest,
+      respondWith: respondOnline,
+      waitUntil: vi.fn(),
+    });
+    const online = await respondOnline.mock.calls[0]?.[0];
+    expect(await (online as Response).text()).toBe("treino-de-A");
+    expect(harness.cachesByName.get(trainingCacheName)?.has(documentKey)).toBe(true);
+
+    // documento em cache sem dono confirmado não é servido offline (privado sem dono)
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const respondNoOwner = vi.fn();
+    onFetch?.({
+      request: documentRequest,
+      respondWith: respondNoOwner,
+      waitUntil: vi.fn(),
+    });
+    const noOwner = (await respondNoOwner.mock.calls[0]?.[0]) as Response;
+    expect(noOwner.status).toBe(503);
+    expect(await noOwner.text()).not.toContain("treino-de-A");
+
+    // página autenticada de A montou: marcador atual + confirmação do dono no SW
+    setCurrentOwner(harness, "aluno-a:tok-1");
+    await sendSwMessage(harness, {
+      type: "WORKOUT_CACHE_OWNER",
+      owner: "aluno-a:tok-1",
+    });
+
+    // (a) A offline reabre e vê o treino de A
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const respondA = vi.fn();
+    onFetch?.({ request: documentRequest, respondWith: respondA, waitUntil: vi.fn() });
+    const offlineA = (await respondA.mock.calls[0]?.[0]) as Response;
+    expect(offlineA.status).toBe(200);
+    expect(await offlineA.text()).toBe("treino-de-A");
+
+    // (b) logout mesmo com a limpeza do cache falhando (marcadores invalidados pelo SW)
+    await sendSwMessage(harness, { type: "WORKOUT_CACHE_LOGOUT" });
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const respondOut = vi.fn();
+    onFetch?.({ request: documentRequest, respondWith: respondOut, waitUntil: vi.fn() });
+    const loggedOut = (await respondOut.mock.calls[0]?.[0]) as Response;
+    expect(loggedOut.status).toBe(503);
+    expect(await loggedOut.text()).not.toContain("treino-de-A");
+
+    // troca para B offline sem documento próprio: nunca recebe o documento de A
+    setCurrentOwner(harness, "aluno-b:tok-1");
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const respondB = vi.fn();
+    onFetch?.({ request: documentRequest, respondWith: respondB, waitUntil: vi.fn() });
+    const offlineB = (await respondB.mock.calls[0]?.[0]) as Response;
+    expect(offlineB.status).toBe(503);
+    expect(await offlineB.text()).not.toContain("treino-de-A");
+
+    // B online normal: substitui o documento e confirma o dono de B; offline abre o de B
+    harness.fetchMock.mockResolvedValueOnce(
+      htmlResponse("treino-de-B", { "cache-control": "private, no-store" }),
     );
-    const offlineRespondWith = vi.fn();
-    onFetch?.({ request, respondWith: offlineRespondWith, waitUntil: vi.fn() });
-    expect(offlineRespondWith).not.toHaveBeenCalled();
+    const respondBOnline = vi.fn();
+    onFetch?.({
+      request: documentRequest,
+      respondWith: respondBOnline,
+      waitUntil: vi.fn(),
+    });
+    expect(await ((await respondBOnline.mock.calls[0]?.[0]) as Response).text()).toBe(
+      "treino-de-B",
+    );
+    await sendSwMessage(harness, {
+      type: "WORKOUT_CACHE_OWNER",
+      owner: "aluno-b:tok-1",
+    });
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const respondBOffline = vi.fn();
+    onFetch?.({
+      request: documentRequest,
+      respondWith: respondBOffline,
+      waitUntil: vi.fn(),
+    });
+    const offlineB2 = (await respondBOffline.mock.calls[0]?.[0]) as Response;
+    expect(offlineB2.status).toBe(200);
+    expect(await offlineB2.text()).toBe("treino-de-B");
   });
 
-  it("não guarda a página personalizada mesmo com cache-control private/no-store; asset no-store segue sem guardar", async () => {
+  it("(c) online normal segue servindo a rede; (d) redirect, RSC e estático privado não são cacheados", async () => {
     const harness = createHarness();
     const onFetch = harness.listeners.get("fetch");
-    const request = { method: "GET", url: "https://app.example/student/workout" };
-    harness.fetchMock.mockResolvedValueOnce(
-      new Response("personalizada", {
-        status: 200,
-        headers: {
-          "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate",
-        },
-      }),
-    );
-    const respondWith = vi.fn();
-    onFetch?.({ request, respondWith, waitUntil: vi.fn() });
-    expect(respondWith).not.toHaveBeenCalled();
-    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url) ?? false).toBe(
+    expect(onFetch).toBeDefined();
+    const documentKey = "https://app.example/student/workout";
+
+    // redirect no documento: rede responde, mas nada vai para o cache
+    const redirected = {
+      ok: true,
+      redirected: true,
+      headers: new Headers({ "content-type": "text/html" }),
+    };
+    harness.fetchMock.mockResolvedValueOnce(redirected as unknown as Response);
+    const respondRedirect = vi.fn();
+    onFetch?.({
+      request: documentRequest,
+      respondWith: respondRedirect,
+      waitUntil: vi.fn(),
+    });
+    expect(await respondRedirect.mock.calls[0]?.[0]).toBe(redirected);
+    expect(harness.cachesByName.get(trainingCacheName)?.has(documentKey) ?? false).toBe(
       false,
     );
-    // fora da tela do treino (/_next/static com no-store) continua sem guardar
+
+    // RSC / não-documento da mesma rota não é interceptado
+    const rscRespond = vi.fn();
+    onFetch?.({
+      request: {
+        method: "GET",
+        url: "https://app.example/student/workout",
+        mode: "cors",
+        headers: new Headers({ RSC: "1" }),
+      },
+      respondWith: rscRespond,
+      waitUntil: vi.fn(),
+    });
+    expect(rscRespond).not.toHaveBeenCalled();
+
+    // estático privado/no-store continua sem ser cacheado
     const asset = { method: "GET", url: "https://app.example/_next/static/chunk.js" };
     harness.fetchMock.mockResolvedValueOnce(
-      new Response("asset", { status: 200, headers: { "cache-control": "no-store" } }),
+      new Response("asset", {
+        status: 200,
+        headers: {
+          "content-type": "text/javascript",
+          "cache-control": "private, no-store",
+        },
+      }),
     );
     const respondAsset = vi.fn();
     onFetch?.({ request: asset, respondWith: respondAsset, waitUntil: vi.fn() });

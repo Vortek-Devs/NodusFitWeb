@@ -41,6 +41,31 @@ describe("saídas que limpam a página do treino guardada (Adendo 11.3.1)", () =
     expect(clearServiceWorkerCaches()).toBeNull();
   });
 
+  it("falha ao apagar os caches ainda invalida o dono do documento offline", async () => {
+    const store = new Map<string, Response>([
+      ["/__nodusfit_workout_owner__", new Response("aluno-a:tok-1")],
+      ["/__nodusfit_workout_page_owner__", new Response("aluno-a:tok-1")],
+    ]);
+    const ownerCache = {
+      put: async (key: string, response: Response) => {
+        store.set(key, response);
+      },
+      delete: async () => {
+        throw new Error("delete falhou");
+      },
+    };
+    vi.stubGlobal("caches", {
+      keys: async () => ["nodusfit-treino-owner", "nodusfit-treino-abc-training"],
+      delete: async () => {
+        throw new Error("cache delete falhou");
+      },
+      open: async () => ownerCache,
+    });
+    await expect(clearServiceWorkerCaches()).resolves.toBeUndefined();
+    expect(await store.get("/__nodusfit_workout_owner__")?.text()).toBe("");
+    expect(await store.get("/__nodusfit_workout_page_owner__")?.text()).toBe("");
+  });
+
   it.each([
     ["access-pwa-client.tsx", "src/components/auth/access-pwa-client.tsx"],
     ["personal-app-shell.tsx", "src/components/app/personal-app-shell.tsx"],

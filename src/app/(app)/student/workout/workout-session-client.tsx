@@ -21,6 +21,7 @@ import {
   type WorkoutSessionEngine,
 } from "@/features/student/workout-session/workout-session-engine";
 import { newUuidV4 } from "@/features/student/workout-session/workout-session-ids";
+import { rememberWorkoutCacheOwner } from "@/features/student/workout-session/workout-session-offline-cache";
 import { screenMetrics } from "@/features/student/workout-session/workout-session-screen";
 import {
   readScreenText,
@@ -158,6 +159,11 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   useEffect(() => {
     engine.setStudent(studentId);
   }, [engine, studentId]);
+
+  // Documento guardado offline fica vinculado ao aluno/geração atual (SW só reabre p/ ele)
+  useEffect(() => {
+    void rememberWorkoutCacheOwner(studentId);
+  }, [studentId]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: retryKey reexecuta a carga
   useEffect(() => {
