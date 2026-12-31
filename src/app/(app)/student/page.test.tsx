@@ -4,6 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { jsonResponse, makeHomeResponse } from "@/test/student-fixtures";
 import StudentHomePage from "./page";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
 const requireStudentAccess = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/student-access", () => ({ requireStudentAccess }));
 

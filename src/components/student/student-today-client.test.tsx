@@ -11,6 +11,20 @@ import {
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localCalendarDate } from "@/features/student/student-home-api";
+import {
+  createSessionQueue,
+  enqueueAddSet,
+} from "@/features/student/workout-session/workout-session-queue";
+import {
+  readScreenText,
+  type TextStore,
+  writeScreenText,
+} from "@/features/student/workout-session/workout-session-screen-store";
+import {
+  readStoredQueue,
+  studentSessionsKey,
+  writeStoredQueue,
+} from "@/features/student/workout-session/workout-session-storage";
 import type { MyWorkoutAssignment } from "@/lib/contracts/training";
 import {
   jsonResponse,
@@ -27,6 +41,11 @@ import {
   uuidFor,
 } from "@/test/student-fixtures";
 import { StudentTodayClient } from "./student-today-client";
+
+const routerPush = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: routerPush, replace: vi.fn(), refresh: vi.fn() }),
+}));
 
 const identity = { name: STUDENT_IDENTITY.name, email: STUDENT_IDENTITY.email };
 
@@ -665,5 +684,664 @@ describe("StudentTodayClient — Hoje (API decide o plano)", () => {
     });
     // Garante que a segunda resposta também foi aplicada e o card continua visível.
     expect(await screen.findByText("Ativo")).toBeVisible();
+  });
+});
+
+describe("B2 — botão principal da aba Hoje (Web)", () => {
+  function storedQueue(closing = false) {
+    const queue = createSessionQueue({
+      studentId: STUDENT_IDENTITY.userId,
+      sessionId: "sess-1",
+      opId: "op-create",
+      assignmentId: "assign-1",
+      planItemId: "item-1",
+      scheduledDate: "2026-12-30",
+    });
+    return closing ? { ...queue, closing: true } : queue;
+  }
+
+  function localStore() {
+    return {
+      getItem: (key: string) => window.localStorage.getItem(key),
+      setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
+      removeItem: (key: string) => window.localStorage.removeItem(key),
+    };
+  }
+
+  it("WORKOUT_AVAILABLE com treino do dia: Começar treino leva para /student/workout", async () => {
+    routerPush.mockClear();
+    window.localStorage.clear();
+    stubStudentFetch();
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    const button = await screen.findByRole("button", { name: "Começar treino" });
+    fireEvent.click(button);
+    expect(routerPush).toHaveBeenCalledWith("/student/workout");
+    expect(screen.queryByRole("button", { name: "Continuar treino" })).toBeNull();
+  });
+
+  it("com fila aberta guardada no aparelho: mostra Continuar treino, mesmo sem internet", async () => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), storedQueue());
+    stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    expect(await screen.findByRole("button", { name: "Continuar treino" })).toBeVisible();
+    // fila encerrada (closing) não é "Continuar treino"
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), storedQueue(true));
+    cleanup();
+    stubStudentFetch();
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    expect(await screen.findByRole("button", { name: "Começar treino" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Continuar treino" })).toBeNull();
+  });
+
+  it("REST_DAY não mostra botão de treino", async () => {
+    window.localStorage.clear();
+    stubStudentFetch({
+      home: makeHomeResponse({
+        state: "REST_DAY",
+        todayWorkout: null,
+      }),
+    });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    expect(
+      (await screen.findAllByRole("heading", { name: "Hipertrofia ABC" })).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Começar treino" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continuar treino" })).toBeNull();
+  });
+
+  it("série recusada: Tentar de novo sem rede mantém stuck com o code ORIGINAL", async () => {
+    window.localStorage.clear();
+    const queue = enqueueAddSet(storedQueue(), {
+      opId: "op-set-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutSessionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    // aviso de série recusada só aparece para treino encerrado (closing)
+    const refused = {
+      ...queue,
+      closing: true,
+      ops: queue.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+    };
+    await writeStoredQueue(localStore(), refused);
+    // sem rede: todo envio falha; o servidor nunca recusou a série nesta tentativa
+    const fetcher = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    // espera o envio acontecer: só depois o estado final conta (senão lê o stuck inicial)
+    await waitFor(() =>
+      expect(
+        fetcher.mock.calls.some(([input]) =>
+          String(input).includes("/v1/sync/operations"),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(async () => {
+      const read = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+      expect(read.status).toBe("ok");
+      if (read.status !== "ok") return;
+      expect(read.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+        state: "stuck",
+        code: "E_TESTE",
+      });
+    });
+  });
+
+  it("Adendo 16 (Sai 1): troca de aluno no meio do Tentar de novo não envia a fila do aluno anterior", async () => {
+    window.localStorage.clear();
+    const queue = enqueueAddSet(storedQueue(), {
+      opId: "op-set-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutSessionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    const refused = {
+      ...queue,
+      closing: true,
+      ops: queue.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+    };
+    await writeStoredQueue(localStore(), refused);
+    const fetcher = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    const { rerender } = render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    // o aluno ativo troca antes de a leitura da fila do aluno anterior terminar
+    rerender(<StudentTodayClient identity={identity} studentId="outro-aluno" />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      fetcher.mock.calls.some(([input]) => String(input).includes("/v1/sync/operations")),
+    ).toBe(false);
+  });
+  it("Adendo 17 (17.1): sair da tela Hoje no meio do Tentar de novo não envia a fila do aluno", async () => {
+    window.localStorage.clear();
+    const queue = enqueueAddSet(storedQueue(), {
+      opId: "op-set-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutSessionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    const refused = {
+      ...queue,
+      closing: true,
+      ops: queue.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+    };
+    await writeStoredQueue(localStore(), refused);
+    const fetcher = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    const { unmount } = render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    // saída da conta: a tela Hoje é desmontada sem novo render, com a leitura ainda em curso
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      fetcher.mock.calls.some(([input]) => String(input).includes("/v1/sync/operations")),
+    ).toBe(false);
+  });
+
+  it("Adendo 17 (17.2): envio falho com rede fora devolve a série recusada a stuck com o code ORIGINAL", async () => {
+    window.localStorage.clear();
+    const queue = enqueueAddSet(storedQueue(), {
+      opId: "op-set-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutSessionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    const refused = {
+      ...queue,
+      closing: true,
+      ops: queue.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+    };
+    await writeStoredQueue(localStore(), refused);
+    // a gravação do pending funciona; só o envio falha (rede fora)
+    const fetcher = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() =>
+      expect(
+        fetcher.mock.calls.some(([input]) =>
+          String(input).includes("/v1/sync/operations"),
+        ),
+      ).toBe(true),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const read = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+    expect(read.status).toBe("ok");
+    if (read.status !== "ok") return;
+    expect(read.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+      state: "stuck",
+      code: "E_TESTE",
+    });
+  });
+
+  it("Adendo 17 (17.2): troca de aluno com a gravação presa devolve a série recusada a stuck com o code ORIGINAL", async () => {
+    window.localStorage.clear();
+    const queue = enqueueAddSet(storedQueue(), {
+      opId: "op-set-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutSessionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    const refused = {
+      ...queue,
+      closing: true,
+      ops: queue.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+    };
+    await writeStoredQueue(localStore(), refused);
+    const fetcher = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    const { rerender } = render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    // o aluno ativo troca enquanto o Tentar de novo ainda está em curso
+    rerender(<StudentTodayClient identity={identity} studentId="outro-aluno" />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      fetcher.mock.calls.some(([input]) => String(input).includes("/v1/sync/operations")),
+    ).toBe(false);
+    const read = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+    expect(read.status).toBe("ok");
+    if (read.status !== "ok") return;
+    expect(read.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+      state: "stuck",
+      code: "E_TESTE",
+    });
+  });
+
+  function refusedQueue() {
+    const queue = enqueueAddSet(storedQueue(), {
+      opId: "op-set-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutSessionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    return {
+      ...queue,
+      closing: true,
+      ops: queue.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+    };
+  }
+
+  it("pós-Luna2 (GitHub a): adoção na Hoje move o texto da tela e a restauração usa o id adotado", async () => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), refusedQueue());
+    const textStore: TextStore = {
+      get: async (key) => window.localStorage.getItem(key),
+      set: async (key, value) => window.localStorage.setItem(key, value),
+      remove: async (key) => window.localStorage.removeItem(key),
+    };
+    await writeScreenText(
+      textStore,
+      STUDENT_IDENTITY.userId,
+      "sess-1",
+      JSON.stringify({ texto: "tela-de-A" }),
+    );
+    let syncCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/app/student/home")) {
+          return problemResponse(503, "indisponivel");
+        }
+        if (url.includes("/me/workout-assignments")) {
+          return jsonResponse(makeAssignmentsPage({ items: [], total: 0 }));
+        }
+        if (url.includes("/v1/sync/operations")) {
+          syncCalls += 1;
+          if (syncCalls === 1) {
+            return jsonResponse({
+              results: [
+                {
+                  operationId: "op-create",
+                  status: "conflict",
+                  code: "OPEN_SESSION_ALREADY_EXISTS",
+                },
+                {
+                  operationId: "op-set-1",
+                  status: "blocked",
+                  code: "DEPENDENCY_FAILED",
+                },
+              ],
+            });
+          }
+          return new Response("x", { status: 503 });
+        }
+        if (url.includes("/v1/app/sessions/active")) {
+          return jsonResponse({
+            hasActiveSession: true,
+            session: {
+              sessionId: "sess-servidor",
+              workoutAssignmentId: "assign-1",
+              trainingPlanVersionItemId: "item-1",
+              version: 1,
+              status: "IN_PROGRESS",
+              exercises: [],
+            },
+          });
+        }
+        throw new Error(`URL inesperada: ${url}`);
+      }),
+    );
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(syncCalls).toBeGreaterThanOrEqual(2));
+    await waitFor(async () => {
+      const adopted = await readStoredQueue(
+        localStore(),
+        STUDENT_IDENTITY.userId,
+        "sess-servidor",
+      );
+      expect(adopted.status).toBe("ok");
+      if (adopted.status === "ok") {
+        expect(adopted.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+          state: "stuck",
+          code: "E_TESTE",
+        });
+      }
+    });
+    const old = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+    expect(old.status).toBe("empty");
+    const newText = await readScreenText(
+      textStore,
+      STUDENT_IDENTITY.userId,
+      "sess-servidor",
+    );
+    expect(newText.status).toBe("ok");
+    if (newText.status === "ok") expect(newText.text).toContain("tela-de-A");
+    expect(
+      (await readScreenText(textStore, STUDENT_IDENTITY.userId, "sess-1")).status,
+    ).toBe("empty");
+  });
+
+  it.each([
+    "leitura inválida",
+    "gravação notSaved",
+  ])("Luna delta4 (3): adoção com falha no texto (%s) não avança em silêncio; fila antiga fica e retry visível", async (mode) => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), refusedQueue());
+    const textStore: TextStore = {
+      get: async (key) => window.localStorage.getItem(key),
+      set: async (key, value) => window.localStorage.setItem(key, value),
+      remove: async (key) => window.localStorage.removeItem(key),
+    };
+    if (mode === "leitura inválida") {
+      window.localStorage.setItem(
+        `nodusfit.treino.tela.v1.${STUDENT_IDENTITY.userId}.sess-1.meta`,
+        "{meta quebrada",
+      );
+    } else {
+      await writeScreenText(
+        textStore,
+        STUDENT_IDENTITY.userId,
+        "sess-1",
+        JSON.stringify({ texto: "tela-de-A" }),
+      );
+    }
+    const realSetItem = Storage.prototype.setItem;
+    const setItemSpy =
+      mode === "gravação notSaved"
+        ? vi.spyOn(Storage.prototype, "setItem").mockImplementation(function setItem(
+            this: Storage,
+            key: string,
+            value: string,
+          ) {
+            if (key.includes(".tela.v1.") && key.includes(".sess-servidor.")) {
+              throw new Error("sem espaço");
+            }
+            realSetItem.call(this, key, value);
+          })
+        : null;
+    let syncCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/app/student/home")) {
+          return problemResponse(503, "indisponivel");
+        }
+        if (url.includes("/me/workout-assignments")) {
+          return jsonResponse(makeAssignmentsPage({ items: [], total: 0 }));
+        }
+        if (url.includes("/v1/sync/operations")) {
+          syncCalls += 1;
+          if (syncCalls === 1) {
+            return jsonResponse({
+              results: [
+                {
+                  operationId: "op-create",
+                  status: "conflict",
+                  code: "OPEN_SESSION_ALREADY_EXISTS",
+                },
+                {
+                  operationId: "op-set-1",
+                  status: "blocked",
+                  code: "DEPENDENCY_FAILED",
+                },
+              ],
+            });
+          }
+          return new Response("x", { status: 503 });
+        }
+        if (url.includes("/v1/app/sessions/active")) {
+          return jsonResponse({
+            hasActiveSession: true,
+            session: {
+              sessionId: "sess-servidor",
+              workoutAssignmentId: "assign-1",
+              trainingPlanVersionItemId: "item-1",
+              version: 1,
+              status: "IN_PROGRESS",
+              exercises: [],
+            },
+          });
+        }
+        throw new Error(`URL inesperada: ${url}`);
+      }),
+    );
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(syncCalls).toBeGreaterThanOrEqual(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const old = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+    expect(old.status).toBe("ok");
+    if (old.status === "ok") {
+      expect(old.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+        state: "stuck",
+        code: "E_TESTE",
+      });
+    }
+    expect(
+      (await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-servidor"))
+        .status,
+    ).toBe("empty");
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeVisible();
+    setItemSpy?.mockRestore();
+  });
+
+  it("Adendo 19 (17.3/17.4): lista de sessões ilegível não envia no Tentar de novo e não sobrescreve a lista", async () => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), refusedQueue());
+    window.localStorage.setItem(studentSessionsKey(STUDENT_IDENTITY.userId), "{ilegivel");
+    const fetcher = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    // a tela carregou (erro da API com retry): só então conta a ausência do aviso
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    // lista ilegível: a tela não oferece o Tentar de novo da série recusada
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      fetcher.mock.calls.some(([input]) => String(input).includes("/v1/sync/operations")),
+    ).toBe(false);
+    expect(window.localStorage.getItem(studentSessionsKey(STUDENT_IDENTITY.userId))).toBe(
+      "{ilegivel",
+    );
+  });
+
+  it("Adendo 19 (17.4): falha ao gravar o Tentar de novo não envia; na nova tentativa o MESMO opId sai", async () => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), refusedQueue());
+    let failWrites = true;
+    const realSetItem = Storage.prototype.setItem;
+    const setItemSpy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function setItem(this: Storage, key: string, value: string) {
+        if (failWrites) throw new Error("gravação recusada");
+        realSetItem.call(this, key, value);
+      });
+    const fetcher = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      fetcher.mock.calls.some(([input]) => String(input).includes("/v1/sync/operations")),
+    ).toBe(false);
+    failWrites = false;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() =>
+      expect(
+        fetcher.mock.calls.some(([input]) =>
+          String(input).includes("/v1/sync/operations"),
+        ),
+      ).toBe(true),
+    );
+    setItemSpy.mockRestore();
+    const bodies = fetcher.mock.calls
+      .filter(([input]) => String(input).includes("/v1/sync/operations"))
+      .map((call) => String((call as unknown as [unknown, RequestInit?])[1]?.body ?? ""));
+    expect(bodies.join("")).toContain("op-set-1");
+  });
+
+  // Adendo 21 (20.3): o envio do Tentar de novo fica preso de verdade até a liberação
+  function holdSyncSends(answer: () => Response | Promise<Response>) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const syncBodies: { operations: { operationId: string; operationKind: string }[] }[] =
+      [];
+    const base = stubStudentFetch({ home: problemResponse(503, "indisponivel") });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes("/v1/sync/operations")) return base(input);
+        syncBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        await gate;
+        return answer();
+      }),
+    );
+    return { release, syncBodies };
+  }
+
+  it("Adendo 21 (20.3a): troca de aluno com o envio preso no Tentar de novo não envia nem regrava a fila do aluno anterior", async () => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), refusedQueue());
+    const held = holdSyncSends(() => problemResponse(503, "indisponivel"));
+    const { rerender } = render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(held.syncBodies.length).toBe(1));
+    // com o envio preso, a fila já está gravada como pending (a gravação não ficou para trás)
+    const during = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+    expect(
+      during.status === "ok" && during.queue.ops.find((op) => op.kind === "ADD_SET"),
+    ).toMatchObject({ state: "pending" });
+    rerender(<StudentTodayClient identity={identity} studentId="outro-aluno" />);
+    held.release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(held.syncBodies.length).toBe(1);
+    const read = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+    expect(read.status).toBe("ok");
+    if (read.status !== "ok") return;
+    expect(read.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+      state: "stuck",
+      code: "E_TESTE",
+    });
+  });
+
+  it("Adendo 21 (20.1a): sair da tela no meio do reenvio não manda mais nada e devolve a recusada a stuck com o code original", async () => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), refusedQueue());
+    const held = holdSyncSends(() => problemResponse(503, "indisponivel"));
+    const { unmount } = render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(held.syncBodies.length).toBe(1));
+    // saída da conta com o envio preso
+    unmount();
+    held.release();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(held.syncBodies.length).toBe(1);
+    const read = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+    expect(read.status).toBe("ok");
+    if (read.status !== "ok") return;
+    expect(read.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+      state: "stuck",
+      code: "E_TESTE",
+    });
+  });
+
+  it("Adendo 21 (20.3b): troca de aluno logo após o primeiro lote aplicado não envia o segundo lote", async () => {
+    window.localStorage.clear();
+    let queue = storedQueue();
+    for (let i = 1; i <= 101; i += 1) {
+      queue = enqueueAddSet(queue, {
+        opId: `op-set-${i}`,
+        setLogId: `set-${i}`,
+        setNumber: i,
+        workoutSessionExerciseId: "ex-1",
+        repsCompleted: 10,
+        loadKg: 20,
+        recordedAt: "2026-12-30T10:00:00.000Z",
+      });
+    }
+    queue = {
+      ...queue,
+      closing: true,
+      ops: queue.ops.map((op) =>
+        op.kind === "ADD_SET" && op.opId === "op-set-1"
+          ? { ...op, state: "stuck" as const, code: "E_TESTE" }
+          : op,
+      ),
+    };
+    await writeStoredQueue(localStore(), queue);
+    // o servidor aplica o primeiro lote; o aluno troca antes de o segundo sair
+    let rerenderAs: ((studentId: string) => void) | undefined;
+    const held = holdSyncSends(() => {
+      rerenderAs?.("outro-aluno");
+      return jsonResponse({
+        results: held.syncBodies[0].operations.map((op) => ({
+          operationId: op.operationId,
+          status: "applied",
+          canonicalVersion: 1,
+        })),
+      });
+    });
+    const { rerender } = render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    rerenderAs = (studentId) =>
+      rerender(<StudentTodayClient identity={identity} studentId={studentId} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(held.syncBodies.length).toBe(1));
+    expect(held.syncBodies[0].operations.length).toBe(100);
+    held.release();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(held.syncBodies.length).toBe(1);
   });
 });

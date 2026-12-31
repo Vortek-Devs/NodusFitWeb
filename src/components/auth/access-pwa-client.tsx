@@ -14,6 +14,7 @@ import {
 import { type FormEvent, useState } from "react";
 import { InstallAppCta } from "@/components/pwa/install/install-cta";
 import { navigateWhenPwaOpeningDone } from "@/components/pwa/opening/opening-gate";
+import { clearServiceWorkerCaches } from "@/features/student/student-navigation";
 import {
   type AccessAccountState,
   getAccessAccountState,
@@ -101,6 +102,8 @@ export function AccessPwaClient(props: AccessPwaClientProps) {
         return;
       }
       setSignOutError("");
+      // sai da página do treino guardada (HTML personalizado); falha não impede a saída
+      await clearServiceWorkerCaches();
       window.location.replace("/acesso-pwa");
     } catch {
       setSignOutError("Não foi possível sair. Tente novamente.");

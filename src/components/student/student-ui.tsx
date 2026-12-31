@@ -1,6 +1,9 @@
+"use client";
+
 import { IconAlertCircle, IconWifiOff } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import type { StudentTodayErrorKind } from "@/features/student/student-home-api";
+import { clearServiceWorkerCaches } from "@/features/student/student-navigation";
 
 export type StudentBadgeTone = "success" | "warning" | "danger" | "info";
 
@@ -184,7 +187,18 @@ export function StudentErrorCard({
         </button>
       ) : null}
       {copy.action === "login" ? (
-        <a className="student-error-action" href="/acesso?perfil=aluno">
+        <a
+          className="student-error-action"
+          href="/acesso?perfil=aluno"
+          onClick={(event) => {
+            // sessão expirada: limpa o cache da página do treino antes de sair; falha não impede
+            event.preventDefault();
+            const clear = clearServiceWorkerCaches();
+            const go = () => window.location.assign("/acesso?perfil=aluno");
+            if (clear) void clear.finally(go);
+            else go();
+          }}
+        >
           Entrar novamente
         </a>
       ) : null}

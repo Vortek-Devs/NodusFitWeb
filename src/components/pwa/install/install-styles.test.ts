@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 // O botão/folha reaproveitam as cores do Acesso e precisam respeitar alvo de toque,
 // área segura inferior, z-index abaixo da abertura e ficar ocultos enquanto a
 // abertura cobre o conteúdo de /acesso.
-const css = readFileSync("src/app/globals.css", "utf8");
+const css = readFileSync("src/app/globals.css", "utf8").replace(/\r\n/g, "\n");
 
 describe("estilos do convite de instalação", () => {
   it("usa alvo de toque de 48px no botão e na ação da folha", () => {

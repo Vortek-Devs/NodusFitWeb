@@ -21,7 +21,7 @@ export const SERVICE_WORKER_TEMPLATE_PATH = path.join(
   "service-worker.template.js",
 );
 export const SERVICE_WORKER_PLACEHOLDER = "__PWA_CACHE_VERSION__";
-export const SERVICE_WORKER_CACHE_PREFIX = "nodusfit-offline-spike-";
+export const SERVICE_WORKER_CACHE_PREFIX = "nodusfit-treino-";
 
 function collectFiles(rootDir, relativeDir, acc) {
   const absoluteDir = path.join(rootDir, relativeDir);
