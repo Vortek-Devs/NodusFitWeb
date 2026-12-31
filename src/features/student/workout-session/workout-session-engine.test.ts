@@ -768,6 +768,20 @@ describe("motor do treino em andamento — envio: adoção, pedido durante envio
     expect(roundsAfterNetwork).toHaveLength(3);
     expect(h.engine.getSnapshot().session?.queue.ops ?? []).toHaveLength(0);
   });
+
+  it("Adendo pós-Sol (Médio): envio anterior ao toque termina em retry antes de a série liberada sair: ela segue pending e é enviada na rodada seguinte", async () => {
+    const { h, base, refusedOpId, d2 } = await refuseSeriesOneWithSeriesTwoInFlight(
+      (ops) => appliedReply(ops),
+    );
+    // o envio da série 2, anterior ao toque, termina sem resposta (retry) antes de a série 1 sair
+    d2.resolve({ status: "retry" });
+    await h.engine.settle();
+    const roundsWithRefused = h.sends
+      .slice(base)
+      .filter((batch) => batch.some((op) => op.opId === refusedOpId));
+    expect(roundsWithRefused).toHaveLength(2);
+    expect(h.engine.getSnapshot().session?.queue.ops ?? []).toHaveLength(0);
+  });
 });
 
 describe("motor do treino em andamento — 'Não gravada', Tentar de novo e limpeza", () => {

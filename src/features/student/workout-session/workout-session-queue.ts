@@ -548,6 +548,8 @@ export type SyncOutcome =
       adoptedFrom: string[];
       /** Resultado do último envio desta rodada. */
       lastSend: SyncSendStatus;
+      /** opIds do último lote efetivamente tentado (vazio se nada saiu). */
+      attemptedOpIds: string[];
     }
   | { status: "busy" }
   | { status: "stopped" };
@@ -655,6 +657,7 @@ export async function syncQueue(input: SessionQueue, io: SyncIo): Promise<SyncOu
           removedOpIds: result.removedOpIds,
           adoptedFrom: result.adoptedFrom,
           lastSend: result.lastSend,
+          attemptedOpIds: result.attemptedOpIds,
         };
   } finally {
     syncInFlight = false;
@@ -667,6 +670,7 @@ type RunSyncResult = {
   removedOpIds: string[];
   adoptedFrom: string[];
   lastSend: SyncSendStatus;
+  attemptedOpIds: string[];
 };
 
 function normalizeSend(reply: SyncBatchResponse | SyncSendResult | null): SyncSendResult {
@@ -682,6 +686,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<RunSyncResult> 
   const adoptedFrom: string[] = [];
   let guard = 0;
   let lastSend: SyncSendStatus = queue.sendBlocked === "refused" ? "refused" : "ok";
+  let attemptedOpIds: string[] = [];
 
   // Depois de TODA espera de rede: relê a fila guardada e junta. "stop" = parar na hora,
   // sem gravar (fila relida é de outro aluno, de outra sessão que não a adotada, ou sumiu).
@@ -712,6 +717,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<RunSyncResult> 
     removedOpIds: [...removed],
     adoptedFrom,
     lastSend,
+    attemptedOpIds: [...attemptedOpIds],
   });
 
   const drop = (opId: string) => {
@@ -728,6 +734,7 @@ async function runSync(input: SessionQueue, io: SyncIo): Promise<RunSyncResult> 
 
       if (!(await saved())) return stop(true);
       const prefixIds = new Set(prefix.map((op) => op.opId));
+      attemptedOpIds = [...prefixIds];
       const envelope = prefix.map((op) => ({ ...op, payload: { ...op.payload } }));
       const reply = normalizeSend(await io.sendBatch(io.newId(), envelope));
 

@@ -466,38 +466,48 @@ export function createWorkoutSessionEngine(
           }
         });
         await writeChain;
-        if (pendingRestoreStuck) {
+        if (pendingRestoreStuck && sessionRef) {
           const restore = pendingRestoreStuck;
-          pendingRestoreStuck = null;
           const after = sessionRef;
-          if (outcome.lastSend === "retry" && after) {
-            // "Tentar de novo" sem rede: só as que já estavam recusadas voltam a stuck com
-            // o code ORIGINAL; operação que o servidor nunca recusou fica pending (12.0)
-            let changed = false;
-            const ops = after.queue.ops.map((op) => {
-              if (
-                op.kind === "ADD_SET" &&
-                op.state === "pending" &&
-                restore.has(op.opId)
-              ) {
-                changed = true;
-                return {
-                  ...op,
-                  state: "stuck" as const,
-                  code: restore.get(op.opId) ?? null,
-                };
-              }
+          const attempted = new Set(outcome.attemptedOpIds);
+          const remaining = new Map<string, string | null>();
+          let changed = false;
+          const ops = after.queue.ops.map((op) => {
+            if (
+              op.kind !== "ADD_SET" ||
+              op.state !== "pending" ||
+              !restore.has(op.opId)
+            ) {
               return op;
-            });
-            if (changed) {
-              const restored: SessionState = { ...after, queue: { ...after.queue, ops } };
-              sessionRef = restored;
-              writeChain = writeChain.then(async () => {
-                await saveAndCommit(restored, gen);
-              });
-              await writeChain;
             }
+            if (outcome.lastSend === "retry" && attempted.has(op.opId)) {
+              // "Tentar de novo" sem rede: só as efetivamente tentadas neste lote voltam a
+              // stuck com o code ORIGINAL; operação que o servidor nunca recusou fica pending (12.0)
+              changed = true;
+              return {
+                ...op,
+                state: "stuck" as const,
+                code: restore.get(op.opId) ?? null,
+              };
+            }
+            if (outcome.lastSend === "retry") {
+              // ainda não tentada (lote anterior terminou em retry antes dela sair):
+              // segue pending e preserva a restauração para o próximo envio
+              remaining.set(op.opId, restore.get(op.opId) ?? null);
+            }
+            return op;
+          });
+          pendingRestoreStuck = remaining.size > 0 ? remaining : null;
+          if (changed) {
+            const restored: SessionState = { ...after, queue: { ...after.queue, ops } };
+            sessionRef = restored;
+            writeChain = writeChain.then(async () => {
+              await saveAndCommit(restored, gen);
+            });
+            await writeChain;
           }
+        } else if (pendingRestoreStuck) {
+          pendingRestoreStuck = null;
         }
         if (sessionFinished(merged.queue)) break;
         if (!syncRequested) break;

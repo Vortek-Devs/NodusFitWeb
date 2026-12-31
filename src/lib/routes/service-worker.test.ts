@@ -198,7 +198,7 @@ describe("public/sw.js", () => {
     expect(harness.claim).toHaveBeenCalledOnce();
   });
 
-  it("serves and caches the new training path, including offline fallback", async () => {
+  it("não intercepta nem guarda a página personalizada do treino (sem fallback offline)", async () => {
     const harness = createHarness();
     const onFetch = harness.listeners.get("fetch");
     expect(onFetch).toBeDefined();
@@ -206,35 +206,24 @@ describe("public/sw.js", () => {
       method: "GET",
       url: "https://app.example/student/workout",
     };
-
-    const onlineRespondWith = vi.fn();
-    onFetch?.({
-      request,
-      respondWith: onlineRespondWith,
-      waitUntil: vi.fn(),
-    });
-    expect(onlineRespondWith).toHaveBeenCalledOnce();
-    const onlineResponse = await onlineRespondWith.mock.calls[0]?.[0];
-    expect(await (onlineResponse as Response).text()).toBe(
-      "network:https://app.example/student/workout",
+    const respondWith = vi.fn();
+    onFetch?.({ request, respondWith, waitUntil: vi.fn() });
+    expect(respondWith).not.toHaveBeenCalled();
+    expect(harness.fetchMock).not.toHaveBeenCalled();
+    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url) ?? false).toBe(
+      false,
     );
-    expect(harness.fetchMock).toHaveBeenCalledWith(request);
-    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url)).toBe(true);
-
-    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    // mesmo com a página já em cache (de build anterior), não há fallback offline
+    harness.cachesByName.set(
+      trainingCacheName,
+      new Map([[request.url, new Response("antiga", { status: 200 })]]),
+    );
     const offlineRespondWith = vi.fn();
-    onFetch?.({
-      request,
-      respondWith: offlineRespondWith,
-      waitUntil: vi.fn(),
-    });
-    const offlineResponse = await offlineRespondWith.mock.calls[0]?.[0];
-    expect(await (offlineResponse as Response).text()).toBe(
-      "network:https://app.example/student/workout",
-    );
+    onFetch?.({ request, respondWith: offlineRespondWith, waitUntil: vi.fn() });
+    expect(offlineRespondWith).not.toHaveBeenCalled();
   });
 
-  it("guarda a página personalizada do treino mesmo com cache-control private/no-store (para abrir offline)", async () => {
+  it("não guarda a página personalizada mesmo com cache-control private/no-store; asset no-store segue sem guardar", async () => {
     const harness = createHarness();
     const onFetch = harness.listeners.get("fetch");
     const request = { method: "GET", url: "https://app.example/student/workout" };
@@ -248,8 +237,10 @@ describe("public/sw.js", () => {
     );
     const respondWith = vi.fn();
     onFetch?.({ request, respondWith, waitUntil: vi.fn() });
-    await respondWith.mock.calls[0]?.[0];
-    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url)).toBe(true);
+    expect(respondWith).not.toHaveBeenCalled();
+    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url) ?? false).toBe(
+      false,
+    );
     // fora da tela do treino (/_next/static com no-store) continua sem guardar
     const asset = { method: "GET", url: "https://app.example/_next/static/chunk.js" };
     harness.fetchMock.mockResolvedValueOnce(
@@ -348,7 +339,7 @@ describe("public/sw.js", () => {
     }
   });
 
-  it("does not cache responses that expose Set-Cookie", async () => {
+  it("does not cache responses that expose Set-Cookie (nem respostas redirecionadas)", async () => {
     const harness = createHarness();
     const onFetch = harness.listeners.get("fetch");
     harness.fetchMock.mockResolvedValueOnce(
@@ -358,10 +349,34 @@ describe("public/sw.js", () => {
       }),
     );
     const respondWith = vi.fn();
-    const request = { method: "GET", url: "https://app.example/student/workout" };
+    const request = { method: "GET", url: "https://app.example/_next/static/chunk.js" };
     onFetch?.({ request, respondWith, waitUntil: vi.fn() });
     await respondWith.mock.calls[0]?.[0];
-    expect(harness.cachesByName.get(trainingCacheName)?.has(request.url)).toBe(false);
+    expect(harness.cachesByName.get(staticCacheName)?.has(request.url) ?? false).toBe(
+      false,
+    );
+
+    const redirected = {
+      ok: true,
+      redirected: true,
+      headers: new Headers(),
+      clone: () => redirected,
+    };
+    harness.fetchMock.mockResolvedValueOnce(redirected as unknown as Response);
+    const redirectRequest = {
+      method: "GET",
+      url: "https://app.example/_next/static/chunk-redirect.js",
+    };
+    const respondRedirect = vi.fn();
+    onFetch?.({
+      request: redirectRequest,
+      respondWith: respondRedirect,
+      waitUntil: vi.fn(),
+    });
+    await respondRedirect.mock.calls[0]?.[0];
+    expect(
+      harness.cachesByName.get(staticCacheName)?.has(redirectRequest.url) ?? false,
+    ).toBe(false);
   });
 
   it("keeps static chunks cache-first but skips no-store responses", async () => {
