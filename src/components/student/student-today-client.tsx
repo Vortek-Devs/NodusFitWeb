@@ -36,6 +36,7 @@ import {
   readScreenText,
   removeScreenText,
   type TextStore,
+  writeScreenText,
 } from "@/features/student/workout-session/workout-session-screen-store";
 import {
   forgetClosedSession,
@@ -245,13 +246,14 @@ export function StudentTodayClient({
       const store = todayStorage();
       if (!studentId || !store || retryingRef.current.has(sessionId)) return;
       retryingRef.current.add(sessionId);
+      let currentSessionId = sessionId;
       // só volta para stuck, com o code ORIGINAL, quem já estava recusado antes;
       // operação que o servidor nunca recusou fica pending (erro de rede nunca vira stuck)
       const rejectedBefore = new Map<string, string | null>();
       // devolve a stuck, com o code ORIGINAL, só as recusadas que ainda estão pending na fila mais recente
       const restoreRefused = async () => {
         if (rejectedBefore.size === 0) return;
-        const fresh = await readStoredQueue(store, studentId, sessionId);
+        const fresh = await readStoredQueue(store, studentId, currentSessionId);
         if (fresh.status !== "ok" || !queueBelongsTo(fresh.queue, studentId)) return;
         const ops = fresh.queue.ops.map((op) =>
           op.kind === "ADD_SET" && op.state === "pending" && rejectedBefore.has(op.opId)
@@ -293,8 +295,36 @@ export function StudentTodayClient({
             return fetchActiveSession();
           },
           newId: newOperationId,
-          saveQueue: async (current, previousSessionId) =>
-            (await writeStoredQueue(store, current, previousSessionId)) === "saved",
+          saveQueue: async (current, previousSessionId) => {
+            if ((await writeStoredQueue(store, current, previousSessionId)) !== "saved") {
+              return false;
+            }
+            if (previousSessionId && previousSessionId !== current.sessionId) {
+              // adoção: o texto da tela acompanha a fila para o id novo (como no motor)
+              const screenRead = await readScreenText(
+                hojeTextStore,
+                current.studentId,
+                previousSessionId,
+              );
+              if (screenRead.status === "ok") {
+                const moved = await writeScreenText(
+                  hojeTextStore,
+                  current.studentId,
+                  current.sessionId,
+                  screenRead.text,
+                );
+                if (moved === "saved") {
+                  await removeScreenText(
+                    hojeTextStore,
+                    current.studentId,
+                    previousSessionId,
+                  );
+                }
+              }
+              currentSessionId = current.sessionId;
+            }
+            return true;
+          },
           readQueue: async (queueStudentId, queueSessionId) => {
             if (queueStudentId !== studentId) return null;
             const fresh = await readStoredQueue(store, studentId, queueSessionId);
@@ -322,10 +352,16 @@ export function StudentTodayClient({
             ),
           };
         }
-        if ((await writeStoredQueue(store, next)) === "notSaved") return;
+        if ((await writeStoredQueue(store, next)) === "notSaved") {
+          await restoreRefused();
+          return;
+        }
+        currentSessionId = next.sessionId;
         if (next.closing && next.ops.length === 0) {
-          await forgetClosedSession(store, studentId, sessionId, { status: "none" });
-          await removeScreenText(hojeTextStore, studentId, sessionId);
+          await forgetClosedSession(store, studentId, currentSessionId, {
+            status: "none",
+          });
+          await removeScreenText(hojeTextStore, studentId, currentSessionId);
         }
       } catch {
         // falhou no meio: o aviso continua; a próxima tentativa tenta de novo

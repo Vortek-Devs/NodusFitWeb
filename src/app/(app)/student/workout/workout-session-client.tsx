@@ -158,6 +158,7 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
 
   useEffect(() => {
     engine.setStudent(studentId);
+    return () => engine.setStudent("");
   }, [engine, studentId]);
 
   // Documento guardado offline fica vinculado ao aluno/geração atual (SW só reabre p/ ele)

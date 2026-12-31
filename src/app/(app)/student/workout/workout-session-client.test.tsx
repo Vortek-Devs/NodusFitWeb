@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse, makeHomeResponse } from "@/test/student-fixtures";
@@ -169,5 +170,13 @@ describe("tela do treino em andamento (Web, componente real) — ligações da 1
     expect(await screen.findByRole("button", { name: /Concluir série 2/ })).toBeVisible();
     expect(screen.getAllByText("80 kg × 10").length).toBeGreaterThan(0);
     expect(syncBatches.length).toBe(batchesBefore);
+  });
+
+  it("pós-Luna2 (GitHub 5): desmontar a tela desliga o motor (cleanup chama setStudent vazio)", () => {
+    const source = readFileSync(
+      "src/app/(app)/student/workout/workout-session-client.tsx",
+      "utf8",
+    );
+    expect(source).toContain('return () => engine.setStudent("");');
   });
 });

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nodusfit-treino-9f10594b5829";
+const CACHE_VERSION = "nodusfit-treino-58a2ac60a725";
 // Prefixo dos caches desta tela (o cache muda de versão a cada build).
 const CACHE_PREFIX = "nodusfit-treino-";
 // Caches do experimento antigo (Spike VOR-45): apagados na ativação.
@@ -189,38 +189,64 @@ async function trainingDocument(request, clientId) {
   return response;
 }
 
+async function effectiveBarrier(ownerCache) {
+  if (memoryBarrier !== null) return memoryBarrier;
+  return readText(ownerCache, BARRIER_KEY);
+}
+
+async function documentEligible(ownerCache, docId) {
+  const meta = parseMeta(await readText(ownerCache, PAGE_META_KEY));
+  if (!meta || meta.docId !== docId || !meta.owner || !meta.barrier) return false;
+  const current = await readText(ownerCache, OWNER_KEY);
+  if (!current || current !== meta.owner) return false;
+  const barrier = await effectiveBarrier(ownerCache);
+  return Boolean(barrier) && meta.barrier === barrier;
+}
+
 async function serveOfflineDocument(clientId) {
   const ownerCache = await caches.open(OWNER_CACHE);
-  const meta = parseMeta(await readText(ownerCache, PAGE_META_KEY));
-  if (!meta?.owner) return new Response("", { status: 503 });
-  const current = await readText(ownerCache, OWNER_KEY);
-  const barrier =
-    memoryBarrier !== null ? memoryBarrier : await readText(ownerCache, BARRIER_KEY);
-  if (!current || current !== meta.owner || meta.barrier !== barrier) {
+  const initialMeta = parseMeta(await readText(ownerCache, PAGE_META_KEY));
+  if (!initialMeta || !(await documentEligible(ownerCache, initialMeta.docId))) {
     return new Response("", { status: 503 });
   }
   const docCache = await caches.open(TRAINING_CACHE);
-  const cached = await docCache.match(documentKey(meta.docId));
+  const cached = await docCache.match(documentKey(initialMeta.docId));
   if (!cached) return new Response("", { status: 503 });
-  if (clientId && meta.clientId !== clientId) {
+  if (clientId && initialMeta.clientId !== clientId) {
     try {
       await enqueueDocWrite(async () => {
         const latestCache = await caches.open(OWNER_CACHE);
         const latest = parseMeta(await readText(latestCache, PAGE_META_KEY));
-        if (latest && latest.docId === meta.docId) {
-          latest.clientId = clientId;
-          await latestCache.put(PAGE_META_KEY, new Response(JSON.stringify(latest)));
+        const barrier = await effectiveBarrier(latestCache);
+        const current = await readText(latestCache, OWNER_KEY);
+        if (
+          !latest ||
+          latest.docId !== initialMeta.docId ||
+          !latest.owner ||
+          !barrier ||
+          latest.barrier !== barrier ||
+          current !== latest.owner
+        ) {
+          return;
         }
+        latest.clientId = clientId;
+        await latestCache.put(PAGE_META_KEY, new Response(JSON.stringify(latest)));
       });
     } catch {
       return new Response("", { status: 503 });
     }
   }
+  // revalida dono, barreira e docId depois de TODAS as esperas, antes de devolver
+  const finalOwnerCache = await caches.open(OWNER_CACHE);
+  if (!(await documentEligible(finalOwnerCache, initialMeta.docId))) {
+    return new Response("", { status: 503 });
+  }
   return cached;
 }
 
 async function barrierMatches(value) {
-  const barrier = typeof value === "string" ? value : "";
+  const barrier = typeof value === "string" ? value.trim() : "";
+  if (!barrier) return false;
   if (memoryBarrier !== null) return barrier === memoryBarrier;
   const ownerCache = await caches.open(OWNER_CACHE);
   return barrier === (await readText(ownerCache, BARRIER_KEY));
@@ -228,11 +254,24 @@ async function barrierMatches(value) {
 
 async function confirmPageOwner(owner, sourceId, barrierValue) {
   if (!sourceId) return;
-  const barrier = typeof barrierValue === "string" ? barrierValue : "";
-  if (!(await barrierMatches(barrier))) return;
   const ownerCache = await caches.open(OWNER_CACHE);
   const meta = parseMeta(await readText(ownerCache, PAGE_META_KEY));
   if (!meta || meta.clientId !== sourceId) return;
+  let barrier = typeof barrierValue === "string" ? barrierValue.trim() : "";
+  if (!barrier) {
+    if (memoryBarrier !== null) return;
+    const stored = await readText(ownerCache, BARRIER_KEY);
+    if (stored) return;
+    barrier = `${Date.now().toString(36)}-${++docCounter}-b`;
+    try {
+      await ownerCache.put(BARRIER_KEY, new Response(barrier));
+    } catch {
+      return;
+    }
+    memoryBarrier = barrier;
+  } else if (!(await barrierMatches(barrier))) {
+    return;
+  }
   await ownerCache.put(
     PAGE_META_KEY,
     new Response(JSON.stringify({ ...meta, owner, barrier })),
@@ -245,23 +284,38 @@ async function handleLogout(barrierValue) {
       ? barrierValue.trim()
       : `${Date.now().toString(36)}-${++docCounter}`;
   memoryBarrier = barrier;
-  const ownerCache = await caches.open(OWNER_CACHE);
-  try {
-    await ownerCache.put(BARRIER_KEY, new Response(barrier));
-  } catch {
-    // a barreira em memória já bloqueia mensagens/leituras antigas nesta vida do worker
-  }
-  try {
-    await ownerCache.delete(OWNER_KEY);
-    await ownerCache.delete(PAGE_META_KEY);
-  } catch {
+  return enqueueDocWrite(async () => {
+    const ownerCache = await caches.open(OWNER_CACHE);
+    let barrierPersisted = false;
     try {
-      await ownerCache.put(OWNER_KEY, new Response(""));
-      await ownerCache.put(PAGE_META_KEY, new Response(""));
+      await ownerCache.put(BARRIER_KEY, new Response(barrier));
+      barrierPersisted = true;
     } catch {
-      // sem cache gravável: meta/barreira antigos não casam com a barreira nova
+      // falha fechada: sem barreira persistida, invalida a barreira/cache antigos
+      try {
+        await ownerCache.delete(BARRIER_KEY);
+      } catch {
+        // sem operação possível na barreira
+      }
+      try {
+        await caches.delete(OWNER_CACHE);
+      } catch {
+        // mantém a invalidação pelos marcadores vazios abaixo
+      }
     }
-  }
+    try {
+      await ownerCache.delete(OWNER_KEY);
+      await ownerCache.delete(PAGE_META_KEY);
+    } catch {
+      try {
+        await ownerCache.put(OWNER_KEY, new Response(""));
+        await ownerCache.put(PAGE_META_KEY, new Response(""));
+      } catch {
+        // sem cache gravável: a barreira persistida (ou removida) já falha fechado
+      }
+    }
+    return barrierPersisted;
+  });
 }
 
 function isCacheableDocument(response) {

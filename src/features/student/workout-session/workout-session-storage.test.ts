@@ -219,6 +219,32 @@ describe("Adendo 6 (B0)", () => {
     expect(stillThere.status === "ok" ? stillThere.sessionIds : []).toEqual(["sess-2"]);
   });
 
+  it("pós-Luna2 (d): usa navigator.locks quando disponível e mantém fallback sem ele", async () => {
+    const request = vi.fn((_name: string, callback: () => Promise<unknown>) =>
+      callback(),
+    );
+    vi.stubGlobal("navigator", { locks: { request } });
+    const store = memoryStore();
+    await writeStoredQueue(store, queue("sess-1"));
+    expect(request).toHaveBeenCalledWith("nodusfit-treino-fila", expect.any(Function));
+    expect((await readStoredQueue(store, "aluno-1", "sess-1")).status).toBe("ok");
+    vi.unstubAllGlobals();
+    const fallbackStore = memoryStore();
+    await writeStoredQueue(fallbackStore, queue("sess-1"));
+    expect((await readStoredQueue(fallbackStore, "aluno-1", "sess-1")).status).toBe("ok");
+  });
+
+  it("pós-Luna2 (GitHub 4): adoção com lista ilegível não apaga a chave antiga (as duas ficam)", async () => {
+    const store = memoryStore();
+    await writeStoredQueue(store, queue("sess-local"));
+    store.data.set(studentSessionsKey("aluno-1"), "{lista quebrada");
+    const result = await writeStoredQueue(store, queue("sess-aberta"), "sess-local");
+    expect(result).toBe("savedListUnreadable");
+    expect(store.data.get(studentSessionsKey("aluno-1"))).toBe("{lista quebrada");
+    expect((await readStoredQueue(store, "aluno-1", "sess-aberta")).status).toBe("ok");
+    expect((await readStoredQueue(store, "aluno-1", "sess-local")).status).toBe("ok");
+  });
+
   it("3: lista ilegível não é sobrescrita: grava a fila, não toca na lista e devolve false", async () => {
     const store = memoryStore();
     await writeStoredQueue(store, queue("sess-1"));

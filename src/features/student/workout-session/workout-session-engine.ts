@@ -167,6 +167,8 @@ export function lastTimeCacheKey(studentId: string): string {
 }
 
 const MAX_SYNC_ROUNDS = 5;
+const MAX_BUSY_RETRIES = 5;
+const BUSY_RETRY_DELAY_MS = 25;
 
 export function createWorkoutSessionEngine(
   deps: WorkoutEngineDeps,
@@ -183,9 +185,54 @@ export function createWorkoutSessionEngine(
   let activeSync: Promise<void> | null = null;
   let activeLoad: Promise<void> | null = null;
   let activeCleanup: Promise<unknown> | null = null;
+  let busyRetries = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let activeRetry: Promise<void> | null = null;
+  let resolveBusyWait: (() => void) | null = null;
   /** Séries recusadas antes do "Tentar de novo": voltam a stuck com o code original se a rede falhar (12.0). */
   let pendingRestoreStuck: Map<string, string | null> | null = null;
   const listeners = new Set<() => void>();
+
+  function cancelBusyRetry(): void {
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (resolveBusyWait) {
+      const resolve = resolveBusyWait;
+      resolveBusyWait = null;
+      resolve();
+    }
+    activeRetry = null;
+    busyRetries = 0;
+  }
+
+  function scheduleBusyRetry(gen: number): void {
+    if (busyRetries >= MAX_BUSY_RETRIES) {
+      busyRetries = 0;
+      syncRequested = false;
+      return;
+    }
+    busyRetries += 1;
+    let resolveWait!: () => void;
+    activeRetry = new Promise<void>((resolve) => {
+      resolveWait = resolve;
+    });
+    resolveBusyWait = resolveWait;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      const done = resolveBusyWait;
+      resolveBusyWait = null;
+      if (isCurrent(gen)) {
+        const latest = sessionRef;
+        if (latest && studentId && queueBelongsTo(latest.queue, studentId)) {
+          requestSync(latest.queue);
+        }
+      }
+      activeRetry = null;
+      done?.();
+    }, BUSY_RETRY_DELAY_MS);
+  }
 
   function startLoad(): void {
     const run = load();
@@ -425,13 +472,15 @@ export function createWorkoutSessionEngine(
     const gen = generation;
     let queue: SessionQueue | null = firstQueue;
     let rounds = 0;
+    let busyOutcome = false;
     try {
       while (queue && rounds < MAX_SYNC_ROUNDS) {
         rounds += 1;
         const outcome = await syncQueue(queue, syncIo);
         if (!isCurrent(gen)) return;
         if (outcome.status === "busy") {
-          syncRequested = false;
+          busyOutcome = true;
+          syncRequested = true;
           break;
         }
         if (outcome.status === "stopped") {
@@ -455,7 +504,12 @@ export function createWorkoutSessionEngine(
         }
         const merged: SessionState = {
           ...latest,
-          queue: mergeSyncedQueue(latest.queue, outcome.queue, outcome.removedOpIds),
+          queue: mergeSyncedQueue(
+            latest.queue,
+            outcome.queue,
+            outcome.removedOpIds,
+            pendingRestoreStuck ? [...pendingRestoreStuck.keys()] : [],
+          ),
         };
         sessionRef = merged;
         refresh({ sendStatus: outcome.lastSend });
@@ -529,13 +583,24 @@ export function createWorkoutSessionEngine(
       syncing = false;
       activeSync = null;
       if (isCurrent(gen)) refresh({ syncing: false });
-      if (syncRequested) {
+      if (busyOutcome && syncRequested) {
+        // envio em busy: mantém o pedido e re-tenta com atraso curto (com teto)
+        if (isCurrent(gen)) scheduleBusyRetry(gen);
+        else syncRequested = false;
+      } else if (syncRequested) {
         syncRequested = false;
+        busyRetries = 0;
         const latest = sessionRef;
-        if (latest && studentId && queueBelongsTo(latest.queue, studentId)) {
+        if (
+          isCurrent(gen) &&
+          latest &&
+          studentId &&
+          queueBelongsTo(latest.queue, studentId)
+        ) {
           requestSync(latest.queue);
         }
       } else {
+        busyRetries = 0;
         syncRequested = false;
       }
     }
@@ -690,6 +755,8 @@ export function createWorkoutSessionEngine(
     sessionRef = null;
     committedRef = null;
     syncRequested = false;
+    pendingRestoreStuck = null;
+    cancelBusyRetry();
     refresh({
       loadState: "loading",
       problem: null,
@@ -710,6 +777,8 @@ export function createWorkoutSessionEngine(
     generation = gen;
     sessionRef = null;
     committedRef = null;
+    pendingRestoreStuck = null;
+    cancelBusyRetry();
     refresh({
       loadState: "loading",
       problem: null,
@@ -853,15 +922,17 @@ export function createWorkoutSessionEngine(
       if (activeLoad) await activeLoad.catch(() => undefined);
       if (activeCleanup) await activeCleanup.catch(() => undefined);
       await writeChain;
+      if (activeRetry) await activeRetry;
       if (activeSync) await activeSync.catch(() => undefined);
       await Promise.resolve();
       await Promise.resolve();
-      if (!activeLoad && !activeCleanup && !activeSync && !syncing) {
+      if (!activeLoad && !activeCleanup && !activeRetry && !activeSync && !syncing) {
         const pending = writeChain;
         await pending;
         if (
           !activeLoad &&
           !activeCleanup &&
+          !activeRetry &&
           !activeSync &&
           !syncing &&
           pending === writeChain

@@ -125,7 +125,23 @@ let writeChain: Promise<unknown> = Promise.resolve();
 
 /** Toda gravação/saída/remoção passa por aqui, uma de cada vez, sem derrubar as seguintes. */
 function enqueue<T>(task: () => Promise<T>, fallback: T): Promise<T> {
-  const next = writeChain.then(task, task);
+  const run = (): Promise<T> => {
+    try {
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.locks?.request === "function"
+      ) {
+        // trava entre abas quando o navegador suporta Web Locks; sem suporte, fallback local
+        return navigator.locks.request("nodusfit-treino-fila", () =>
+          task(),
+        ) as Promise<T>;
+      }
+    } catch {
+      // cai no fallback local
+    }
+    return task();
+  };
+  const next = writeChain.then(run, run);
   writeChain = next.then(
     () => undefined,
     () => undefined,
@@ -162,7 +178,7 @@ async function writeQueueTask(
         );
       }
       await store.removeItem?.(key);
-      if (oldKey && store.removeItem) await store.removeItem(oldKey);
+      if (listReadable && oldKey && store.removeItem) await store.removeItem(oldKey);
       return listReadable ? "saved" : "savedListUnreadable";
     }
 
@@ -179,8 +195,8 @@ async function writeQueueTask(
     } else {
       listOk = false;
     }
-    // 3) só então apaga a chave antiga
-    if (oldKey && store.removeItem) await store.removeItem(oldKey);
+    // 3) só então apaga a chave antiga — e só com a lista legível (sem lista, as duas ficam)
+    if (listOk && oldKey && store.removeItem) await store.removeItem(oldKey);
     return listOk ? "saved" : "savedListUnreadable";
   } catch {
     // O erro pode acontecer DEPOIS de a fila (e o índice, no App) já estar gravada —

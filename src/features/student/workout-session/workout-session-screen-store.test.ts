@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   readScreenText,
+  removeScreenText,
   type TextStore,
   writeScreenText,
 } from "./workout-session-screen-store";
@@ -58,5 +59,27 @@ describe("12.2.1 — writeScreenText: uma gravação por vez", () => {
     const read = await readScreenText(g.store, "aluno-1", "sess-1");
     expect(read.status).toBe("ok");
     if (read.status === "ok") expect(read.text).toBe(textB);
+  });
+
+  it("removeScreenText entra na mesma fila: gravação enfileirada não ressuscita o texto", async () => {
+    const g = gatedStore();
+    const blocked = g.blockOn("nodusfit.treino.tela.v1.aluno-1.sess-1.g1.p0");
+    const writing = writeScreenText(g.store, "aluno-1", "sess-1", "texto antigo");
+    await blocked;
+    const removing = removeScreenText(g.store, "aluno-1", "sess-1");
+    await Promise.resolve();
+    g.release();
+    expect(await writing).toBe("saved");
+    expect(await removing).toBe("saved");
+    expect((await readScreenText(g.store, "aluno-1", "sess-1")).status).toBe("empty");
+  });
+
+  it("removeScreenText com meta inválida devolve notSaved (não finge limpeza completa)", async () => {
+    const g = gatedStore();
+    const metaKey = "nodusfit.treino.tela.v1.aluno-1.sess-1.meta";
+    g.data.set(metaKey, "{meta quebrada");
+    g.data.set("nodusfit.treino.tela.v1.aluno-1.sess-1.g1.p0", "sobra");
+    expect(await removeScreenText(g.store, "aluno-1", "sess-1")).toBe("notSaved");
+    expect(g.data.has(metaKey)).toBe(false);
   });
 });

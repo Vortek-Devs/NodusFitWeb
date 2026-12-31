@@ -156,8 +156,23 @@ export async function readScreenText(
 /**
  * Apaga o estado da tela: a meta primeiro, depois os pedaços da geração apontada.
  * Falha ao apagar → `notSaved` (quem chama não dá a limpeza por feita, 12.2.2).
+ * Entra na mesma fila das gravações: uma gravação já enfileirada não ressuscita o texto.
  */
-export async function removeScreenText(
+export function removeScreenText(
+  store: TextStore,
+  studentId: string,
+  sessionId: string,
+): Promise<"saved" | "notSaved"> {
+  const task = () => removeScreenTextNow(store, studentId, sessionId);
+  const next = screenWriteChain.then(task, task);
+  screenWriteChain = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next.catch(() => "notSaved" as const);
+}
+
+async function removeScreenTextNow(
   store: TextStore,
   studentId: string,
   sessionId: string,
@@ -165,7 +180,8 @@ export async function removeScreenText(
   try {
     const meta = readMeta(await store.get(screenMetaKey(studentId, sessionId)));
     await store.remove(screenMetaKey(studentId, sessionId));
-    if (meta === "empty" || meta === "invalid") return "saved";
+    if (meta === "empty") return "saved";
+    if (meta === "invalid") return "notSaved";
     for (let part = 0; part < meta.parts; part += 1) {
       await store.remove(screenChunkKey(studentId, sessionId, meta.generation, part));
     }

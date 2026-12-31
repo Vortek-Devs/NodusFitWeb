@@ -41,7 +41,14 @@ function createHarness() {
   const listeners = new Map<string, Listener>();
   const cachesByName = new Map<string, Map<string, unknown>>();
   const addAllCalls: Array<{ name: string; urls: string[] }> = [];
-  const fail = { trainingPut: false, ownerPutKeys: new Set<string>() };
+  const fail = {
+    trainingPut: false,
+    ownerPutKeys: new Set<string>(),
+    ownerDeleteKeys: new Set<string>(),
+    cacheDelete: false,
+  };
+  let docMatchGate: Promise<void> | null = null;
+  let docMatchHook: (() => void) | null = null;
 
   function cacheFor(name: string) {
     let store = cachesByName.get(name);
@@ -71,10 +78,19 @@ function createHarness() {
           store.set(key, response);
         },
         async delete(request: string | { url: string }) {
-          return store.delete(typeof request === "string" ? request : request.url);
+          const key = typeof request === "string" ? request : request.url;
+          if (name === "nodusfit-treino-owner" && fail.ownerDeleteKeys.has(key)) {
+            throw new Error("delete falhou");
+          }
+          return store.delete(key);
         },
         async match(request: string | { url: string }) {
-          const hit = store.get(typeof request === "string" ? request : request.url);
+          const key = typeof request === "string" ? request : request.url;
+          if (name === trainingCacheName && key.includes("/__doc__/") && docMatchGate) {
+            docMatchHook?.();
+            await docMatchGate;
+          }
+          const hit = store.get(key);
           return hit instanceof Response ? hit.clone() : hit;
         },
       };
@@ -83,6 +99,7 @@ function createHarness() {
       return [...cachesByName.keys()];
     },
     async delete(name: string) {
+      if (fail.cacheDelete) throw new Error("cache delete falhou");
       return cachesByName.delete(name);
     },
     async match(request: string | { url: string }) {
@@ -121,12 +138,19 @@ function createHarness() {
     skipWaiting,
     claim,
     fail,
+    setDocMatchGate(gate: Promise<void> | null) {
+      docMatchGate = gate;
+    },
+    setDocMatchHook(hook: (() => void) | null) {
+      docMatchHook = hook;
+    },
   };
 }
 
 const OWNER_CACHE_NAME = "nodusfit-treino-owner";
 const OWNER_KEY = "/__nodusfit_workout_owner__";
 const PAGE_META_KEY = "/__nodusfit_workout_page_meta__";
+const BARRIER_KEY = "/__nodusfit_workout_barrier__";
 
 function ownerStore(harness: ReturnType<typeof createHarness>) {
   let store = harness.cachesByName.get(OWNER_CACHE_NAME);
@@ -491,6 +515,91 @@ describe("public/sw.js", () => {
       .calls[0]?.[0]) as Response as Response;
     expect(offlineB.status).toBe(200);
     expect(await offlineB.text()).toBe("treino-de-B");
+  });
+
+  it("Alta (Luna delta3): logout no meio do Cache.match da entrega offline nega o documento", async () => {
+    const harness = createHarness();
+    harness.fetchMock.mockResolvedValueOnce(
+      htmlResponse("treino-de-A", { "cache-control": "private, no-store" }),
+    );
+    await (
+      (await dispatchDocumentFetch(harness, "client-a").mock.calls[0]?.[0]) as Response
+    ).text();
+    setCurrentOwner(harness, "aluno-a:tok-1");
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-a:tok-1", barrier: "" },
+      "client-a",
+    );
+
+    let releaseMatch!: () => void;
+    const matchGate = new Promise<void>((resolve) => {
+      releaseMatch = resolve;
+    });
+    let markMatchStarted!: () => void;
+    const matchStarted = new Promise<void>((resolve) => {
+      markMatchStarted = resolve;
+    });
+    harness.setDocMatchGate(matchGate);
+    harness.setDocMatchHook(markMatchStarted);
+    harness.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const respond = dispatchDocumentFetch(harness, "client-a");
+    await matchStarted;
+    // logout acontece enquanto o documento já lido está pendente no Cache.match
+    await sendSwMessage(harness, {
+      type: "WORKOUT_CACHE_LOGOUT",
+      barrier: "bar-logout",
+    });
+    releaseMatch();
+    const response = (await respond.mock.calls[0]?.[0]) as Response;
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("treino-de-A");
+  });
+
+  it("Média (Luna delta3): falha ao persistir barreira com metadados antigos preservados falha fechado após restart", async () => {
+    const harness = createHarness();
+    harness.fetchMock.mockResolvedValueOnce(
+      htmlResponse("treino-de-A", { "cache-control": "private, no-store" }),
+    );
+    await (
+      (await dispatchDocumentFetch(harness, "client-a").mock.calls[0]?.[0]) as Response
+    ).text();
+    setCurrentOwner(harness, "aluno-a:tok-1");
+    await sendSwMessage(
+      harness,
+      { type: "WORKOUT_CACHE_OWNER", owner: "aluno-a:tok-1", barrier: "" },
+      "client-a",
+    );
+
+    // logout: put da barreira falha; delete de OWNER/meta e puts vazios falham;
+    // caches.delete falha; a remoção da BARRIER_KEY antiga funciona (invalidação)
+    harness.fail.ownerPutKeys.add(BARRIER_KEY);
+    harness.fail.ownerPutKeys.add(OWNER_KEY);
+    harness.fail.ownerPutKeys.add(PAGE_META_KEY);
+    harness.fail.ownerDeleteKeys.add(OWNER_KEY);
+    harness.fail.ownerDeleteKeys.add(PAGE_META_KEY);
+    harness.fail.cacheDelete = true;
+    await sendSwMessage(harness, {
+      type: "WORKOUT_CACHE_LOGOUT",
+      barrier: "bar-restart",
+    });
+    const oldOwnerStore = harness.cachesByName.get(OWNER_CACHE_NAME);
+    if (!oldOwnerStore) throw new Error("cache de identidade devia existir");
+    expect(oldOwnerStore.has(BARRIER_KEY)).toBe(false);
+    const oldMeta = oldOwnerStore.get(PAGE_META_KEY);
+    expect(oldMeta).toBeInstanceOf(Response);
+    expect(await (oldMeta as Response).clone().text()).toContain("aluno-a");
+
+    // restart: novo worker no mesmo Cache Storage persistente
+    const restarted = createHarness();
+    for (const [name, store] of harness.cachesByName) {
+      restarted.cachesByName.set(name, store);
+    }
+    restarted.fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const response = (await dispatchDocumentFetch(restarted, "client-a").mock
+      .calls[0]?.[0]) as Response;
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("treino-de-A");
   });
 
   it("(c) online normal segue servindo a rede; (d) redirect, RSC e estático privado não são cacheados", async () => {

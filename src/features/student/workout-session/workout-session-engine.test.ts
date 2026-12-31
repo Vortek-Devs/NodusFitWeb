@@ -21,6 +21,7 @@ import {
   type RemoteSession,
   type SessionQueueOp,
   type SyncSendResult,
+  syncQueue,
 } from "./workout-session-queue";
 import {
   readScreenText,
@@ -1417,5 +1418,50 @@ describe("Adendo 22 — reabrir depois de lista ilegível sem gravar por cima da
     expect(h.engine.getSnapshot().session?.queue.sessionId).toBe(sessionId);
     const sentAdds = h.sends.flat().filter((op) => op.kind === "ADD_SET");
     expect(sentAdds.map((op) => op.opId)).toEqual([opBefore.opId]);
+  });
+});
+
+describe("pós-Luna2 (GitHub 5) — pedido de envio em busy é reagendado", () => {
+  it("envio em curso de outro fluxo (busy): o motor mantém o pedido e re-tenta com atraso curto", async () => {
+    const h = makeHarness();
+    await h.start();
+    const holdQueue = createSessionQueue({
+      studentId: "aluno-1",
+      sessionId: "sess-hold",
+      opId: "op-hold",
+      assignmentId: "as-1",
+      planItemId: "pi-1",
+      scheduledDate: "2026-12-30",
+    });
+    let releaseHold!: (result: SyncSendResult) => void;
+    const holdGate = new Promise<SyncSendResult>((resolve) => {
+      releaseHold = resolve;
+    });
+    let markHold!: () => void;
+    const holdStarted = new Promise<void>((resolve) => {
+      markHold = resolve;
+    });
+    const hold = syncQueue(holdQueue, {
+      sendBatch: async () => {
+        markHold();
+        return holdGate;
+      },
+      readActiveSession: async () => ({ status: "none" as const }),
+      newId: () => "batch-hold",
+    });
+    await holdStarted;
+    const base = h.sendBatch.mock.calls.length;
+    h.engine.completeSet();
+    await flushMicrotasks(50);
+    // o envio em curso segura o lock: o motor recebeu busy e não disparou lote
+    expect(h.sendBatch.mock.calls.length).toBe(base);
+    releaseHold({
+      status: "ok",
+      results: [{ operationId: "op-hold", status: "applied", canonicalVersion: 1 }],
+    });
+    await hold;
+    await h.engine.settle();
+    expect(h.sendBatch.mock.calls.length).toBeGreaterThan(base);
+    expect(h.engine.getSnapshot().session?.queue.ops ?? []).toHaveLength(0);
   });
 });

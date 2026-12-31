@@ -570,17 +570,30 @@ export function mergeSyncedQueue(
   current: SessionQueue,
   synced: SessionQueue,
   removedOpIds: readonly string[] = [],
+  retriedOpIds: readonly string[] = [],
 ): SessionQueue {
   const removed = new Set(removedOpIds);
+  const retried = new Set(retriedOpIds);
   const merged = cloneQueue(synced);
   const pendingVersionOps = merged.ops.filter(
     (op) =>
       op.state === "pending" && (op.kind === "ADD_SET" || op.kind === "COMPLETE_SESSION"),
   ).length;
   const baseVersion = Math.max(0, merged.nextVersion - pendingVersionOps);
+  let releasedRetry = false;
   for (const op of current.ops) {
     if (removed.has(op.opId)) continue;
-    if (merged.ops.some((item) => item.opId === op.opId)) continue;
+    const existing = merged.ops.find((item) => item.opId === op.opId);
+    if (existing) {
+      // só o "Tentar de novo" feito durante o envio (op em retriedOpIds) vence o stuck
+      // antigo; recusa nova do servidor (fora de retriedOpIds) continua stuck
+      if (retried.has(op.opId) && existing.state === "stuck" && op.state === "pending") {
+        existing.state = "pending";
+        existing.code = null;
+        releasedRetry = true;
+      }
+      continue;
+    }
     merged.ops.push({ ...op, payload: { ...op.payload } });
   }
   for (const key of current.appliedSetKeys ?? []) {
@@ -590,6 +603,14 @@ export function mergeSyncedQueue(
   if (current.closeConfirmed) merged.closeConfirmed = true;
   // a recusa do lote inteiro vem do envio; a liberação ("Tentar de novo") vem da tela
   merged.sendBlocked = synced.sendBlocked ?? current.sendBlocked ?? null;
+  if (
+    releasedRetry &&
+    synced.sendBlocked === "refused" &&
+    current.sendBlocked !== "refused"
+  ) {
+    // a tela já tinha liberado a recusa antiga enquanto o envio terminava
+    merged.sendBlocked = null;
+  }
   if (merged.ops.length === synced.ops.length) {
     merged.nextVersion = Math.max(synced.nextVersion, baseVersion + pendingVersionOps);
     return merged;

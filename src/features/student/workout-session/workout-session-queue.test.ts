@@ -1531,6 +1531,25 @@ describe("Adendo 12 e 13.1 — fila: adoção (12.1.1), resposta parcial (12.1.6
     expect(retryStuck(current).sendBlocked).toBeNull();
   });
 
+  it("pós-Luna2 (GitHub 3): toque durante a gravação final preserva stuck→pending e libera sendBlocked antigo", () => {
+    const synced = withAdds(baseQueue(), 2);
+    synced.ops = synced.ops.map((op) =>
+      op.opId === "op-add-1" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+    );
+    synced.sendBlocked = "refused";
+    // toque em "Tentar de novo" na tela durante a gravação final do envio
+    const current = retryStuck(synced);
+    const merged = mergeSyncedQueue(current, synced, [], ["op-add-1"]);
+    const op = merged.ops.find((item) => item.opId === "op-add-1");
+    expect(op?.state).toBe("pending");
+    expect(op?.code).toBeNull();
+    expect(merged.sendBlocked).toBeNull();
+    // sem toque (op continua stuck na tela), recusa nova continua
+    const noTap = mergeSyncedQueue(structuredClone(synced), synced, []);
+    expect(noTap.sendBlocked).toBe("refused");
+    expect(noTap.ops.find((item) => item.opId === "op-add-1")?.state).toBe("stuck");
+  });
+
   it("fila guardada: sendBlocked inválido vira fila inválida; ausente (fila antiga) fica nula", () => {
     const raw = serializeQueue(baseQueue());
     const forged = { ...JSON.parse(raw), sendBlocked: "qualquer" };
