@@ -41,6 +41,10 @@ export type SessionQueueOp = {
   /** Já foi dentro de algum envio? Teve resposta do servidor? */
   sent?: boolean;
   answered?: boolean;
+  /** Época do retry que liberou esta operação (stuck → pending); prova de intenção. */
+  retriedEpoch?: number;
+  /** Intenção única de retry que liberou esta operação (não colide entre abas). */
+  retriedToken?: string;
 };
 
 export type SessionQueue = {
@@ -67,6 +71,10 @@ export type SessionQueue = {
    * reabrir a tela; só "Tentar de novo" volta a enviar (Adendo 12.1.5 / 13.1.4).
    */
   sendBlocked?: "refused" | null;
+  /** Época monotônica de "Tentar de novo" (intenção explícita de liberar recusa). */
+  retryEpoch?: number;
+  /** Intenções de retry já consumidas (prova monotônica; snapshot antigo não reabre). */
+  retryTokens?: string[];
   ops: SessionQueueOp[];
 };
 
@@ -176,12 +184,34 @@ export type EnqueueCompleteInput = {
   notes?: string | null;
 };
 
+let retryTokenSeq = 0;
+
+function newRetryToken(): string {
+  retryTokenSeq += 1;
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `rt-${Date.now().toString(36)}-${retryTokenSeq}-${rand}`;
+}
+
 function cloneQueue(queue: SessionQueue): SessionQueue {
-  return {
+  const next: SessionQueue = {
     ...queue,
     appliedSetKeys: [...(queue.appliedSetKeys ?? [])],
     ops: queue.ops.map((op) => ({ ...op, payload: { ...op.payload } })),
   };
+  if (queue.retryTokens) next.retryTokens = [...queue.retryTokens];
+  return next;
+}
+
+function unionRetryTokens(
+  ...lists: Array<readonly (string | undefined)[] | undefined>
+): string[] {
+  const tokens = new Set<string>();
+  for (const list of lists) {
+    for (const token of list ?? []) {
+      if (typeof token === "string" && token) tokens.add(token);
+    }
+  }
+  return [...tokens];
 }
 
 /** Última operação PENDENTE (stuck não entra na cadeia de dependência). */
@@ -423,11 +453,23 @@ function markFirstPendingStuck(queue: SessionQueue, code: string) {
  */
 export function retryStuck(queue: SessionQueue): SessionQueue {
   const next = cloneQueue(queue);
+  const nextEpoch = (next.retryEpoch ?? 0) + 1;
+  const needsToken =
+    next.ops.some((op) => op.state === "stuck") || next.sendBlocked === "refused";
+  const token = needsToken ? newRetryToken() : "";
+  let retriedAny = false;
   for (const op of next.ops) {
     if (op.state === "stuck") {
       op.state = "pending";
       op.code = null;
+      op.retriedEpoch = nextEpoch;
+      op.retriedToken = token;
+      retriedAny = true;
     }
+  }
+  if (retriedAny || next.sendBlocked === "refused") {
+    next.retryEpoch = nextEpoch;
+    next.retryTokens = unionRetryTokens(next.retryTokens, [token]);
   }
   next.conflictAttempts = 0;
   // "Tentar de novo" também libera o lote que tinha sido recusado inteiro
@@ -533,9 +575,28 @@ function findRemoteSet(remote: RemoteSession, op: SessionQueueOp): RemoteMatch {
 
 /** Só um envio por vez (no máximo uma chamada em andamento). */
 let syncInFlight = false;
+const syncIdleListeners = new Set<() => void>();
 
 export function isSyncInFlight(): boolean {
   return syncInFlight;
+}
+
+/** Avisa quando o envio em andamento libera a trava (para retomar pedidos em busy). */
+export function onSyncIdle(listener: () => void): () => void {
+  syncIdleListeners.add(listener);
+  return () => {
+    syncIdleListeners.delete(listener);
+  };
+}
+
+function notifySyncIdle(): void {
+  for (const listener of [...syncIdleListeners]) {
+    try {
+      listener();
+    } catch {
+      // um ouvinte com erro não impede os outros
+    }
+  }
 }
 
 export type SyncOutcome =
@@ -590,11 +651,36 @@ export function mergeSyncedQueue(
       if (retried.has(op.opId) && existing.state === "stuck" && op.state === "pending") {
         existing.state = "pending";
         existing.code = null;
+        existing.retriedEpoch = op.retriedEpoch;
+        if (typeof op.retriedToken === "string") {
+          existing.retriedToken = op.retriedToken;
+        }
         releasedRetry = true;
+      } else if (
+        typeof op.retriedEpoch === "number" &&
+        (existing.retriedEpoch ?? 0) < op.retriedEpoch
+      ) {
+        existing.retriedEpoch = op.retriedEpoch;
+        if (typeof op.retriedToken === "string") {
+          existing.retriedToken = op.retriedToken;
+        }
       }
       continue;
     }
     merged.ops.push({ ...op, payload: { ...op.payload } });
+  }
+  merged.retryEpoch = Math.max(synced.retryEpoch ?? 0, current.retryEpoch ?? 0);
+  const mergedRetryTokens = unionRetryTokens(
+    [...(synced.retryTokens ?? []), ...synced.ops.map((op) => op.retriedToken)],
+    [...(current.retryTokens ?? []), ...current.ops.map((op) => op.retriedToken)],
+    merged.ops.map((op) => op.retriedToken),
+  );
+  if (
+    mergedRetryTokens.length > 0 ||
+    synced.retryTokens !== undefined ||
+    current.retryTokens !== undefined
+  ) {
+    merged.retryTokens = mergedRetryTokens;
   }
   for (const key of current.appliedSetKeys ?? []) {
     if (!merged.appliedSetKeys.includes(key)) merged.appliedSetKeys.push(key);
@@ -630,9 +716,25 @@ function mergeFromCurrent(
     const currentOp = next.ops.find((item) => item.opId === op.opId);
     if (currentOp) {
       // retryStuck tocado durante o envio (stuck → pending na fila guardada) não se perde
-      if (currentOp.state === "stuck" && op.state === "pending") {
+      if (
+        currentOp.state === "stuck" &&
+        op.state === "pending" &&
+        (typeof op.retriedEpoch === "number" || typeof op.retriedToken === "string")
+      ) {
         currentOp.state = "pending";
         currentOp.code = null;
+        currentOp.retriedEpoch = op.retriedEpoch;
+        if (typeof op.retriedToken === "string") {
+          currentOp.retriedToken = op.retriedToken;
+        }
+      } else if (
+        typeof op.retriedEpoch === "number" &&
+        (currentOp.retriedEpoch ?? 0) < op.retriedEpoch
+      ) {
+        currentOp.retriedEpoch = op.retriedEpoch;
+        if (typeof op.retriedToken === "string") {
+          currentOp.retriedToken = op.retriedToken;
+        }
       }
       continue;
     }
@@ -640,6 +742,19 @@ function mergeFromCurrent(
   }
   for (const key of fresh.appliedSetKeys ?? []) {
     if (!next.appliedSetKeys.includes(key)) next.appliedSetKeys.push(key);
+  }
+  next.retryEpoch = Math.max(next.retryEpoch ?? 0, fresh.retryEpoch ?? 0);
+  const nextRetryTokens = unionRetryTokens(
+    [...(next.retryTokens ?? []), ...current.ops.map((op) => op.retriedToken)],
+    [...(fresh.retryTokens ?? []), ...fresh.ops.map((op) => op.retriedToken)],
+    next.ops.map((op) => op.retriedToken),
+  );
+  if (
+    nextRetryTokens.length > 0 ||
+    next.retryTokens !== undefined ||
+    fresh.retryTokens !== undefined
+  ) {
+    next.retryTokens = nextRetryTokens;
   }
   next.nextVersion = Math.max(next.nextVersion, fresh.nextVersion);
   if (fresh.closing) next.closing = true;
@@ -682,6 +797,7 @@ export async function syncQueue(input: SessionQueue, io: SyncIo): Promise<SyncOu
         };
   } finally {
     syncInFlight = false;
+    notifySyncIdle();
   }
 }
 

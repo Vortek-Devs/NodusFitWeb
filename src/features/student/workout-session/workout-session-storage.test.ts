@@ -3,6 +3,7 @@ import { completeCurrentSet, newSessionState } from "./workout-session-controlle
 import {
   createSessionQueue,
   enqueueAddSet,
+  retryStuck,
   serializeQueue,
 } from "./workout-session-queue";
 import {
@@ -101,7 +102,9 @@ describe("armazenamento da fila (Web)", () => {
     expect(store.data.has(queueStorageKey("aluno-1", "sess-aberta"))).toBe(true);
     const read = await readStoredQueue(store, "aluno-1", "sess-aberta");
     expect(read.status).toBe("ok");
-    const queueKeys = [...store.data.keys()].filter((key) => !key.endsWith(".sessions"));
+    const queueKeys = [...store.data.keys()].filter(
+      (key) => !key.endsWith(".sessions") && !key.endsWith(".closed"),
+    );
     expect(queueKeys).toEqual([queueStorageKey("aluno-1", "sess-aberta")]);
   });
 
@@ -232,6 +235,407 @@ describe("Adendo 6 (B0)", () => {
     const fallbackStore = memoryStore();
     await writeStoredQueue(fallbackStore, queue("sess-1"));
     expect((await readStoredQueue(fallbackStore, "aluno-1", "sess-1")).status).toBe("ok");
+  });
+
+  it("Luna delta4 (2): duas abas a partir de Q0 preservam opA e opB (snapshot antigo não sobrescreve)", async () => {
+    const store = memoryStore();
+    await writeStoredQueue(store, queue("sess-1"));
+    const baseRead = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (baseRead.status !== "ok") throw new Error("Q0 devia estar gravada");
+    // duas abas leem o mesmo snapshot Q0 antes de qualquer escrita
+    const snapA = structuredClone(baseRead.queue);
+    const snapB = structuredClone(baseRead.queue);
+    const add = (q: typeof snapA, opId: string, setLogId: string, setNumber: number) =>
+      enqueueAddSet(q, {
+        opId,
+        setLogId,
+        setNumber,
+        workoutTemplateVersionExerciseId: "ex-1",
+        repsCompleted: 10,
+        loadKg: 20,
+        recordedAt: "2026-12-30T10:00:00.000Z",
+      });
+    const withA = add(snapA, "op-add-a", "set-a", 1);
+    const withB = add(snapB, "op-add-b", "set-b", 2);
+    await writeStoredQueue(store, withA);
+    await writeStoredQueue(store, withB);
+    const both = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (both.status !== "ok") throw new Error("fila final devia existir");
+    expect(both.queue.ops.map((op) => op.opId)).toEqual(
+      expect.arrayContaining(["op-add-a", "op-add-b"]),
+    );
+    // snapshot antigo puro (Q0 sem as novas) também não apaga nenhuma das duas
+    await writeStoredQueue(store, snapA);
+    const afterOld = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (afterOld.status !== "ok")
+      throw new Error("fila após snapshot antigo devia existir");
+    expect(afterOld.queue.ops.map((op) => op.opId)).toEqual(
+      expect.arrayContaining(["op-add-a", "op-add-b"]),
+    );
+  });
+
+  it("delta5 r2 (1): fechar com snapshot vazio não apaga op pendente de outra aba", async () => {
+    const store = memoryStore();
+    const base = queue("sess-1");
+    await writeStoredQueue(store, base);
+    const withA = enqueueAddSet(base, {
+      opId: "op-add-a",
+      setLogId: "set-a",
+      setNumber: 1,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    await writeStoredQueue(store, withA);
+    // snapshot stale de B: encerrado/vazio, sem conhecer op-add-a
+    await writeStoredQueue(store, { ...base, ops: [], closing: true });
+    const read = await readStoredQueue(store, "aluno-1", "sess-1");
+    expect(read.status).toBe("ok");
+    if (read.status === "ok") {
+      expect(read.queue.ops.map((op) => op.opId)).toContain("op-add-a");
+      expect(read.queue.closing).toBe(true);
+    }
+  });
+
+  it("delta5 r2 (1): snapshot não-encerrado depois da chave apagada não ressuscita a sessão", async () => {
+    const store = memoryStore();
+    const base = queue("sess-1");
+    await writeStoredQueue(store, base);
+    // treino aberto que já enviou tudo (ops vazio) e depois o fechamento legítimo: apaga a chave
+    await writeStoredQueue(store, { ...base, ops: [] });
+    await writeStoredQueue(store, { ...base, ops: [], closing: true });
+    expect((await readStoredQueue(store, "aluno-1", "sess-1")).status).toBe("empty");
+    // snapshot antigo (não-encerrado) atrasado após a exclusão
+    const stale = enqueueAddSet(base, {
+      opId: "op-stale",
+      setLogId: "set-stale",
+      setNumber: 2,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: 8,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    await writeStoredQueue(store, stale);
+    expect(store.data.has(queueStorageKey("aluno-1", "sess-1"))).toBe(false);
+    expect((await readStoredQueue(store, "aluno-1", "sess-1")).status).toBe("empty");
+  });
+
+  it("delta5 r2 (2): snapshot stale não libera stuck/sendBlocked; retry tocado libera", async () => {
+    const store = memoryStore();
+    const base = enqueueAddSet(queue("sess-1"), {
+      opId: "op-add-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    await writeStoredQueue(store, base);
+    const refused = structuredClone(base);
+    refused.ops = refused.ops.map((op) =>
+      op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+    );
+    refused.sendBlocked = "refused";
+    await writeStoredQueue(store, refused);
+    // snapshot antigo de Q0 (pending/sem recusa) chega atrasado
+    await writeStoredQueue(store, structuredClone(base));
+    let read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir");
+    expect(read.queue.sendBlocked).toBe("refused");
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")).toMatchObject({
+      state: "stuck",
+      code: "E_TESTE",
+    });
+    // retry de verdade (tocado sobre o estado recusado) libera
+    await writeStoredQueue(store, retryStuck(read.queue));
+    read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir após retry");
+    expect(read.queue.sendBlocked).toBeNull();
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")).toMatchObject({
+      state: "pending",
+      code: null,
+    });
+  });
+
+  it("delta5 r2 (2): appliedSetKeys é terminal/monotônico (não readiciona série já aplicada)", async () => {
+    const store = memoryStore();
+    const base = enqueueAddSet(queue("sess-1"), {
+      opId: "op-add-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    const applied = {
+      ...base,
+      ops: base.ops.filter((op) => op.kind !== "ADD_SET"),
+      appliedSetKeys: ["add:ex-1:1"],
+    };
+    await writeStoredQueue(store, applied);
+    // snapshot stale com o ADD_SET antigo (mesma dedupeKey já aplicada)
+    await writeStoredQueue(store, base);
+    const read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir");
+    expect(read.queue.ops.some((op) => op.opId === "op-add-1")).toBe(false);
+    expect(read.queue.appliedSetKeys).toContain("add:ex-1:1");
+  });
+
+  it("delta5 r2 (contention): duas instâncias do módulo com Web Lock compartilhado preservam opA e opB", async () => {
+    const store = memoryStore();
+    await writeStoredQueue(store, queue("sess-1"));
+    const baseRead = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (baseRead.status !== "ok") throw new Error("Q0 devia estar gravada");
+    const snapA = structuredClone(baseRead.queue);
+    const snapB = structuredClone(baseRead.queue);
+    const add = (q: typeof snapA, opId: string, setLogId: string, setNumber: number) =>
+      enqueueAddSet(q, {
+        opId,
+        setLogId,
+        setNumber,
+        workoutTemplateVersionExerciseId: "ex-1",
+        repsCompleted: 10,
+        loadKg: 20,
+        recordedAt: "2026-12-30T10:00:00.000Z",
+      });
+    const withA = add(snapA, "op-add-a", "set-a", 1);
+    const withB = add(snapB, "op-add-b", "set-b", 2);
+    let tail: Promise<unknown> = Promise.resolve();
+    let lockCalls = 0;
+    const locks = {
+      request: vi.fn((_name: string, callback: () => Promise<unknown>) => {
+        lockCalls += 1;
+        const run = tail.then(callback, callback);
+        tail = run.then(
+          () => undefined,
+          () => undefined,
+        );
+        return run;
+      }),
+    };
+    vi.stubGlobal("navigator", { locks });
+    vi.resetModules();
+    const tabA = await import("./workout-session-storage");
+    vi.resetModules();
+    const tabB = await import("./workout-session-storage");
+    let resultA: string;
+    let resultB: string;
+    try {
+      [resultA, resultB] = await Promise.all([
+        tabA.writeStoredQueue(store, withA),
+        tabB.writeStoredQueue(store, withB),
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(resultA).toBe("saved");
+    expect(resultB).toBe("saved");
+    expect(lockCalls).toBeGreaterThanOrEqual(2);
+    const both = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (both.status !== "ok") throw new Error("fila final devia existir");
+    expect(both.queue.ops.map((op) => op.opId)).toEqual(
+      expect.arrayContaining(["op-add-a", "op-add-b"]),
+    );
+  });
+
+  it("delta5 r3 (1): snapshot vazio/aberto não apaga op pendente de outra aba sem appliedSetKeys", async () => {
+    const store = memoryStore();
+    const base = enqueueAddSet(queue("sess-1"), {
+      opId: "op-add-a",
+      setLogId: "set-a",
+      setNumber: 1,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    await writeStoredQueue(store, base);
+    // snapshot vazio/aberto de B, sem prova em appliedSetKeys
+    await writeStoredQueue(store, { ...base, ops: [] });
+    const read = await readStoredQueue(store, "aluno-1", "sess-1");
+    expect(read.status).toBe("ok");
+    if (read.status === "ok") {
+      expect(read.queue.ops.map((op) => op.opId)).toContain("op-add-a");
+      expect(read.queue.closing).toBe(false);
+    }
+  });
+
+  it("delta5 r3 (2): recusa stale epoch0 depois de retry epoch1 não reativa sendBlocked; recusa da época atual vale", async () => {
+    const store = memoryStore();
+    const base = enqueueAddSet(queue("sess-1"), {
+      opId: "op-add-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    await writeStoredQueue(store, base);
+    const refused0 = {
+      ...structuredClone(base),
+      ops: base.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+      sendBlocked: "refused" as const,
+    };
+    await writeStoredQueue(store, refused0);
+    const beforeRetry = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (beforeRetry.status !== "ok") throw new Error("fila devia existir");
+    const retried = retryStuck(beforeRetry.queue); // epoch 1
+    await writeStoredQueue(store, retried);
+    // recusa stale pré-retry (epoch 0) chega atrasada: não reativa bloqueio
+    await writeStoredQueue(store, structuredClone(refused0));
+    let read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir após stale");
+    expect(read.queue.sendBlocked).toBeNull();
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")).toMatchObject({
+      state: "pending",
+      code: null,
+    });
+    // recusa nova da época atual (epoch 1) continua valendo
+    const newRefusal = {
+      ...structuredClone(retried),
+      ops: retried.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_NOVO" } : op,
+      ),
+      sendBlocked: "refused" as const,
+    };
+    await writeStoredQueue(store, newRefusal);
+    read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir após nova recusa");
+    expect(read.queue.sendBlocked).toBe("refused");
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")).toMatchObject({
+      state: "stuck",
+      code: "E_NOVO",
+    });
+  });
+
+  it("delta5 r4 (1): retry em aba com snapshot stale (epoch colidido) libera stuck e sendBlocked; snapshot antigo sem toque não libera", async () => {
+    const store = memoryStore();
+    const base = enqueueAddSet(queue("sess-1"), {
+      opId: "op-add-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    await writeStoredQueue(store, base);
+    const refused0 = {
+      ...structuredClone(base),
+      ops: base.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_TESTE" } : op,
+      ),
+      sendBlocked: "refused" as const,
+    };
+    await writeStoredQueue(store, refused0);
+    const beforeRetry = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (beforeRetry.status !== "ok") throw new Error("fila devia existir");
+    // aba A: retry epoch1 e depois nova recusa do servidor (op stuck/retriedEpoch1)
+    const retried1 = retryStuck(beforeRetry.queue);
+    await writeStoredQueue(store, retried1);
+    const refusal1 = {
+      ...structuredClone(retried1),
+      ops: retried1.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_NOVO" } : op,
+      ),
+      sendBlocked: "refused" as const,
+    };
+    await writeStoredQueue(store, refusal1);
+    // snapshot antigo (epoch0) sem toque chega: não libera nem apaga a recusa nova
+    await writeStoredQueue(store, structuredClone(refused0));
+    let read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir após stale");
+    expect(read.queue.sendBlocked).toBe("refused");
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")).toMatchObject({
+      state: "stuck",
+      code: "E_NOVO",
+    });
+    // aba B (snapshot stale epoch0) toca retry de verdade: epoch local colide (1), mas
+    // a intenção única deve liberar stuck→pending e limpar sendBlocked
+    const retryFromStale = retryStuck(structuredClone(refused0));
+    await writeStoredQueue(store, retryFromStale);
+    read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir após retry stale");
+    expect(read.queue.sendBlocked).toBeNull();
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")).toMatchObject({
+      state: "pending",
+      code: null,
+    });
+  });
+
+  it("delta5 r5 (1): recusa stale com epoch igual e token não descendente não reativa sendBlocked; recusa vigente bloqueia", async () => {
+    const store = memoryStore();
+    const base = enqueueAddSet(queue("sess-1"), {
+      opId: "op-add-1",
+      setLogId: "set-1",
+      setNumber: 1,
+      workoutTemplateVersionExerciseId: "ex-1",
+      repsCompleted: 10,
+      loadKg: 20,
+      recordedAt: "2026-12-30T10:00:00.000Z",
+    });
+    await writeStoredQueue(store, base);
+    const refused0 = {
+      ...structuredClone(base),
+      ops: base.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_0" } : op,
+      ),
+      sendBlocked: "refused" as const,
+    };
+    await writeStoredQueue(store, refused0);
+    const beforeA = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (beforeA.status !== "ok") throw new Error("fila devia existir");
+    // retry de A (token T1, epoch1) e recusa nova de A (epoch1, tokens {T1})
+    const retryA = retryStuck(beforeA.queue);
+    await writeStoredQueue(store, retryA);
+    const refusalA = {
+      ...structuredClone(retryA),
+      ops: retryA.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_A" } : op,
+      ),
+      sendBlocked: "refused" as const,
+    };
+    await writeStoredQueue(store, refusalA);
+    // retry de B partindo de snapshot antigo epoch0 (token T2, epoch local colide em 1)
+    const retryB = retryStuck(structuredClone(refused0));
+    await writeStoredQueue(store, retryB);
+    let read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir após retry B");
+    expect(read.queue.sendBlocked).toBeNull();
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")?.state).toBe("pending");
+
+    // recusa stale de A (epoch1, tokens {T1} não é descendente de {T1,T2}) chega atrasada
+    await writeStoredQueue(store, structuredClone(refusalA));
+    read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir após stale A");
+    expect(read.queue.sendBlocked).toBeNull();
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")).toMatchObject({
+      state: "pending",
+      code: null,
+    });
+
+    // recusa nova da época/token vigente (descendente da fila atual) continua bloqueando
+    const currentRefusal = {
+      ...structuredClone(read.queue),
+      ops: read.queue.ops.map((op) =>
+        op.kind === "ADD_SET" ? { ...op, state: "stuck" as const, code: "E_B" } : op,
+      ),
+      sendBlocked: "refused" as const,
+    };
+    await writeStoredQueue(store, currentRefusal);
+    read = await readStoredQueue(store, "aluno-1", "sess-1");
+    if (read.status !== "ok") throw new Error("fila devia existir após recusa vigente");
+    expect(read.queue.sendBlocked).toBe("refused");
+    expect(read.queue.ops.find((op) => op.opId === "op-add-1")).toMatchObject({
+      state: "stuck",
+      code: "E_B",
+    });
   });
 
   it("pós-Luna2 (GitHub 4): adoção com lista ilegível não apaga a chave antiga (as duas ficam)", async () => {

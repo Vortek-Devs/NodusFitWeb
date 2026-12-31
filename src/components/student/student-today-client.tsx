@@ -296,33 +296,50 @@ export function StudentTodayClient({
           },
           newId: newOperationId,
           saveQueue: async (current, previousSessionId) => {
-            if ((await writeStoredQueue(store, current, previousSessionId)) !== "saved") {
+            const adopting = Boolean(
+              previousSessionId && previousSessionId !== current.sessionId,
+            );
+            if (!adopting) {
+              return (
+                (await writeStoredQueue(store, current, previousSessionId)) === "saved"
+              );
+            }
+            // adoção fail-closed: copia o texto ANTES de gravar a fila no id novo; se a
+            // leitura falhar (inválida/falha) ou a gravação não salvar, não avança em silêncio
+            const oldSessionId = previousSessionId as string;
+            const screenRead = await readScreenText(
+              hojeTextStore,
+              current.studentId,
+              oldSessionId,
+            );
+            if (screenRead.status === "invalid" || screenRead.status === "failed") {
               return false;
             }
-            if (previousSessionId && previousSessionId !== current.sessionId) {
-              // adoção: o texto da tela acompanha a fila para o id novo (como no motor)
-              const screenRead = await readScreenText(
+            const textToMove = screenRead.status === "ok" ? screenRead.text : null;
+            if (textToMove !== null) {
+              const moved = await writeScreenText(
                 hojeTextStore,
                 current.studentId,
-                previousSessionId,
+                current.sessionId,
+                textToMove,
               );
-              if (screenRead.status === "ok") {
-                const moved = await writeScreenText(
+              if (moved !== "saved") return false;
+            }
+            const wroteQueue = await writeStoredQueue(store, current, oldSessionId);
+            if (wroteQueue !== "saved") {
+              if (textToMove !== null) {
+                await removeScreenText(
                   hojeTextStore,
                   current.studentId,
                   current.sessionId,
-                  screenRead.text,
                 );
-                if (moved === "saved") {
-                  await removeScreenText(
-                    hojeTextStore,
-                    current.studentId,
-                    previousSessionId,
-                  );
-                }
               }
-              currentSessionId = current.sessionId;
+              return false;
             }
+            if (textToMove !== null) {
+              await removeScreenText(hojeTextStore, current.studentId, oldSessionId);
+            }
+            currentSessionId = current.sessionId;
             return true;
           },
           readQueue: async (queueStudentId, queueSessionId) => {

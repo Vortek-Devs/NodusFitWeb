@@ -1464,4 +1464,88 @@ describe("pós-Luna2 (GitHub 5) — pedido de envio em busy é reagendado", () =
     expect(h.sendBatch.mock.calls.length).toBeGreaterThan(base);
     expect(h.engine.getSnapshot().session?.queue.ops ?? []).toHaveLength(0);
   });
+
+  it("Luna delta4 (1): pedido em busy sobrevive além do teto antigo e envia quando a trava libera", async () => {
+    const h = makeHarness();
+    await h.start();
+    const holdQueue = createSessionQueue({
+      studentId: "aluno-1",
+      sessionId: "sess-hold",
+      opId: "op-hold",
+      assignmentId: "as-1",
+      planItemId: "pi-1",
+      scheduledDate: "2026-12-30",
+    });
+    let releaseHold!: (result: SyncSendResult) => void;
+    const holdGate = new Promise<SyncSendResult>((resolve) => {
+      releaseHold = resolve;
+    });
+    let markHold!: () => void;
+    const holdStarted = new Promise<void>((resolve) => {
+      markHold = resolve;
+    });
+    const hold = syncQueue(holdQueue, {
+      sendBatch: async () => {
+        markHold();
+        return holdGate;
+      },
+      readActiveSession: async () => ({ status: "none" as const }),
+      newId: () => "batch-hold",
+    });
+    await holdStarted;
+    const base = h.sendBatch.mock.calls.length;
+    h.engine.completeSet();
+    // trava segurada além do teto antigo (5 × 25 ms = 125 ms)
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    expect(h.sendBatch.mock.calls.length).toBe(base);
+    releaseHold({
+      status: "ok",
+      results: [{ operationId: "op-hold", status: "applied", canonicalVersion: 1 }],
+    });
+    await hold;
+    await h.engine.settle();
+    expect(h.sendBatch.mock.calls.length).toBeGreaterThan(base);
+    expect(h.engine.getSnapshot().session?.queue.ops ?? []).toHaveLength(0);
+  });
+
+  it("Luna delta4 (1): setStudent('') cancela o pedido em busy e não envia depois", async () => {
+    const h = makeHarness();
+    await h.start();
+    const holdQueue = createSessionQueue({
+      studentId: "aluno-1",
+      sessionId: "sess-hold",
+      opId: "op-hold",
+      assignmentId: "as-1",
+      planItemId: "pi-1",
+      scheduledDate: "2026-12-30",
+    });
+    let releaseHold!: (result: SyncSendResult) => void;
+    const holdGate = new Promise<SyncSendResult>((resolve) => {
+      releaseHold = resolve;
+    });
+    let markHold!: () => void;
+    const holdStarted = new Promise<void>((resolve) => {
+      markHold = resolve;
+    });
+    const hold = syncQueue(holdQueue, {
+      sendBatch: async () => {
+        markHold();
+        return holdGate;
+      },
+      readActiveSession: async () => ({ status: "none" as const }),
+      newId: () => "batch-hold",
+    });
+    await holdStarted;
+    const base = h.sendBatch.mock.calls.length;
+    h.engine.completeSet();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    h.engine.setStudent("");
+    releaseHold({
+      status: "ok",
+      results: [{ operationId: "op-hold", status: "applied", canonicalVersion: 1 }],
+    });
+    await hold;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(h.sendBatch.mock.calls.length).toBe(base);
+  });
 });

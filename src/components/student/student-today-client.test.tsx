@@ -1061,6 +1061,113 @@ describe("B2 — botão principal da aba Hoje (Web)", () => {
     ).toBe("empty");
   });
 
+  it.each([
+    "leitura inválida",
+    "gravação notSaved",
+  ])("Luna delta4 (3): adoção com falha no texto (%s) não avança em silêncio; fila antiga fica e retry visível", async (mode) => {
+    window.localStorage.clear();
+    await writeStoredQueue(localStore(), refusedQueue());
+    const textStore: TextStore = {
+      get: async (key) => window.localStorage.getItem(key),
+      set: async (key, value) => window.localStorage.setItem(key, value),
+      remove: async (key) => window.localStorage.removeItem(key),
+    };
+    if (mode === "leitura inválida") {
+      window.localStorage.setItem(
+        `nodusfit.treino.tela.v1.${STUDENT_IDENTITY.userId}.sess-1.meta`,
+        "{meta quebrada",
+      );
+    } else {
+      await writeScreenText(
+        textStore,
+        STUDENT_IDENTITY.userId,
+        "sess-1",
+        JSON.stringify({ texto: "tela-de-A" }),
+      );
+    }
+    const realSetItem = Storage.prototype.setItem;
+    const setItemSpy =
+      mode === "gravação notSaved"
+        ? vi.spyOn(Storage.prototype, "setItem").mockImplementation(function setItem(
+            this: Storage,
+            key: string,
+            value: string,
+          ) {
+            if (key.includes(".tela.v1.") && key.includes(".sess-servidor.")) {
+              throw new Error("sem espaço");
+            }
+            realSetItem.call(this, key, value);
+          })
+        : null;
+    let syncCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/v1/app/student/home")) {
+          return problemResponse(503, "indisponivel");
+        }
+        if (url.includes("/me/workout-assignments")) {
+          return jsonResponse(makeAssignmentsPage({ items: [], total: 0 }));
+        }
+        if (url.includes("/v1/sync/operations")) {
+          syncCalls += 1;
+          if (syncCalls === 1) {
+            return jsonResponse({
+              results: [
+                {
+                  operationId: "op-create",
+                  status: "conflict",
+                  code: "OPEN_SESSION_ALREADY_EXISTS",
+                },
+                {
+                  operationId: "op-set-1",
+                  status: "blocked",
+                  code: "DEPENDENCY_FAILED",
+                },
+              ],
+            });
+          }
+          return new Response("x", { status: 503 });
+        }
+        if (url.includes("/v1/app/sessions/active")) {
+          return jsonResponse({
+            hasActiveSession: true,
+            session: {
+              sessionId: "sess-servidor",
+              workoutAssignmentId: "assign-1",
+              trainingPlanVersionItemId: "item-1",
+              version: 1,
+              status: "IN_PROGRESS",
+              exercises: [],
+            },
+          });
+        }
+        throw new Error(`URL inesperada: ${url}`);
+      }),
+    );
+    render(
+      <StudentTodayClient identity={identity} studentId={STUDENT_IDENTITY.userId} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(syncCalls).toBeGreaterThanOrEqual(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const old = await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-1");
+    expect(old.status).toBe("ok");
+    if (old.status === "ok") {
+      expect(old.queue.ops.find((op) => op.kind === "ADD_SET")).toMatchObject({
+        state: "stuck",
+        code: "E_TESTE",
+      });
+    }
+    expect(
+      (await readStoredQueue(localStore(), STUDENT_IDENTITY.userId, "sess-servidor"))
+        .status,
+    ).toBe("empty");
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeVisible();
+    setItemSpy?.mockRestore();
+  });
+
   it("Adendo 19 (17.3/17.4): lista de sessões ilegível não envia no Tentar de novo e não sobrescreve a lista", async () => {
     window.localStorage.clear();
     await writeStoredQueue(localStore(), refusedQueue());

@@ -27,7 +27,9 @@ import {
 import { allSetsDone, type RestAction } from "./workout-session-logic";
 import {
   type ActiveSessionLookup,
+  isSyncInFlight,
   mergeSyncedQueue,
+  onSyncIdle,
   queueBelongsTo,
   type SessionQueue,
   type SessionQueueOp,
@@ -167,8 +169,6 @@ export function lastTimeCacheKey(studentId: string): string {
 }
 
 const MAX_SYNC_ROUNDS = 5;
-const MAX_BUSY_RETRIES = 5;
-const BUSY_RETRY_DELAY_MS = 25;
 
 export function createWorkoutSessionEngine(
   deps: WorkoutEngineDeps,
@@ -185,53 +185,69 @@ export function createWorkoutSessionEngine(
   let activeSync: Promise<void> | null = null;
   let activeLoad: Promise<void> | null = null;
   let activeCleanup: Promise<unknown> | null = null;
-  let busyRetries = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let activeRetry: Promise<void> | null = null;
   let resolveBusyWait: (() => void) | null = null;
+  let busyUnsubscribe: (() => void) | null = null;
   /** Séries recusadas antes do "Tentar de novo": voltam a stuck com o code original se a rede falhar (12.0). */
   let pendingRestoreStuck: Map<string, string | null> | null = null;
   const listeners = new Set<() => void>();
+
+  function finishBusyWait(): void {
+    const resolve = resolveBusyWait;
+    resolveBusyWait = null;
+    activeRetry = null;
+    resolve?.();
+  }
 
   function cancelBusyRetry(): void {
     if (retryTimer !== null) {
       clearTimeout(retryTimer);
       retryTimer = null;
     }
-    if (resolveBusyWait) {
-      const resolve = resolveBusyWait;
-      resolveBusyWait = null;
-      resolve();
+    if (busyUnsubscribe) {
+      busyUnsubscribe();
+      busyUnsubscribe = null;
     }
-    activeRetry = null;
-    busyRetries = 0;
+    finishBusyWait();
   }
 
   function scheduleBusyRetry(gen: number): void {
-    if (busyRetries >= MAX_BUSY_RETRIES) {
-      busyRetries = 0;
-      syncRequested = false;
-      return;
-    }
-    busyRetries += 1;
+    if (activeRetry || retryTimer || busyUnsubscribe) return;
     let resolveWait!: () => void;
     activeRetry = new Promise<void>((resolve) => {
       resolveWait = resolve;
     });
     resolveBusyWait = resolveWait;
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
-      const done = resolveBusyWait;
-      resolveBusyWait = null;
-      if (isCurrent(gen)) {
+    const attempt = () => {
+      if (busyUnsubscribe) {
+        busyUnsubscribe();
+        busyUnsubscribe = null;
+      }
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      if (isCurrent(gen) && syncRequested) {
         const latest = sessionRef;
         if (latest && studentId && queueBelongsTo(latest.queue, studentId)) {
           requestSync(latest.queue);
         }
       }
-      activeRetry = null;
-      done?.();
-    }, BUSY_RETRY_DELAY_MS);
+      finishBusyWait();
+    };
+    if (!isSyncInFlight()) {
+      // a trava liberou entre a resposta busy e o agendamento: tenta no próximo tick
+      retryTimer = setTimeout(attempt, 0);
+      return;
+    }
+    busyUnsubscribe = onSyncIdle(attempt);
+    if (!isSyncInFlight() && busyUnsubscribe) {
+      // corrida: liberou antes de assinar o aviso
+      busyUnsubscribe();
+      busyUnsubscribe = null;
+      retryTimer = setTimeout(attempt, 0);
+    }
   }
 
   function startLoad(): void {
@@ -584,12 +600,11 @@ export function createWorkoutSessionEngine(
       activeSync = null;
       if (isCurrent(gen)) refresh({ syncing: false });
       if (busyOutcome && syncRequested) {
-        // envio em busy: mantém o pedido e re-tenta com atraso curto (com teto)
+        // envio em busy: mantém o pedido e retoma quando o sync em curso liberar a trava
         if (isCurrent(gen)) scheduleBusyRetry(gen);
         else syncRequested = false;
       } else if (syncRequested) {
         syncRequested = false;
-        busyRetries = 0;
         const latest = sessionRef;
         if (
           isCurrent(gen) &&
@@ -600,7 +615,6 @@ export function createWorkoutSessionEngine(
           requestSync(latest.queue);
         }
       } else {
-        busyRetries = 0;
         syncRequested = false;
       }
     }
