@@ -18,6 +18,7 @@ import {
   getStudentPlanPresentation,
   isoWeekdayFromCalendarDate,
 } from "@/features/student/student-home-presentation";
+import { listStoredQueuesForStudent } from "@/features/student/workout-session/mock-student-workout";
 import {
   fetchActiveSession,
   sendSyncBatch,
@@ -41,7 +42,6 @@ import {
 import {
   forgetClosedSession,
   type KeyValueStore,
-  listStoredQueues,
   readStoredQueue,
   writeStoredQueue,
 } from "@/features/student/workout-session/workout-session-storage";
@@ -168,7 +168,7 @@ export function StudentTodayClient({
     // resposta atrasada de outro aluno (ou de uma leitura já superada) não aparece (12.3.3)
     const stale = () =>
       studentIdRef.current !== studentId || refreshSeqRef.current !== seq;
-    void listStoredQueues(store, studentId).then(
+    void listStoredQueuesForStudent(store, studentId, identity.email).then(
       async (listing) => {
         if (stale()) return;
         const existingOpIds = new Set(
@@ -224,7 +224,7 @@ export function StudentTodayClient({
         setRejected([]);
       },
     );
-  }, [studentId]);
+  }, [identity.email, studentId]);
 
   const dismissNotice = useCallback(
     (opId: string) => {
@@ -288,11 +288,11 @@ export function StudentTodayClient({
         const outcome = await syncQueue(retried, {
           sendBatch: (batchId, operations) => {
             stillCurrent();
-            return sendSyncBatch(batchId, operations);
+            return sendSyncBatch(batchId, operations, identity.email);
           },
           readActiveSession: () => {
             stillCurrent();
-            return fetchActiveSession();
+            return fetchActiveSession(identity.email);
           },
           newId: newOperationId,
           saveQueue: async (current, previousSessionId) => {
@@ -388,7 +388,7 @@ export function StudentTodayClient({
         refreshOpenSession();
       }
     },
-    [refreshOpenSession, studentId, isCurrentStudent],
+    [identity.email, refreshOpenSession, studentId, isCurrentStudent],
   );
 
   const loadToday = useCallback(() => {
@@ -399,7 +399,7 @@ export function StudentTodayClient({
     loadedDateRef.current = localDate;
     setToday({ date: localDate, weekday: isoWeekdayFromCalendarDate(localDate) });
     setLoadState({ status: "loading" });
-    loadStudentToday(localDate, controller.signal).then(
+    loadStudentToday(localDate, controller.signal, identity.email).then(
       (data) => {
         if (!controller.signal.aborted) setLoadState({ status: "ready", data });
       },
@@ -408,7 +408,7 @@ export function StudentTodayClient({
         setLoadState({ status: "error", kind: classifyStudentTodayError(error) });
       },
     );
-  }, []);
+  }, [identity.email]);
 
   useEffect(() => {
     refreshOpenSession();

@@ -5,8 +5,19 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { Button } from "@/components/ui/button";
 import { fetchStudentHome, localCalendarDate } from "@/features/student/student-home-api";
 import {
+  forgetClosedSessionForStudent,
+  listStoredQueuesForStudent,
+  readScreenTextForStudent,
+  readStoredQueueForStudent,
+  readTextForStudent,
+  removeScreenTextForStudent,
+  writeScreenTextForStudent,
+  writeStoredQueueForStudent,
+  writeTextForStudent,
+} from "@/features/student/workout-session/mock-student-workout";
+import {
+  createLastTimeIo,
   fetchActiveSession,
-  lastTimeIo,
   sendSyncBatch,
 } from "@/features/student/workout-session/workout-session-api";
 import {
@@ -23,20 +34,9 @@ import {
 import { newUuidV4 } from "@/features/student/workout-session/workout-session-ids";
 import { rememberWorkoutCacheOwner } from "@/features/student/workout-session/workout-session-offline-cache";
 import { screenMetrics } from "@/features/student/workout-session/workout-session-screen";
-import {
-  readScreenText,
-  removeScreenText,
-  type TextStore,
-  writeScreenText,
-} from "@/features/student/workout-session/workout-session-screen-store";
+import type { TextStore } from "@/features/student/workout-session/workout-session-screen-store";
 import { WorkoutScreenView } from "@/features/student/workout-session/workout-session-screen-view";
-import {
-  forgetClosedSession,
-  type KeyValueStore,
-  listStoredQueues,
-  readStoredQueue,
-  writeStoredQueue,
-} from "@/features/student/workout-session/workout-session-storage";
+import type { KeyValueStore } from "@/features/student/workout-session/workout-session-storage";
 import type { StudentHomeResponse } from "@/lib/contracts/student-home";
 
 const keyValueStore: KeyValueStore = {
@@ -88,7 +88,13 @@ function askConfirm(message: string): boolean {
   }
 }
 
-export function WorkoutSessionClient({ studentId }: { studentId: string }) {
+export function WorkoutSessionClient({
+  studentId,
+  studentEmail,
+}: {
+  studentId: string;
+  studentEmail?: string | null;
+}) {
   const router = useRouter();
   const routerRef = useRef(router);
   routerRef.current = router;
@@ -96,34 +102,53 @@ export function WorkoutSessionClient({ studentId }: { studentId: string }) {
   const [retryKey, setRetryKey] = useState(0);
   const firstRetry = useRef(true);
   const engineRef = useRef<WorkoutSessionEngine | null>(null);
+  const emailRef = useRef<string | null>(studentEmail ?? null);
+  emailRef.current = studentEmail ?? null;
 
   if (!engineRef.current) {
     engineRef.current = createWorkoutSessionEngine({
       queueStorage: {
-        listStoredQueues: (id) => listStoredQueues(keyValueStore, id),
-        readStoredQueue: (id, sessionId) => readStoredQueue(keyValueStore, id, sessionId),
+        listStoredQueues: (id) =>
+          listStoredQueuesForStudent(keyValueStore, id, emailRef.current),
+        readStoredQueue: (id, sessionId) =>
+          readStoredQueueForStudent(keyValueStore, id, sessionId, emailRef.current),
         writeStoredQueue: (queue, previousSessionId) =>
-          writeStoredQueue(keyValueStore, queue, previousSessionId),
+          writeStoredQueueForStudent(
+            keyValueStore,
+            queue,
+            previousSessionId ?? null,
+            emailRef.current,
+          ),
         forgetClosedSession: (id, sessionId, lookup) =>
-          forgetClosedSession(keyValueStore, id, sessionId, lookup),
+          forgetClosedSessionForStudent(
+            keyValueStore,
+            id,
+            sessionId,
+            lookup,
+            emailRef.current,
+          ),
       },
       screenStorage: {
-        readScreenText: (id, sessionId) => readScreenText(textStore, id, sessionId),
+        readScreenText: (id, sessionId) =>
+          readScreenTextForStudent(textStore, id, sessionId, emailRef.current),
         writeScreenText: (id, sessionId, text) =>
-          writeScreenText(textStore, id, sessionId, text),
-        removeScreenText: (id, sessionId) => removeScreenText(textStore, id, sessionId),
-        readText: (key) => textStore.get(key),
-        writeText: (key, value) => textStore.set(key, value),
+          writeScreenTextForStudent(textStore, id, sessionId, text, emailRef.current),
+        removeScreenText: (id, sessionId) =>
+          removeScreenTextForStudent(textStore, id, sessionId, emailRef.current),
+        readText: (key) => readTextForStudent(textStore, key, emailRef.current),
+        writeText: (key, value) =>
+          writeTextForStudent(textStore, key, value, emailRef.current),
       },
-      sendBatch: (batchId, operations) => sendSyncBatch(batchId, operations),
-      readActiveSession: () => fetchActiveSession(),
-      lastTimeIo,
+      sendBatch: (batchId, operations) =>
+        sendSyncBatch(batchId, operations, emailRef.current),
+      readActiveSession: () => fetchActiveSession(emailRef.current),
+      lastTimeIo: createLastTimeIo(() => emailRef.current),
       newId: newUuidV4,
       now: () => Date.now(),
       loadToday: async () => {
         let home: StudentHomeResponse | null = null;
         try {
-          home = await fetchStudentHome(localCalendarDate());
+          home = await fetchStudentHome(localCalendarDate(), undefined, emailRef.current);
         } catch {
           home = null;
         }
