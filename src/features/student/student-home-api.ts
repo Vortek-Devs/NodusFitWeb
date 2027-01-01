@@ -8,6 +8,8 @@ import {
   type MyWorkoutAssignment,
   type MyWorkoutAssignmentsResponse,
 } from "@/lib/contracts/training";
+import { isMockStudentSession, MOCK_STUDENT_STATE } from "./mock-student";
+import { mockAssignmentsPageFor, mockStudentHome } from "./mock-student-fixtures";
 
 /** Tamanho de página da varredura de atribuições (limite da API: 1..100). */
 export const STUDENT_ASSIGNMENT_PAGE_SIZE = 20;
@@ -33,7 +35,27 @@ export function isAbortError(error: unknown): boolean {
 export function fetchStudentHome(
   date: string,
   signal?: AbortSignal,
+  sessionEmail?: string | null,
 ): Promise<StudentHomeResponse> {
+  if (isMockStudentSession(sessionEmail)) {
+    if (MOCK_STUDENT_STATE === "loading") return new Promise<never>(() => undefined);
+    if (MOCK_STUDENT_STATE === "error") {
+      return Promise.reject(
+        new NodusApiError({
+          type: "about:blank",
+          title: "Falha simulada (mock).",
+          status: 503,
+          detail: "Não foi possível carregar o treino de hoje agora (mock).",
+          instance: "v1/app/student/home",
+          code: "MOCK_STUDENT_ERROR",
+        }),
+      );
+    }
+    if (MOCK_STUDENT_STATE === "offline") {
+      return Promise.reject(new TypeError("Failed to fetch"));
+    }
+    return Promise.resolve(mockStudentHome(date, MOCK_STUDENT_STATE));
+  }
   const query = new URLSearchParams({ date });
   return nodusApiRequest(
     `v1/app/student/home?${query.toString()}`,
@@ -45,6 +67,7 @@ export function fetchStudentHome(
 export function fetchStudentAssignmentsPage(
   page: number,
   signal?: AbortSignal,
+  sessionEmail?: string | null,
 ): Promise<MyWorkoutAssignmentsResponse> {
   const query = new URLSearchParams({
     page: String(page),
@@ -53,6 +76,15 @@ export function fetchStudentAssignmentsPage(
     sortBy: "STARTS_ON",
     sortDirection: "DESC",
   });
+  if (isMockStudentSession(sessionEmail)) {
+    if (MOCK_STUDENT_STATE === "loading") return new Promise<never>(() => undefined);
+    if (MOCK_STUDENT_STATE === "error" || MOCK_STUDENT_STATE === "offline") {
+      return Promise.reject(new TypeError("Failed to fetch"));
+    }
+    return Promise.resolve(
+      mockAssignmentsPageFor(page, STUDENT_ASSIGNMENT_PAGE_SIZE, MOCK_STUDENT_STATE),
+    );
+  }
   return nodusApiRequest(
     `v1/me/workout-assignments?${query.toString()}`,
     isMyWorkoutAssignmentsResponse,
@@ -67,9 +99,10 @@ export function fetchStudentAssignmentsPage(
 export async function findStudentAssignmentById(
   assignmentId: string,
   signal?: AbortSignal,
+  sessionEmail?: string | null,
 ): Promise<MyWorkoutAssignment | null> {
   for (let page = 1; page <= MAX_ASSIGNMENT_PAGES; page += 1) {
-    const response = await fetchStudentAssignmentsPage(page, signal);
+    const response = await fetchStudentAssignmentsPage(page, signal, sessionEmail);
     const match = response.items.find((item) => item.id === assignmentId);
     if (match) return match;
     if (response.items.length === 0 || page * response.pageSize >= response.total) {
@@ -97,15 +130,20 @@ export type StudentTodayLoaded =
 export async function loadStudentToday(
   date: string = localCalendarDate(),
   signal?: AbortSignal,
+  sessionEmail?: string | null,
 ): Promise<StudentTodayLoaded> {
-  const home = await fetchStudentHome(date, signal);
+  const home = await fetchStudentHome(date, signal, sessionEmail);
   if (home.state === "NO_ASSIGNMENT") return { kind: "empty", home };
 
   const summary =
     home.state === "UPCOMING_ASSIGNMENT" ? home.nextAssignment : home.activeAssignment;
   if (!summary) throw new StudentAssignmentDetailMissingError();
 
-  const assignment = await findStudentAssignmentById(summary.assignmentId, signal);
+  const assignment = await findStudentAssignmentById(
+    summary.assignmentId,
+    signal,
+    sessionEmail,
+  );
   if (!assignment) throw new StudentAssignmentDetailMissingError();
   return { kind: "plan", home, assignment };
 }

@@ -1,4 +1,11 @@
+import { isMockStudentSession, MOCK_STUDENT_STATE } from "../mock-student";
+import {
+  mockActiveSessionRemote,
+  mockLastTimeSessions,
+  mockStudentHistory,
+} from "../mock-student-fixtures";
 import type { LastTimeSession } from "./workout-session-last-time";
+import type { LastTimeIo } from "./workout-session-last-time-loader";
 import type {
   ActiveSessionLookup,
   RemoteSession,
@@ -86,7 +93,11 @@ export type SyncSendOutcome =
 export async function sendSyncBatch(
   batchId: string,
   operations: SessionQueueOp[],
+  sessionEmail?: string | null,
 ): Promise<SyncSendOutcome> {
+  // Mock do aluno Jeferson: mantém a série guardada no aparelho (retry),
+  // exibindo o aviso "Enviaremos quando a internet voltar" sem tocar o backend.
+  if (isMockStudentSession(sessionEmail)) return { status: "retry" };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
   try {
@@ -169,7 +180,16 @@ export function toRemoteSession(payload: unknown): RemoteSession | null {
 }
 
 /** GET v1/app/sessions/active: `found` | `none` | `failed` (nunca lança). */
-export async function fetchActiveSession(): Promise<ActiveSessionLookup> {
+export async function fetchActiveSession(
+  sessionEmail?: string | null,
+): Promise<ActiveSessionLookup> {
+  if (isMockStudentSession(sessionEmail)) {
+    if (MOCK_STUDENT_STATE === "loading") return new Promise<never>(() => undefined);
+    if (MOCK_STUDENT_STATE === "error" || MOCK_STUDENT_STATE === "offline") {
+      return { status: "failed" };
+    }
+    return mockActiveSessionRemote();
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
   try {
@@ -223,7 +243,20 @@ async function getJson(path: string): Promise<unknown | null> {
 /** Página 1 das sessões concluídas (limitada a `limit`). Nunca lança. */
 export async function fetchCompletedSessions(
   limit: number,
+  sessionEmail?: string | null,
 ): Promise<CompletedHistoryPage | null> {
+  if (isMockStudentSession(sessionEmail)) {
+    if (MOCK_STUDENT_STATE === "loading") return new Promise<never>(() => undefined);
+    if (MOCK_STUDENT_STATE === "error" || MOCK_STUDENT_STATE === "offline") return null;
+    const items = mockStudentHistory()
+      .slice(0, Math.max(0, limit))
+      .map((session) => ({
+        sessionId: session.sessionId,
+        status: session.status,
+        startedAt: session.startedAt,
+      }));
+    return { items, total: mockStudentHistory().length };
+  }
   const query = new URLSearchParams({
     page: "1",
     pageSize: String(limit),
@@ -254,7 +287,15 @@ export async function fetchCompletedSessions(
 /** Detalhe da sessão só com o que o "Última vez" precisa. Nunca lança. */
 export async function fetchSessionForLastTime(
   sessionId: string,
+  sessionEmail?: string | null,
 ): Promise<LastTimeSession | null> {
+  if (isMockStudentSession(sessionEmail)) {
+    if (MOCK_STUDENT_STATE === "loading") return new Promise<never>(() => undefined);
+    if (MOCK_STUDENT_STATE === "error" || MOCK_STUDENT_STATE === "offline") return null;
+    return (
+      mockLastTimeSessions().find((session) => session.sessionId === sessionId) ?? null
+    );
+  }
   const payload = await getJson(`v1/app/sessions/${encodeURIComponent(sessionId)}`);
   if (!isRecord(payload)) return null;
   if (
@@ -294,7 +335,11 @@ export async function fetchSessionForLastTime(
   };
 }
 
-export const lastTimeIo = {
-  listCompleted: fetchCompletedSessions,
-  getSession: fetchSessionForLastTime,
-};
+export function createLastTimeIo(getEmail: () => string | null | undefined): LastTimeIo {
+  return {
+    listCompleted: (limit) => fetchCompletedSessions(limit, getEmail()),
+    getSession: (sessionId) => fetchSessionForLastTime(sessionId, getEmail()),
+  };
+}
+
+export const lastTimeIo = createLastTimeIo(() => undefined);

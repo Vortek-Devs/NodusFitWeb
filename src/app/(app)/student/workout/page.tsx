@@ -19,5 +19,5 @@ export const metadata: Metadata = {
 
 export default async function StudentWorkoutPage() {
   const student = await requireStudentAccess();
-  return <WorkoutSessionClient studentId={student.userId} />;
+  return <WorkoutSessionClient studentEmail={student.email} studentId={student.userId} />;
 }
